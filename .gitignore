@@ -1,0 +1,13 @@
+# Credenciales locales
+/config/database.php
+
+# Logs diarios y archivos temporales
+/storage/logs/*.log
+/storage/cache/*
+!/storage/logs/.gitkeep
+
+# Sistema operativo y editores
+.DS_Store
+.vscode/
+.idea/
+*.swp
