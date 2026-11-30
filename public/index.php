@@ -3,24 +3,18 @@
 declare(strict_types=1);
 
 if (session_status() === PHP_SESSION_NONE) {
-    session_start([
-        'cookie_httponly' => true,
-        'cookie_samesite' => 'Lax',
-    ]);
+    session_start();
 }
 
-define('BASE_PATH', dirname(__DIR__));
+spl_autoload_register(static function (string $class): void {
+    $prefix  = 'App\\';
+    $baseDir = dirname(__DIR__) . '/app/';
 
-spl_autoload_register(function (string $class): void {
-    $prefix = 'App\\';
-    $baseDir = BASE_PATH . '/app/';
-
-    $len = strlen($prefix);
-    if (strncmp($prefix, $class, $len) !== 0) {
+    if (strncmp($prefix, $class, strlen($prefix)) !== 0) {
         return;
     }
 
-    $relativeClass = substr($class, $len);
+    $relativeClass = substr($class, strlen($prefix));
     $file = $baseDir . str_replace('\\', '/', $relativeClass) . '.php';
 
     if (file_exists($file)) {
@@ -28,7 +22,33 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
+use App\Core\Csrf;
+use App\Core\Logger;
 use App\Core\Router;
+
+Csrf::token();
+
+$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$isLogout = str_ends_with($uri, '/logout');
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout) {
+    $submittedToken = $_POST['_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+
+    if (!Csrf::verify(is_string($submittedToken) ? $submittedToken : null)) {
+        Logger::warning('Token CSRF inválido o ausente', [
+            'uri'         => $uri,
+            'has_post'    => isset($_POST['_token']),
+            'has_session' => isset($_SESSION['_csrf_token']),
+            'ip'          => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+        ]);
+
+        http_response_code(403);
+        $message = 'Token de seguridad inválido o expirado. Recarga la página e intenta nuevamente.';
+        require dirname(__DIR__) . '/app/Views/errors/403.php';
+        exit;
+    }
+}
+
 
 $router = new Router();
 
@@ -37,7 +57,39 @@ $router->get('/login', 'AuthController@showLogin');
 $router->post('/login', 'AuthController@login');
 $router->post('/logout', 'AuthController@logout');
 
+$router->get('/profile', 'ProfileController@edit');
+$router->post('/profile/update', 'ProfileController@updateInfo');
+$router->post('/profile/password', 'ProfileController@updatePassword');
+
+$router->get('/users', 'UserController@index');
+$router->get('/users/create', 'UserController@create');
+$router->post('/users/store', 'UserController@store');
+$router->get('/users/edit/{id}', 'UserController@edit');
+$router->post('/users/update/{id}', 'UserController@update');
+$router->post('/users/reset-password/{id}', 'UserController@resetPassword');
+
 $router->get('/songs', 'SongController@index');
+$router->get('/songs/create', 'SongController@create');
+$router->post('/songs/store', 'SongController@store');
+$router->get('/songs/edit/{id}', 'SongController@edit');
+$router->post('/songs/update/{id}', 'SongController@update');
+$router->post('/songs/delete/{id}', 'SongController@delete');
+$router->get('/songs/slides/{id}', 'SongController@slides');
+$router->get('/songs/export-js/{id}', 'SongController@exportJs');
+
+$router->get('/authors', 'AuthorController@index');
+$router->post('/authors/store', 'AuthorController@store');
+$router->post('/authors/update/{id}', 'AuthorController@update');
+$router->post('/authors/delete/{id}', 'AuthorController@delete');
+
+$router->get('/song-types', 'SongTypeController@index');
+$router->post('/song-types/store', 'SongTypeController@store');
+$router->post('/song-types/update/{id}', 'SongTypeController@update');
+$router->post('/song-types/delete/{id}', 'SongTypeController@delete');
+$router->post('/songs/export-repertoire', 'SongController@exportRepertoire');
+
+$router->get('/backup', 'BackupController@index');
+$router->post('/backup/download', 'BackupController@download');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

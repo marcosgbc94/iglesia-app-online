@@ -1,0 +1,150 @@
+<?php
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+ob_start();
+?>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 mb-0"><i class="bi bi-mic me-2"></i>Catálogo de Autores</h1>
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver a Canciones
+    </a>
+</div>
+
+<?php if (!empty($success)): ?>
+    <div class="alert alert-success py-2 small"><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
+<?php if (!empty($error)): ?>
+    <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
+
+<div class="row g-4">
+    <!-- Formulario rápido de creación -->
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Nuevo Autor</div>
+            <div class="card-body">
+                <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
+                    <?= \App\Core\Csrf::field() ?>
+                    <div class="mb-3">
+                        <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Ministerio *</label>
+                        <input type="text" class="form-control" id="nombre" name="nombre" maxlength="128" required placeholder="Ej: Marcos Witt">
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="activo" name="activo" checked>
+                        <label class="form-check-label small" for="activo">Activo</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-plus-lg me-1"></i>Guardar Autor
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de autores -->
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th class="text-center">Canciones</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($authors)): ?>
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-4">No hay autores registrados.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($authors as $a): ?>
+                                <tr>
+                                    <td class="fw-semibold"><?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="text-center">
+                                        <span class="badge bg-light text-dark border"><?= (int) $a['total_canciones'] ?></span>
+                                    </td>
+                                    <td>
+                                        <?php if ((int) $a['activo'] === 1): ?>
+                                            <span class="badge bg-success">Activo</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-secondary">Inactivo</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button"
+                                                class="btn btn-outline-primary btn-sm btn-edit-author"
+                                                data-id="<?= (int) $a['id'] ?>"
+                                                data-nombre="<?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-activo="<?= (int) $a['activo'] ?>"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editAuthorModal">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
+
+                                        <form action="<?= htmlspecialchars($baseUrl . '/authors/delete/' . $a['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                              method="POST" class="d-inline"
+                                              onsubmit="return confirm('¿Eliminar este autor?');">
+                                              <?= \App\Core\Csrf::field() ?>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Edición -->
+<div class="modal fade" id="editAuthorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="editAuthorForm" method="POST" class="modal-content">
+            <?= \App\Core\Csrf::field() ?>
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold">Editar Autor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="edit_nombre" class="form-label small fw-semibold">Nombre *</label>
+                    <input type="text" class="form-control" id="edit_nombre" name="nombre" maxlength="128" required>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="edit_activo" name="activo">
+                    <label class="form-check-label small" for="edit_activo">Activo</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-edit-author').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const id     = btn.dataset.id;
+        const nombre = btn.dataset.nombre;
+        const activo = btn.dataset.activo === '1';
+
+        document.getElementById('editAuthorForm').action = '<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/authors/update/' + id;
+        document.getElementById('edit_nombre').value = nombre;
+        document.getElementById('edit_activo').checked = activo;
+    });
+});
+</script>
+
+<?php
+$content = ob_get_clean();
+require dirname(__DIR__) . '/layouts/main.php';

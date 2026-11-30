@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Auth;
+use App\Core\Controller;
+use App\Core\Logger;
+use App\Repositories\AuthorRepository;
+
+final class AuthorController extends Controller
+{
+    public function index(): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+
+        $repo = new AuthorRepository();
+
+        $this->view('authors/index', [
+            'title'   => 'Autores',
+            'user'    => Auth::user(),
+            'authors' => $repo->findAll(),
+            'success' => $this->pullFlash('flash_success'),
+            'error'   => $this->pullFlash('flash_error'),
+        ]);
+    }
+
+    public function store(): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+
+        $name   = trim((string) ($_POST['nombre'] ?? ''));
+        $active = isset($_POST['activo']) ? 1 : 0;
+
+        if ($name === '' || strlen($name) > 128) {
+            $_SESSION['flash_error'] = 'El nombre del autor es obligatorio (máximo 128 caracteres).';
+            $this->redirect('/authors');
+        }
+
+        $repo = new AuthorRepository();
+
+        if ($repo->nameExists($name)) {
+            $_SESSION['flash_error'] = "El autor '{$name}' ya existe.";
+            $this->redirect('/authors');
+        }
+
+        $id = $repo->create($name, $active, Auth::id());
+        Logger::info('Autor creado', ['id_autor' => $id, 'nombre' => $name, 'usuario_id' => Auth::id()]);
+
+        $_SESSION['flash_success'] = "Autor '{$name}' registrado correctamente.";
+        $this->redirect('/authors');
+    }
+
+    public function update(string $id): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+        $authorId = (int) $id;
+
+        $name   = trim((string) ($_POST['nombre'] ?? ''));
+        $active = isset($_POST['activo']) ? 1 : 0;
+
+        if ($name === '' || strlen($name) > 128) {
+            $_SESSION['flash_error'] = 'El nombre del autor es obligatorio (máximo 128 caracteres).';
+            $this->redirect('/authors');
+        }
+
+        $repo = new AuthorRepository();
+
+        if ($repo->findById($authorId) === null) {
+            $_SESSION['flash_error'] = 'Autor no encontrado.';
+            $this->redirect('/authors');
+        }
+
+        if ($repo->nameExists($name, $authorId)) {
+            $_SESSION['flash_error'] = "Ya existe otro autor con el nombre '{$name}'.";
+            $this->redirect('/authors');
+        }
+
+        $repo->update($authorId, $name, $active, Auth::id());
+        Logger::info('Autor actualizado', ['id_autor' => $authorId, 'nombre' => $name, 'usuario_id' => Auth::id()]);
+
+        $_SESSION['flash_success'] = 'Autor actualizado correctamente.';
+        $this->redirect('/authors');
+    }
+
+    public function delete(string $id): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+        $authorId = (int) $id;
+
+        $repo = new AuthorRepository();
+        $author = $repo->findById($authorId);
+
+        if ($author === null) {
+            $_SESSION['flash_error'] = 'Autor no encontrado.';
+            $this->redirect('/authors');
+        }
+
+        $repo->softDelete($authorId, Auth::id());
+        Logger::warning('Autor eliminado (baja lógica)', ['id_autor' => $authorId, 'usuario_id' => Auth::id()]);
+
+        $_SESSION['flash_success'] = 'Autor eliminado correctamente.';
+        $this->redirect('/authors');
+    }
+
+    private function pullFlash(string $key): ?string
+    {
+        $msg = $_SESSION[$key] ?? null;
+        unset($_SESSION[$key]);
+        return $msg;
+    }
+}

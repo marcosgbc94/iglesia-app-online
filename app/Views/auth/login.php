@@ -41,6 +41,7 @@ $baseUrl   = ($scriptDir !== '/') ? rtrim($scriptDir, '/') : '';
         <?php endif; ?>
 
         <form action="<?= htmlspecialchars($baseUrl . '/login', ENT_QUOTES, 'UTF-8') ?>" method="POST" autocomplete="off">
+            <?= \App\Core\Csrf::field() ?>
             <div class="mb-3">
                 <label for="usuario" class="form-label small fw-semibold">Usuario</label>
                 <input

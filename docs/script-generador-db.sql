@@ -80,7 +80,7 @@ CREATE TABLE `cancion` (
   `titulo` VARCHAR(200) NOT NULL,
   `pagina` INT DEFAULT NULL,
   `numero` INT DEFAULT NULL,
-  `tono` INT DEFAULT NULL,
+  `tono` VARCHAR(16) DEFAULT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
   `contenido` TEXT NOT NULL,
   `version` INT NOT NULL DEFAULT 1,

@@ -73,6 +73,8 @@ final class AuthController extends Controller
             }
 
             session_regenerate_id(true);
+            unset($_SESSION['_csrf_token']);
+            \App\Core\Csrf::token();
 
             $_SESSION['user'] = [
                 'id'         => (int) $user['id'],

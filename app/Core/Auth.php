@@ -39,4 +39,23 @@ final class Auth
             exit;
         }
     }
+
+    public static function requireRole(array $allowedRoles): void
+    {
+        self::requireLogin();
+
+        if (!self::hasRole($allowedRoles)) {
+            Logger::warning('Acceso denegado por rol insuficiente', [
+                'id_usuario' => self::id(),
+                'rol_actual' => $_SESSION['user']['rol_nombre'] ?? 'none',
+                'uri'        => $_SERVER['REQUEST_URI'] ?? '',
+            ]);
+
+            http_response_code(403);
+            $message = 'Tu rol actual no tiene permisos para acceder a esta sección.';
+            require dirname(__DIR__) . '/Views/errors/403.php';
+            exit;
+        }
+    }
+
 }

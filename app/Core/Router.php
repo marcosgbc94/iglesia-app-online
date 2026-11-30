@@ -107,7 +107,9 @@ final class Router
             return;
         }
 
-        echo '404 - Página no encontrada';
+        http_response_code(404);
+        require dirname(__DIR__) . '/Views/errors/404.php';
+        exit;
     }
 
     private function handleServerError(): void
