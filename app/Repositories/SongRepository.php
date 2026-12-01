@@ -97,7 +97,7 @@ final class SongRepository
         return $this->db->query($sql)->fetchAll();
     }
 
-    public function create(array $data, array $authorIds, int$userId): int
+    public function create(array $data, array $authorIds, array $mixSongIds, int $userId): int
     {
         $this->db->beginTransaction();
 
@@ -138,7 +138,7 @@ final class SongRepository
         }
     }
 
-    public function update(int $songId, array$data, array $authorIds, int$userId): void
+    public function update(int $songId, array $data, array $authorIds, array $mixSongIds, int $userId): void
     {
         $this->db->beginTransaction();
 

@@ -69,6 +69,11 @@ ob_start();
                         <input type="password" class="form-control" id="clave_actual" name="clave_actual" required>
                     </div>
                     <div class="mb-3">
+                        <label for="clave_nueva" class="form-label small fw-semibold">Nueva Contraseña</label>
+                        <input type="password" class="form-control" id="clave_nueva" name="clave_nueva" minlength="6" required>
+                        <div class="form-text">Mínimo 6 caracteres.</div>
+                    </div>
+                    <div class="mb-3">
                         <label for="clave_confirmar" class="form-label small fw-semibold">Confirmar Nueva Contraseña</label>
                         <input type="password" class="form-control" id="clave_confirmar" name="clave_confirmar" minlength="6" required>
                     </div>

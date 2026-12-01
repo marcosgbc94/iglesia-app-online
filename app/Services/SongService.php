@@ -41,7 +41,7 @@ final class SongService
     public function createSong(array $input, int $userId): int
     {
         $clean = $this->validateAndNormalize($input, null);
-        $songId = $this->repo->create($clean['data'], $clean['author_ids'], $userId);
+        $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
 
         Logger::info('Canción creada', [
             'id_cancion' => $songId,
@@ -63,7 +63,7 @@ final class SongService
             $clean['data']['eliminable'] = (int) $existing['eliminable'];
         }
 
-        $this->repo->update($songId, $clean['data'], $clean['author_ids'], $userId);
+        $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
 
         Logger::info('Canción actualizada', [
             'id_cancion' => $songId,
@@ -100,6 +100,9 @@ final class SongService
         $tono      = trim((string) ($input['tono'] ?? ''));
         $contenido = trim((string) ($input['contenido'] ?? ''));
         $tipoId    = (int) ($input['id_tipo_cancion'] ?? 0);
+        $mixIds    = is_array($input['mix_songs'] ?? null)
+            ? array_values(array_filter(array_map('intval', $input['mix_songs']), static fn(int $id): bool => $id > 0))
+            : [];
 
         if ($codigo === '' || strlen($codigo) > 5) {
             throw new RuntimeException('El código es obligatorio y debe tener máximo 5 caracteres.');
@@ -113,8 +116,8 @@ final class SongService
             throw new RuntimeException('Debes seleccionar un tipo de canción.');
         }
 
-        if ($contenido === '') {
-            throw new RuntimeException('El contenido / letra de la canción no puede estar vacío.');
+        if ($contenido === '' && empty($mixIds)) {
+            throw new RuntimeException('El contenido / letra no puede estar vacío, salvo que agregues canciones al Mix.');
         }
 
         if ($this->repo->codeExists($codigo, $excludeId)) {
@@ -137,7 +140,8 @@ final class SongService
                 'editable'        => isset($input['editable']) ? 1 : 0,
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
             ],
-            'author_ids' => is_array($input['autores'] ?? null) ? $input['autores'] : [],
+            'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
+            'mix_song_ids' => $mixIds,
         ];
     }
 

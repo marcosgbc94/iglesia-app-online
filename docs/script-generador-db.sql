@@ -52,10 +52,18 @@ CREATE TABLE `usuario` (
 -- --------------------------------------------------------
 CREATE TABLE `tipo_cancion` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `nombre` VARCHAR(32) NOT NULL,
+  `nombre` VARCHAR(64) NOT NULL,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `fk_tipo_cancion_usuario_cre` (`usuario_cre`),
+  KEY `fk_tipo_cancion_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_tipo_cancion_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_tipo_cancion_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -72,10 +80,10 @@ CREATE TABLE `autor` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  KEY `fk_autor_usuario_cre` (`usuario_cre`),
+  KEY `fk_autor_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_autor_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_autor_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_tipo_cancion_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_tipo_cancion_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_autor_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
