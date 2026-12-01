@@ -52,7 +52,7 @@ final class BackupService
 
         $lines = [];
         $lines[] = '-- ==========================================================';
-        $lines[] = '-- Respaldo SQL - Sistema Cancionero';
+        $lines[] = '-- Respaldo SQL - Sistema Himnario';
         $lines[] = '-- Generado el: ' . date('Y-m-d H:i:s');
         $lines[] = '-- ==========================================================';
         $lines[] = '';

@@ -9,28 +9,18 @@ $baseUrl   = ($scriptDir !== '/') ? rtrim($scriptDir, '/') : '';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($titulo ?? 'Iniciar Sesión', ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body {
-            background-color: #f4f6f9;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .login-card {
-            width: 100%;
-            max-width: 400px;
-            border: none;
-            border-radius: 12px;
-        }
-    </style>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css', ENT_QUOTES, 'UTF-8') ?>">
 </head>
-<body>
+<body class="hm-login-page">
 
-<div class="card shadow-sm login-card p-4">
+<div class="card hm-login-card p-3 p-sm-4">
     <div class="card-body">
         <div class="text-center mb-4">
-            <h1 class="h4 fw-bold text-dark">Himnario</h1>
+            <div class="hm-login-logo">
+                <i class="bi bi-music-note-beamed"></i>
+            </div>
+            <h1 class="h4 fw-bold text-dark mb-1">Himnario</h1>
             <p class="text-muted small mb-0">Ingresa tus credenciales para continuar</p>
         </div>
 

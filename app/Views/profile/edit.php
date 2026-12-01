@@ -4,8 +4,8 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h4 mb-0"><i class="bi bi-person-gear me-2"></i>Mi Cuenta</h1>
+<div class="hm-page-header">
+    <h1 class="hm-page-title"><i class="bi bi-person-gear me-2 text-primary"></i>Mi Cuenta</h1>
 </div>
 
 <?php if (!empty($success)): ?>

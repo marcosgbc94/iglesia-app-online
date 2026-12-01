@@ -33,7 +33,7 @@ final class BackupController extends Controller
         $service = new BackupService();
         $sqlDump = $service->generateSqlDump($includeUsers);
 
-        $suffix   = $includeUsers ? 'completo_' : 'cancionero_';
+        $suffix   = $includeUsers ? 'completo_' : 'himnario_';
         $filename = 'backup_' . $suffix . date('Y-m-d_His') . '.sql';
 
         Logger::info('Administrador descargó respaldo SQL', [

@@ -1,73 +1,41 @@
 <?php
-$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-$baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$slidesJson = json_encode($slides, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+$isAdmin    = \App\Core\Auth::hasRole(['Administrador']);
+$slidesJson = json_encode(
+    $slides,
+    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+);
 ob_start();
 ?>
 
-<style>
-    .stage-box {
-        background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
-        color: #f8fafc;
-        min-height: 360px;
-        border-radius: 14px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 2rem;
-        user-select: none;
-    }
-    .stage-box:fullscreen {
-        border-radius: 0;
-        padding: 4rem;
-    }
-    .stage-lyrics {
-        font-size: clamp(1.5rem, 3vw, 2.6rem);
-        font-weight: 600;
-        line-height: 1.45;
-        text-align: center;
-        white-space: pre-line;
-        margin: auto 0;
-    }
-    .stage-box:fullscreen .stage-lyrics {
-        font-size: clamp(2.2rem, 4.2vw, 3.8rem);
-    }
-    .slide-thumb {
-        cursor: pointer;
-        transition: transform 0.12s ease, border-color 0.12s ease;
-    }
-    .slide-thumb:hover {
-        transform: translateY(-2px);
-    }
-    .slide-thumb.active {
-        border: 2px solid #0d6efd !important;
-        background-color: #f0f7ff;
-    }
-</style>
-
-<!-- Encabezado y acciones de exportación -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<!-- Encabezado y acciones -->
+<div class="hm-page-header">
     <div>
-        <h1 class="h4 mb-0">
-            <span class="text-primary fw-bold"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-            — <?= htmlspecialchars($song['titulo'], ENT_QUOTES, 'UTF-8') ?>
+        <h1 class="hm-page-title d-flex flex-wrap align-items-center gap-2">
+            <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+            <span><?= htmlspecialchars($song['titulo'], ENT_QUOTES, 'UTF-8') ?></span>
             <?php if (!empty($song['tono'])): ?>
-                <span class="badge bg-info text-dark ms-1">Tono: <?= htmlspecialchars($song['tono'], ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fs-6 fw-medium">
+                    Tono: <?= htmlspecialchars($song['tono'], ENT_QUOTES, 'UTF-8') ?>
+                </span>
             <?php endif; ?>
             <?php if ($isMix): ?>
-                <span class="badge bg-warning text-dark ms-1">MIX</span>
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6">MIX</span>
             <?php endif; ?>
         </h1>
     </div>
 
-    <div class="d-flex gap-2">
-        <button type="button" id="btnCopyJs" class="btn btn-outline-dark btn-sm">
-            <i class="bi bi-clipboard-check me-1"></i>Copiar Array JS
-        </button>
-        <a href="<?= htmlspecialchars($baseUrl . '/songs/export-js/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
-           class="btn btn-success btn-sm">
-            <i class="bi bi-filetype-js me-1"></i>Descargar .js
-        </a>
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($isAdmin): ?>
+            <button type="button" id="btnCopyJs" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-clipboard-check me-1"></i>Copiar Array JS
+            </button>
+            <a href="<?= htmlspecialchars($baseUrl . '/songs/export-js/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+               class="btn btn-success btn-sm">
+                <i class="bi bi-filetype-js me-1"></i>Descargar .js
+            </a>
+        <?php endif; ?>
         <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
            class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-left me-1"></i>Volver
@@ -76,23 +44,23 @@ ob_start();
 </div>
 
 <!-- Escenario / Proyector de Diapositivas -->
-<div id="stageContainer" class="stage-box shadow mb-3">
-    <div class="d-flex justify-content-between align-items-center small text-secondary">
-        <span id="stageSongMeta"></span>
+<div id="stageContainer" class="stage-box mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
+        <span id="stageSongMeta" class="text-truncate"></span>
         <span id="stageCounter" class="badge bg-secondary"></span>
     </div>
 
     <div id="stageLyrics" class="stage-lyrics"></div>
 
-    <div class="d-flex justify-content-between align-items-center pt-3 border-top border-secondary-subtle">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top border-secondary-subtle">
         <span id="stageSection" class="badge bg-primary"></span>
 
         <div class="btn-group btn-group-sm">
             <button type="button" id="btnPrev" class="btn btn-outline-light" title="Anterior (Flecha Izquierda)">
-                <i class="bi bi-chevron-left"></i> Anterior
+                <i class="bi bi-chevron-left"></i><span class="d-none d-sm-inline ms-1">Anterior</span>
             </button>
             <button type="button" id="btnNext" class="btn btn-outline-light" title="Siguiente (Flecha Derecha)">
-                Siguiente <i class="bi bi-chevron-right"></i>
+                <span class="d-none d-sm-inline me-1">Siguiente</span><i class="bi bi-chevron-right"></i>
             </button>
             <button type="button" id="btnFullscreen" class="btn btn-primary" title="Pantalla Completa (F)">
                 <i class="bi bi-arrows-fullscreen"></i>
@@ -102,18 +70,20 @@ ob_start();
 </div>
 
 <!-- Miniaturas de todas las diapositivas -->
-<div class="row g-2 mb-4" id="thumbsGrid"></div>
+<div class="row g-2 g-md-3 mb-4" id="thumbsGrid"></div>
 
-<!-- Previsualización del Array JS generado -->
-<div class="card shadow-sm border-0">
-    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-code-slash me-2 text-success"></i>Salida Array de Objetos JS</span>
-        <span class="small text-muted"><?= count($slides) ?> diapositivas generadas</span>
+<?php if ($isAdmin): ?>
+    <!-- Previsualización del Array JS generado (solo Administrador) -->
+    <div class="card">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-code-slash me-2 text-success"></i>Salida Array de Objetos JS</span>
+            <span class="small text-muted"><?= count($slides) ?> diapositivas generadas</span>
+        </div>
+        <div class="card-body p-0">
+            <pre class="m-0 p-3 bg-dark text-light small" style="max-height: 280px; overflow: auto;"><code id="jsCodePreview">const diapositivas = <?= htmlspecialchars($slidesJson, ENT_QUOTES, 'UTF-8') ?>;</code></pre>
+        </div>
     </div>
-    <div class="card-body p-0">
-        <pre class="m-0 p-3 bg-dark text-light small" style="max-height: 280px; overflow: auto;"><code id="jsCodePreview">const diapositivas = <?= htmlspecialchars($slidesJson, ENT_QUOTES, 'UTF-8') ?>;</code></pre>
-    </div>
-</div>
+<?php endif; ?>
 
 <script>
 const diapositivas = <?= $slidesJson ?>;
@@ -126,20 +96,26 @@ const stageLyrics    = document.getElementById('stageLyrics');
 const stageSection   = document.getElementById('stageSection');
 const thumbsGrid     = document.getElementById('thumbsGrid');
 
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = String(text ?? '');
+    return div.innerHTML;
+}
+
 function renderThumbs() {
     thumbsGrid.innerHTML = '';
     diapositivas.forEach((item, idx) => {
         const col = document.createElement('div');
-        col.className = 'col-6 col-md-4 col-lg-3';
+        col.className = 'col-12 col-sm-6 col-md-4 col-lg-3';
         col.innerHTML = `
-            <div class="card h-100 border slide-thumb ${idx === currentIndex ? 'active' : ''}" data-idx="${idx}">
+            <div class="card h-100 slide-thumb ${idx === currentIndex ? 'active' : ''}" data-idx="${idx}">
                 <div class="card-body p-2">
                     <div class="d-flex justify-content-between small text-muted mb-1">
-                        <span class="fw-bold">#${item.slide} · ${item.seccion}</span>
-                        <span>${item.tono ? item.tono : ''}</span>
+                        <span class="fw-bold">#${escapeHtml(item.slide)} · ${escapeHtml(item.seccion)}</span>
+                        <span>${escapeHtml(item.tono || '')}</span>
                     </div>
-                    <div class="small text-truncate fw-semibold text-primary mb-1">${item.titulo}</div>
-                    <div class="small text-dark" style="white-space: pre-line; font-size: 0.78rem;">${item.texto}</div>
+                    <div class="small text-truncate fw-semibold text-primary mb-1">${escapeHtml(item.titulo)}</div>
+                    <div class="small text-dark" style="white-space: pre-line; font-size: 0.78rem;">${escapeHtml(item.texto)}</div>
                 </div>
             </div>
         `;
@@ -206,8 +182,8 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-document.getElementById('btnCopyJs').addEventListener('click', async () => {
-    const code = document.getElementById('jsCodePreview').textContent;
+document.getElementById('btnCopyJs')?.addEventListener('click', async () => {
+    const code = document.getElementById('jsCodePreview')?.textContent || '';
     await navigator.clipboard.writeText(code);
     const btn = document.getElementById('btnCopyJs');
     const original = btn.innerHTML;

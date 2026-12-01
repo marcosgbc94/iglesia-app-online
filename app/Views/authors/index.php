@@ -4,10 +4,10 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h4 mb-0"><i class="bi bi-mic me-2"></i>Catálogo de Autores</h1>
+<div class="hm-page-header">
+    <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Catálogo de Autores</h1>
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver a Canciones
+        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
     </a>
 </div>
 

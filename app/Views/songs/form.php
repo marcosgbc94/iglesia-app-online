@@ -22,9 +22,9 @@ if (!empty($song['mix_children'])) {
 ob_start();
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h4 mb-0">
-        <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2"></i>
+<div class="hm-page-header">
+    <h1 class="hm-page-title">
+        <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Canción (v' . (int) $song['version'] . ')' : 'Nueva Canción' ?>
     </h1>
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
@@ -45,7 +45,7 @@ ob_start();
         <!-- Columna izquierda: Datos principales, Letra y Constructor de Mix -->
         <div class="col-lg-8">
             <div class="card shadow-sm border-0">
-                <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+                <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span><i class="bi bi-file-earmark-text me-2 text-primary"></i>Letra y Estructura de Diapositivas</span>
                     <span class="badge bg-light text-dark border fw-normal">Separa cada diapositiva con una línea en blanco</span>
                 </div>
@@ -89,8 +89,8 @@ ob_start();
             </div>
 
             <!-- Tarjeta: Constructor de Mix / Medley -->
-            <div class="card shadow-sm border-0 mt-4">
-                <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+            <div class="card mt-4">
+                <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span><i class="bi bi-collection-play me-2 text-warning"></i>Canciones del Mix (Opcional)</span>
                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
                         Orden de proyección
@@ -101,8 +101,8 @@ ob_start();
                         Si esta canción es un <strong>Mix / Medley</strong>, agrega aquí las canciones que lo componen en el orden exacto en que se cantarán.
                     </p>
 
-                    <div class="input-group input-group-sm mb-3">
-                        <select id="mixSongSelector" class="form-select">
+                    <div class="d-flex flex-column flex-sm-row gap-2 mb-3">
+                        <select id="mixSongSelector" class="form-select form-select-sm">
                             <option value="">Buscar o elegir canción para agregar...</option>
                             <?php foreach ($availableSongs ?? [] as $item): ?>
                                 <option value="<?= (int) $item['id'] ?>"
@@ -115,7 +115,7 @@ ob_start();
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <button type="button" id="btnAddMixSong" class="btn btn-warning">
+                        <button type="button" id="btnAddMixSong" class="btn btn-warning btn-sm text-nowrap">
                             <i class="bi bi-plus-lg me-1"></i>Agregar al Mix
                         </button>
                     </div>

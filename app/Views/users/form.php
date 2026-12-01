@@ -6,9 +6,9 @@ $actionUrl = $isEdit ? $baseUrl . '/users/update/' . $editUser['id'] : $baseUrl 
 ob_start();
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h4 mb-0">
-        <i class="bi <?= $isEdit ? 'bi-person-gear' : 'bi-person-plus' ?> me-2"></i>
+<div class="hm-page-header">
+    <h1 class="hm-page-title">
+        <i class="bi <?= $isEdit ? 'bi-person-gear' : 'bi-person-plus' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Usuario: ' . htmlspecialchars($editUser['usuario'], ENT_QUOTES, 'UTF-8') : 'Crear Nuevo Usuario' ?>
     </h1>
     <a href="<?= htmlspecialchars($baseUrl . '/users', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">

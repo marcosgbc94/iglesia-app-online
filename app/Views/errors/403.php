@@ -6,7 +6,7 @@ $user      = \App\Core\Auth::user();
 $title     = '403 - Acceso Denegado';
 $message   = $message ?? 'No tienes permisos suficientes o tu sesión de seguridad ha expirado.';
 $backUrl   = $isLogged ? $baseUrl . '/songs' : $baseUrl . '/login';
-$backLabel = $isLogged ? 'Volver al Cancionero' : 'Volver al Inicio de Sesión';
+$backLabel = $isLogged ? 'Volver al Himnario' : 'Volver al Inicio de Sesión';
 
 ob_start();
 ?>

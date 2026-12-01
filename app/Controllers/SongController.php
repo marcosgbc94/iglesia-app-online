@@ -18,7 +18,7 @@ final class SongController extends Controller
         $service = new SongService();
 
         $this->view('songs/index', [
-            'title'   => 'Cancionero',
+            'title'   => 'Himnario',
             'user'    => Auth::user(),
             'songs'   => $service->listSongs(),
             'success' => $this->pullFlash('flash_success'),
@@ -145,7 +145,7 @@ final class SongController extends Controller
 
     public function exportJs(string $id): void
     {
-        Auth::requireLogin();
+        Auth::requireRole(['Administrador']);
         $songId = (int) $id;
 
         try {
@@ -162,7 +162,7 @@ final class SongController extends Controller
             header('Content-Type: application/javascript; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
 
-            echo "// Generado automáticamente desde Cancionero\n";
+            echo "// Generado automáticamente desde Himnario\n";
             echo "const diapositivas = " . $json . ";\n";
             exit;
         } catch (RuntimeException $e) {
@@ -180,7 +180,7 @@ final class SongController extends Controller
 
     public function exportRepertoire(): void
     {
-        Auth::requireLogin();
+        Auth::requireRole(['Administrador']);
 
         $exportAll = ($_POST['export_all'] ?? '0') === '1';
         $songIds   = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
@@ -194,13 +194,13 @@ final class SongController extends Controller
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             );
 
-            $prefix   = $exportAll ? 'cancionero_completo_' : 'repertorio_';
+            $prefix   = $exportAll ? 'himnario_completo_' : 'repertorio_';
             $filename = $prefix . date('Y-m-d') . '.js';
 
             header('Content-Type: application/javascript; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
 
-            echo "// Generado automáticamente desde Cancionero\n";
+            echo "// Generado automáticamente desde Himnario\n";
             echo "const repertorio = " . $json . ";\n";
             exit;
         } catch (RuntimeException $e) {
