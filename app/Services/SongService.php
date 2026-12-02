@@ -344,9 +344,10 @@ final class SongService
 
     public function getProjectorConfig(): array
     {
-        $bgColor   = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
-        $textColor = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
-        $fontSize  = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+        $bgColor       = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+        $textColor     = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $fontSize      = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+        $bibleFontSize = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
@@ -357,11 +358,15 @@ final class SongService
         if ($fontSize < 24 || $fontSize > 140) {
             $fontSize = 68;
         }
+        if ($bibleFontSize < 20 || $bibleFontSize > 140) {
+            $bibleFontSize = 52;
+        }
 
         return [
-            'bg_color'   => $bgColor,
-            'text_color' => $textColor,
-            'font_size'  => $fontSize,
+            'bg_color'        => $bgColor,
+            'text_color'      => $textColor,
+            'font_size'       => $fontSize,
+            'bible_font_size' => $bibleFontSize,
         ];
     }
 

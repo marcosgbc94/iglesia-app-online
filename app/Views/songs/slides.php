@@ -45,6 +45,15 @@ ob_start();
     </div>
 
     <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="btnOpenProjector" class="btn btn-dark btn-sm"
+                title="Abrir ventana limpia sincronizada para pantalla externa o proyector">
+            <i class="bi bi-display me-1"></i>Pantalla Externa
+        </button>
+        <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" target="himnario_biblia_tab"
+           class="btn btn-outline-primary btn-sm"
+           title="Abrir Biblia en otra pestaña sin perder esta canción">
+            <i class="bi bi-book me-1"></i>Biblia
+        </a>
         <?php if ($canEdit): ?>
             <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
                class="btn btn-primary btn-sm">
@@ -115,6 +124,9 @@ ob_start();
                     <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
                         <i class="bi bi-plus-lg"></i>
                     </button>
+                    <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
+                        <i class="bi bi-display"></i>
+                    </button>
                     <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
                         <i class="bi bi-arrows-fullscreen" id="iconFullscreen"></i>
                     </button>
@@ -172,10 +184,22 @@ ob_start();
 
 <script>
 (() => {
-    const STORAGE_KEY   = 'himnario_projector_prefs';
-    const diapositivas  = <?= $slidesJson ?>;
-    const defaultConfig = <?= $configJson ?>;
-    const songMeta      = <?= $songMetaJson ?>;
+    const STORAGE_KEY        = 'himnario_projector_prefs';
+    const CHANNEL_NAME       = 'himnario_proyector_sync';
+    const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
+    const SONG_ID        = <?= (int) $song['id'] ?>;
+    const SONG_URL       = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
+    const ORIGINAL_TITLE = document.title;
+    const diapositivas   = <?= $slidesJson ?>;
+    const defaultConfig  = <?= $configJson ?>;
+    const songMeta       = <?= $songMetaJson ?>;
+
+    const syncChannel = (typeof BroadcastChannel !== 'undefined')
+        ? new BroadcastChannel(CHANNEL_NAME)
+        : null;
+    let externalWindow = null;
 
     // Construir secuencia completa del proyector: Portada (Inicio) + Diapositivas + FIN
     const stageSlides = [
@@ -198,7 +222,6 @@ ob_start();
         },
     ];
 
-    // Cargar preferencias guardadas en localStorage (con respaldo de BD)
     function loadPrefs() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
@@ -216,9 +239,7 @@ ob_start();
                 text_color: currentTextColor,
                 font_size: baseFontSize,
             }));
-        } catch {
-            // Ignorar si localStorage no está disponible
-        }
+        } catch {}
     }
 
     const savedPrefs = loadPrefs();
@@ -245,7 +266,6 @@ ob_start();
         return div.innerHTML;
     }
 
-    // Calcula un color de acento llamativo para títulos y /slashes/ adaptado al fondo y al color de texto
     function hexToRgb(hex) {
         const clean = String(hex || '').replace('#', '');
         if (clean.length !== 6) return { r: 15, g: 23, b: 42 };
@@ -294,6 +314,75 @@ ob_start();
         return safe.replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
     }
 
+    function isExternalProjectorOpen() {
+        try {
+            const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
+            return ts > 0 && (Date.now() - ts) < 8000;
+        } catch {
+            return false;
+        }
+    }
+
+    function getSlideUid(idx) {
+        return `song:${SONG_ID}:${idx}`;
+    }
+
+    function syncLiveHighlight(livePayload) {
+        const projectorOpen = isExternalProjectorOpen();
+        const liveUid = projectorOpen ? (livePayload?.slide_uid || '') : '';
+        let thisSongIsLive = false;
+
+        document.querySelectorAll('#thumbsList .hm-slide-item').forEach((el, idx) => {
+            const isLive = liveUid !== '' && liveUid === getSlideUid(idx);
+            el.classList.toggle('is-live', isLive);
+            if (isLive) thisSongIsLive = true;
+        });
+
+        document.title = (projectorOpen && thisSongIsLive)
+            ? `📽️ Proyectando · ${ORIGINAL_TITLE}`
+            : ORIGINAL_TITLE;
+    }
+
+    function broadcastLiveState() {
+        const item = stageSlides[currentIndex];
+        if (!item) return;
+
+        const subLabel = item.kind === 'intro'
+            ? 'Portada inicial'
+            : (item.kind === 'outro' ? 'Fin' : ((item.seccion || '').trim() || `Diapositiva ${item.slide}`));
+
+        const payload = {
+            type: 'SLIDE_STATE',
+            timestamp: Date.now(),
+            source: 'song',
+            uid_prefix: `song:${SONG_ID}`,
+            current_index: currentIndex,
+            slide_uid: getSlideUid(currentIndex),
+            slides_list: stageSlides,
+            meta: {
+                title: item.titulo || songMeta.titulo,
+                subtitle: subLabel,
+                current: currentIndex + 1,
+                total: stageSlides.length,
+                can_prev: currentIndex > 0,
+                can_next: currentIndex < stageSlides.length - 1,
+                url: SONG_URL,
+            },
+            slide: item,
+            style: {
+                bg_color: currentBgColor,
+                text_color: currentTextColor,
+                font_size: baseFontSize,
+                accent_color: computeAccentColor(currentBgColor, currentTextColor),
+            },
+        };
+
+        syncLiveHighlight(payload);
+        window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
+        try { syncChannel?.postMessage(payload); } catch {}
+        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload)); } catch {}
+    }
+
     function applyColors() {
         const accentColor = computeAccentColor(currentBgColor, currentTextColor);
         stageContainer.style.backgroundColor = currentBgColor;
@@ -301,9 +390,9 @@ ob_start();
         stageContainer.style.setProperty('--stage-accent', accentColor);
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
+        broadcastLiveState();
     }
 
-    // Parte del tamaño base (más grande) y si no cabe en el contenedor fijo, se achica hasta encajar
     function fitLyricsToStage() {
         if (!stageViewport || !stageLyrics) return;
 
@@ -374,7 +463,7 @@ ob_start();
         });
     }
 
-    function updateStage() {
+    function updateStage(shouldBroadcast = true) {
         const item = stageSlides[currentIndex];
         if (!item) return;
 
@@ -428,6 +517,9 @@ ob_start();
             }
         });
 
+        if (shouldBroadcast) {
+            broadcastLiveState();
+        }
         requestAnimationFrame(fitLyricsToStage);
     }
 
@@ -449,8 +541,71 @@ ob_start();
         baseFontSize = Math.max(24, Math.min(140, baseFontSize + delta));
         savePrefs();
         fitLyricsToStage();
+        broadcastLiveState();
     }
 
+    function openExternalProjector() {
+        if (externalWindow && !externalWindow.closed) {
+            externalWindow.focus();
+            broadcastLiveState();
+            return;
+        }
+        externalWindow = window.open(
+            PROJECTOR_URL,
+            'himnario_proyector_externo',
+            'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+        );
+        setTimeout(broadcastLiveState, 350);
+    }
+
+    function handleIncomingLiveState(payload) {
+        if (!payload || payload.type !== 'SLIDE_STATE') return;
+        // Si el dock movió esta misma canción desde otra pestaña, sincronizamos el visor local
+        if (payload.from_dock && payload.uid_prefix === `song:${SONG_ID}` && typeof payload.current_index === 'number') {
+            if (payload.current_index >= 0 && payload.current_index < stageSlides.length && payload.current_index !== currentIndex) {
+                currentIndex = payload.current_index;
+                updateStage(false);
+            }
+        }
+        syncLiveHighlight(payload);
+    }
+
+    if (syncChannel) {
+        syncChannel.onmessage = (event) => {
+            if (!event.data) return;
+            if (event.data.type === 'REQUEST_STATE' && document.visibilityState === 'visible') {
+                broadcastLiveState();
+            } else if (event.data.type === 'SLIDE_STATE') {
+                handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'PROJECTOR_STATUS') {
+                try {
+                    const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                    syncLiveHighlight(saved);
+                } catch { syncLiveHighlight(null); }
+            }
+        };
+    }
+
+    window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:projector-status', () => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+            syncLiveHighlight(saved);
+        } catch { syncLiveHighlight(null); }
+    });
+    window.addEventListener('storage', (event) => {
+        if (event.key === LIVE_STATE_KEY && event.newValue) {
+            try { handleIncomingLiveState(JSON.parse(event.newValue)); } catch {}
+        } else if (event.key === PROJECTOR_OPEN_KEY) {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                syncLiveHighlight(saved);
+            } catch { syncLiveHighlight(null); }
+        }
+    });
+
+    document.getElementById('btnOpenProjector')?.addEventListener('click', openExternalProjector);
+    document.getElementById('btnOpenProjectorStage')?.addEventListener('click', openExternalProjector);
     document.getElementById('btnNext')?.addEventListener('click', nextSlide);
     document.getElementById('btnPrev')?.addEventListener('click', prevSlide);
     document.getElementById('btnFontUp')?.addEventListener('click', () => changeBaseFontSize(4));

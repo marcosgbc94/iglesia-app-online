@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
 use App\Repositories\ParameterRepository;
+use App\Repositories\UserRepository;
 use Throwable;
 
 final class SettingsController extends Controller
@@ -16,12 +17,14 @@ final class SettingsController extends Controller
     {
         Auth::requireRole(['Administrador']);
 
-        $repo = new ParameterRepository();
+        $paramRepo = new ParameterRepository();
+        $userRepo  = new UserRepository();
 
         $this->view('settings/index', [
             'title'      => 'Configuraciones',
             'user'       => Auth::user(),
-            'parameters' => $repo->findAll(),
+            'parameters' => $paramRepo->findAll(),
+            'users'      => $userRepo->findAll(),
             'success'    => $this->pullFlash('flash_success'),
             'error'      => $this->pullFlash('flash_error'),
         ]);
@@ -60,9 +63,9 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El máximo de caracteres por línea debe ser un número entero entre 0 y 200.';
                 $this->redirect('/configuraciones');
             }
-        } elseif ($clave === 'PROYECTOR_FONT_SIZE') {
-            if (!ctype_digit($valor) || (int) $valor < 24 || (int) $valor > 140) {
-                $_SESSION['flash_error'] = 'El tamaño base de fuente del proyector debe estar entre 24 y 140 px.';
+        } elseif ($clave === 'PROYECTOR_FONT_SIZE' || $clave === 'BIBLIA_FONT_SIZE') {
+            if (!ctype_digit($valor) || (int) $valor < 20 || (int) $valor > 140) {
+                $_SESSION['flash_error'] = 'El tamaño base de fuente debe estar entre 20 y 140 px.';
                 $this->redirect('/configuraciones');
             }
         }

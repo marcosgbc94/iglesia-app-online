@@ -79,7 +79,7 @@ final class UserController extends Controller
         ]);
 
         $_SESSION['flash_success'] = "Usuario '{$username}' creado correctamente.";
-        $this->redirect('/users');
+        $this->redirect('/configuraciones');
     }
 
     public function edit(string $id): void
@@ -141,7 +141,7 @@ final class UserController extends Controller
         ]);
 
         $_SESSION['flash_success'] = 'Datos del usuario actualizados.';
-        $this->redirect('/users');
+        $this->redirect('/configuraciones');
     }
 
     public function resetPassword(string $id): void

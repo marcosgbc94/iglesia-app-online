@@ -6,6 +6,7 @@ DROP TABLE IF EXISTS `cancion`;
 DROP TABLE IF EXISTS `tono`;
 DROP TABLE IF EXISTS `autor`;
 DROP TABLE IF EXISTS `tipo_cancion`;
+DROP TABLE IF EXISTS `biblia`;
 DROP TABLE IF EXISTS `parametro`;
 DROP TABLE IF EXISTS `usuario`;
 DROP TABLE IF EXISTS `rol`;
@@ -210,4 +211,25 @@ CREATE TABLE `parametro` (
   KEY `fk_parametro_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_parametro_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_parametro_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- 10. Tabla: biblia
+-- --------------------------------------------------------
+CREATE TABLE `biblia` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `codigo` VARCHAR(32) NOT NULL UNIQUE,
+  `nombre` VARCHAR(128) NOT NULL,
+  `archivo` VARCHAR(128) NOT NULL,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  KEY `fk_biblia_usuario_cre` (`usuario_cre`),
+  KEY `fk_biblia_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_biblia_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_biblia_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

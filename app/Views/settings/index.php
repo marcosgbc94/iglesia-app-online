@@ -46,7 +46,7 @@ ob_start();
                             $clave     = (string) $param['clave'];
                             $valor     = (string) $param['valor'];
                             $isColor   = str_contains($clave, 'COLOR');
-                            $isNumeric = in_array($clave, ['MAX_CARACTERES_LINEA', 'PROYECTOR_FONT_SIZE'], true);
+                            $isNumeric = in_array($clave, ['MAX_CARACTERES_LINEA', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
                             ?>
                             <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
                                   method="POST"
@@ -81,8 +81,8 @@ ob_start();
                                             <input type="number"
                                                    name="valor"
                                                    class="form-control form-control-sm text-end"
-                                                   min="<?= $clave === 'PROYECTOR_FONT_SIZE' ? '24' : '0' ?>"
-                                                   max="<?= $clave === 'PROYECTOR_FONT_SIZE' ? '140' : '200' ?>"
+                                                   min="<?= in_array($clave, ['PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true) ? '20' : '0' ?>"
+                                                   max="<?= in_array($clave, ['PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true) ? '140' : '200' ?>"
                                                    step="1"
                                                    required
                                                    style="max-width: 110px;"
@@ -139,6 +139,65 @@ ob_start();
                 </form>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Sección de Usuarios del Sistema (solo Administrador) -->
+<div class="card mt-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
+        <a href="<?= htmlspecialchars($baseUrl . '/users/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary btn-sm">
+            <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
+        </a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>Nombre Completo</th>
+                    <th class="d-none d-sm-table-cell">Rol</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($users)): ?>
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No hay usuarios registrados.</td>
+                    </tr>
+                <?php else: ?>
+                    <?php foreach ($users as $u): ?>
+                        <?php $fullName = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? '')); ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td>
+                                <div><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="d-sm-none small text-muted"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></div>
+                            </td>
+                            <td class="d-none d-sm-table-cell">
+                                <span class="badge rounded-pill text-bg-light border text-secondary">
+                                    <?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            </td>
+                            <td>
+                                <?php if ((int) $u['activo'] === 1): ?>
+                                    <span class="badge bg-success">Activo</span>
+                                <?php else: ?>
+                                    <span class="badge bg-danger">Inactivo</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end">
+                                <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                   class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-pencil-square me-1"></i>Editar
+                                </a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 

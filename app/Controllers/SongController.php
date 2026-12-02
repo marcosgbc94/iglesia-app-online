@@ -149,6 +149,18 @@ final class SongController extends Controller
         }
     }
 
+    public function projectorScreen(): void
+    {
+        Auth::requireLogin();
+
+        $service = new SongService();
+
+        $this->view('songs/projector_screen', [
+            'title'           => 'Pantalla de Proyección - Himnario',
+            'projectorConfig' => $service->getProjectorConfig(),
+        ]);
+    }
+
     public function exportJs(string $id): void
     {
         Auth::requireRole(['Administrador']);

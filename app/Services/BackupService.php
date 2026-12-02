@@ -19,6 +19,7 @@ final class BackupService
         'rol',
         'usuario',
         'parametro',
+        'biblia',
         'tipo_cancion',
         'autor',
         'tono',
@@ -147,7 +148,7 @@ final class BackupService
     {
         $tablesToExport = $includeUsers
             ? self::TABLES
-            : ['parametro', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
+            : ['parametro', 'biblia', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
 
         $lines = [];
         $lines[] = '-- ==========================================================';

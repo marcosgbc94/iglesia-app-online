@@ -279,6 +279,99 @@ body {
     padding: 0.75rem 0.5rem;
 }
 
+.stage-lyrics-viewport.is-scrollable {
+    overflow-y: auto;
+    align-items: flex-start;
+    padding: 0.5rem 0.9rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+.stage-lyrics-viewport.is-scrollable .stage-lyrics {
+    margin: auto 0;
+}
+
+.stage-verse,
+.stage-intro,
+.stage-outro {
+    white-space: normal;
+}
+
+.stage-verse {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25em;
+    width: 100%;
+}
+
+.stage-verse .stage-section-heading {
+    margin-bottom: 0;
+}
+
+.stage-verse-title {
+    font-size: 0.44em;
+    font-weight: 600;
+    opacity: 0.85;
+    line-height: 1.2;
+}
+
+.stage-verse-body {
+    line-height: 1.32;
+}
+
+.stage-verse-body p {
+    margin-bottom: 0.35em;
+}
+
+.stage-verse-body p:last-child {
+    margin-bottom: 0;
+}
+
+/* Pestañas de instancias abiertas en Biblia */
+.hm-instance-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--hm-border);
+    background-color: #f8fafc;
+    overflow: hidden;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hm-instance-pill.active {
+    background-color: var(--hm-primary);
+    border-color: var(--hm-primary);
+    color: #ffffff;
+}
+
+.hm-instance-select {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.28rem 0.55rem 0.28rem 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.hm-instance-close {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0.22rem 0.6rem 0.25rem 0.2rem;
+    opacity: 0.72;
+    cursor: pointer;
+}
+
+.hm-instance-close:hover {
+    opacity: 1;
+}
+
 .stage-lyrics {
     font-weight: 700;
     line-height: 1.32;
@@ -396,7 +489,7 @@ body {
 }
 
 .hm-slides-sidebar {
-    max-height: 68vh;
+    max-height: 320px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -420,6 +513,13 @@ body {
 .hm-slide-item.active {
     border: 2px solid var(--hm-primary);
     background-color: var(--hm-primary-soft);
+}
+
+.hm-slide-item.is-live,
+.hm-slide-item.active.is-live {
+    border: 2px solid #10b981;
+    background-color: #ecfdf5;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.14);
 }
 
 .hm-slide-preview {
@@ -639,6 +739,75 @@ body {
 
 .hm-bar-fill.hm-bar-info {
     background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 100%);
+}
+
+/* Reproductor inferior Dark (estilo Tidal) para estado en vivo del proyector */
+body.has-live-dock {
+    padding-bottom: 84px;
+}
+
+.hm-live-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1035;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #f8fafc;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: 0 -8px 28px rgba(2, 6, 23, 0.32);
+}
+
+.hm-live-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background-color: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: hmPulseLive 1.8s infinite;
+    flex-shrink: 0;
+}
+
+@keyframes hmPulseLive {
+    0%   { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    70%  { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.hm-dock-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+
+.hm-dock-btn:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.2);
+    transform: scale(1.06);
+}
+
+.hm-dock-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.hm-dock-btn-live {
+    background-color: #10b981;
+    border-color: #10b981;
+    color: #022c22;
+}
+
+.hm-dock-btn-live:hover:not(:disabled) {
+    background-color: #34d399;
 }
 
 /* Ajustes responsive */

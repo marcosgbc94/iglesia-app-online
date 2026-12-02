@@ -29,7 +29,8 @@ INSERT INTO `parametro` (`clave`, `valor`, `descripcion`, `activo`, `vigencia`) 
 ('MAX_CARACTERES_LINEA', '45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)', 1, 1),
 ('PROYECTOR_BG_COLOR', '#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 ('PROYECTOR_TEXT_COLOR', '#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
-('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector de diapositivas', 1, 1);
+('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector de canciones', 1, 1),
+('BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el proyector de Biblia', 1, 1);
 
 -- --------------------------------------------------------
 -- 5. Insertar Tonos musicales iniciales
@@ -56,3 +57,9 @@ INSERT INTO `tono` (`nombre`, `orden`, `activo`, `vigencia`) VALUES
 ('Bb', 19, 1, 1),
 ('B', 20, 1, 1),
 ('Bm', 21, 1, 1);
+
+-- --------------------------------------------------------
+-- 6. Insertar Biblias disponibles (archivos JSON en storage/bibles/)
+-- --------------------------------------------------------
+INSERT INTO `biblia` (`codigo`, `nombre`, `archivo`, `activo`, `vigencia`) VALUES
+('rv1960', 'Reina-Valera 1960', 'rv1960.json', 1, 1);

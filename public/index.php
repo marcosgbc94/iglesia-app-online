@@ -76,6 +76,7 @@ $router->post('/songs/update/{id}', 'SongController@update');
 $router->post('/songs/delete/{id}', 'SongController@delete');
 $router->get('/songs/slides/{id}', 'SongController@slides');
 $router->get('/songs/export-js/{id}', 'SongController@exportJs');
+$router->get('/proyector', 'SongController@projectorScreen');
 
 $router->get('/authors', 'AuthorController@index');
 $router->post('/authors/store', 'AuthorController@store');
@@ -87,6 +88,10 @@ $router->post('/song-types/store', 'SongTypeController@store');
 $router->post('/song-types/update/{id}', 'SongTypeController@update');
 $router->post('/song-types/delete/{id}', 'SongTypeController@delete');
 $router->post('/songs/export-repertoire', 'SongController@exportRepertoire');
+
+$router->get('/biblia', 'BibleController@index');
+$router->get('/biblia/api/{code}/books', 'BibleController@books');
+$router->get('/biblia/api/{code}/chapter/{book}/{chapter}', 'BibleController@chapter');
 
 $router->get('/estadisticas', 'BackupController@index');
 $router->get('/backup', 'BackupController@index');

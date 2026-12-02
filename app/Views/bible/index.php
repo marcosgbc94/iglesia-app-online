@@ -1,0 +1,1088 @@
+<?php
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+$config    = $projectorConfig ?? [
+    'bg_color'        => '#0f172a',
+    'text_color'      => '#f8fafc',
+    'font_size'       => 68,
+    'bible_font_size' => 52,
+];
+$bibleDefaultFont = (int) ($config['bible_font_size'] ?? 52);
+
+$jsonFlags  = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$configJson = json_encode($config, $jsonFlags);
+ob_start();
+?>
+
+<div class="hm-page-header">
+    <div>
+        <h1 class="hm-page-title"><i class="bi bi-book me-2 text-primary"></i>Biblia</h1>
+        <p class="text-muted small mb-0">Agrega capítulos desde el versículo deseado, cambia entre instancias abiertas y proyecta en la misma pantalla externa.</p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="btnOpenProjector" class="btn btn-dark btn-sm"
+                title="Abrir o enfocar la pantalla externa sincronizada">
+            <i class="bi bi-display me-1"></i>Pantalla Externa
+        </button>
+        <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
+           target="himnario_canciones_tab"
+           class="btn btn-outline-secondary btn-sm"
+           title="Abrir o volver a la pestaña de Canciones sin cerrar la Biblia">
+            <i class="bi bi-music-note-list me-1"></i>Canciones
+        </a>
+    </div>
+</div>
+
+<?php if (empty($bibles)): ?>
+    <div class="alert alert-warning small">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        No hay biblias disponibles. Agrega un archivo JSON en <code>storage/bibles/</code> y regístralo en la tabla <code>biblia</code>.
+    </div>
+<?php else: ?>
+    <!-- Barra de selección: Biblia, Libro, Capítulo, Versículo y botón Agregar -->
+    <div class="card mb-3">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="bibleSelect" class="form-label small fw-semibold mb-1">Biblia</label>
+                    <select id="bibleSelect" class="form-select form-select-sm">
+                        <?php foreach ($bibles as $b): ?>
+                            <option value="<?= htmlspecialchars($b['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                    <?= empty($b['available']) ? 'disabled' : '' ?>>
+                                <?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                <?= empty($b['available']) ? ' (sin archivo JSON)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="bookSelect" class="form-label small fw-semibold mb-1">Libro</label>
+                    <select id="bookSelect" class="form-select form-select-sm">
+                        <option value="">Cargando libros...</option>
+                    </select>
+                </div>
+
+                <div class="col-6 col-sm-4 col-lg-2">
+                    <label for="chapterSelect" class="form-label small fw-semibold mb-1">Capítulo</label>
+                    <select id="chapterSelect" class="form-select form-select-sm">
+                        <option value="">—</option>
+                    </select>
+                </div>
+
+                <div class="col-6 col-sm-4 col-lg-2">
+                    <label for="verseSelect" class="form-label small fw-semibold mb-1">Versículo</label>
+                    <select id="verseSelect" class="form-select form-select-sm">
+                        <option value="">—</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-4 col-lg-2 d-grid">
+                    <button type="button" id="btnAddInstance" class="btn btn-primary btn-sm" disabled>
+                        <i class="bi bi-plus-lg me-1"></i>Agregar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Vista previa rápida del versículo seleccionado -->
+            <div id="verseQuickPreview" class="mt-2 pt-2 border-top small text-muted d-none"></div>
+        </div>
+    </div>
+
+    <!-- Barra de instancias abiertas (ej. Juan 1:4, Génesis 1:1) -->
+    <div id="instancesCard" class="card mb-3 d-none">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2" id="bibleInstancesBar"></div>
+            <button type="button" id="btnClearInstances" class="btn btn-outline-danger btn-sm py-0 px-2" title="Cerrar todas las instancias">
+                <i class="bi bi-trash me-1"></i>Limpiar
+            </button>
+        </div>
+    </div>
+
+    <!-- Layout de 2 columnas: todos los versículos del capítulo activo a la izquierda, visor grande con scroll a la derecha -->
+    <div class="row g-3 g-lg-4 hm-projector-layout align-items-start">
+        <!-- Columna izquierda: slides de todo el capítulo de la instancia activa -->
+        <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
+            <div class="card">
+                <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+                    <span class="small fw-semibold text-truncate" id="chapterSidebarTitle">
+                        <i class="bi bi-collection me-1 text-primary"></i>Capítulo
+                    </span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary" id="chapterSlideCount">0</span>
+                </div>
+                <div class="hm-slides-sidebar p-2" id="chapterSlidesList" role="listbox" aria-label="Versículos del capítulo"></div>
+            </div>
+        </div>
+
+        <!-- Columna derecha: visor grande con scroll + barra de controles -->
+        <div class="col-12 col-lg-8 col-xl-9 order-1 order-lg-2">
+            <div id="stageContainer"
+                 class="stage-box mb-3"
+                 style="background-color: <?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>;">
+
+                <div class="stage-topbar d-flex justify-content-between align-items-center gap-2 small">
+                    <span id="stageVerseMeta" class="text-truncate opacity-75">Biblia</span>
+                    <span id="stageCounter" class="badge bg-dark bg-opacity-50 border border-light border-opacity-25">0 / 0</span>
+                </div>
+
+                <div id="stageViewport" class="stage-lyrics-viewport is-scrollable">
+                    <div id="stageLyrics" class="stage-lyrics">
+                        <div class="stage-outro">
+                            <div class="stage-outro-title" style="font-size: 0.7em; letter-spacing: 0.08em;">BIBLIA</div>
+                            <div class="stage-outro-sub">Elige un libro, capítulo y versículo arriba y presiona Agregar</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stage-controls d-flex justify-content-between align-items-center gap-2 pt-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" id="btnPrev" class="hm-circle-btn" title="Versículo anterior (Flecha Izquierda)" aria-label="Anterior" disabled>
+                            <i class="bi bi-chevron-left"></i>
+                        </button>
+                        <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente versículo (Flecha Derecha)" aria-label="Siguiente" disabled>
+                            <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
+                            <i class="bi bi-dash-lg"></i>
+                        </button>
+                        <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                        <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
+                            <i class="bi bi-display"></i>
+                        </button>
+                        <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
+                            <i class="bi bi-arrows-fullscreen" id="iconFullscreen"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Set de controles: colores compartidos, tamaño de Biblia independiente -->
+            <div class="card">
+                <div class="card-body py-2 px-3">
+                    <div class="hm-projector-toolbar d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="bgColorPicker" class="small fw-semibold text-muted mb-0">Fondo</label>
+                            <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
+                                   value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                   title="Elegir color de fondo">
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="hm-color-dot" data-bg="#0f172a" data-text="#f8fafc" style="background:#0f172a;" title="Azul noche"></button>
+                                <button type="button" class="hm-color-dot" data-bg="#000000" data-text="#ffffff" style="background:#000000;" title="Negro puro"></button>
+                                <button type="button" class="hm-color-dot" data-bg="#1e3a8a" data-text="#f8fafc" style="background:#1e3a8a;" title="Azul profundo"></button>
+                                <button type="button" class="hm-color-dot border" data-bg="#ffffff" data-text="#0f172a" style="background:#ffffff;" title="Fondo claro"></button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="textColorPicker" class="small fw-semibold text-muted mb-0">Texto</label>
+                            <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
+                                   value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                   title="Elegir color de texto">
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small fw-semibold text-muted">Tamaño Biblia</span>
+                            <button type="button" id="btnFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Disminuir tamaño de Biblia" aria-label="Disminuir tamaño">
+                                <i class="bi bi-dash"></i>
+                            </button>
+                            <span id="fontSizeLabel" class="small fw-bold font-monospace" style="min-width: 44px; text-align: center;"><?= $bibleDefaultFont ?>px</span>
+                            <button type="button" id="btnFontUp" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Aumentar tamaño de Biblia" aria-label="Aumentar tamaño">
+                                <i class="bi bi-plus"></i>
+                            </button>
+                        </div>
+
+                        <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los valores de la base de datos">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+(() => {
+    const BASE_URL          = <?= json_encode($baseUrl, $jsonFlags) ?>;
+    const PROJECTOR_URL     = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
+    const COLOR_STORAGE_KEY  = 'himnario_projector_prefs';
+    const BIBLE_FONT_KEY     = 'himnario_bible_font_size';
+    const INSTANCES_KEY      = 'himnario_bible_instances';
+    const CHANNEL_NAME       = 'himnario_proyector_sync';
+    const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    const BIBLE_URL         = <?= json_encode($baseUrl . '/biblia', $jsonFlags) ?>;
+    const ORIGINAL_TITLE    = document.title;
+    const defaultConfig     = <?= $configJson ?>;
+
+    const syncChannel = (typeof BroadcastChannel !== 'undefined')
+        ? new BroadcastChannel(CHANNEL_NAME)
+        : null;
+    let externalWindow = null;
+
+    const bibleSelect         = document.getElementById('bibleSelect');
+    const bookSelect          = document.getElementById('bookSelect');
+    const chapterSelect       = document.getElementById('chapterSelect');
+    const verseSelect         = document.getElementById('verseSelect');
+    const btnAddInstance      = document.getElementById('btnAddInstance');
+    const verseQuickPreview   = document.getElementById('verseQuickPreview');
+    const instancesCard       = document.getElementById('instancesCard');
+    const bibleInstancesBar   = document.getElementById('bibleInstancesBar');
+    const btnClearInstances   = document.getElementById('btnClearInstances');
+    const chapterSidebarTitle = document.getElementById('chapterSidebarTitle');
+    const chapterSlideCount   = document.getElementById('chapterSlideCount');
+    const chapterSlidesList   = document.getElementById('chapterSlidesList');
+
+    const stageContainer      = document.getElementById('stageContainer');
+    const stageViewport       = document.getElementById('stageViewport');
+    const stageVerseMeta      = document.getElementById('stageVerseMeta');
+    const stageCounter        = document.getElementById('stageCounter');
+    const stageLyrics         = document.getElementById('stageLyrics');
+    const iconFullscreen      = document.getElementById('iconFullscreen');
+
+    const bgColorPicker       = document.getElementById('bgColorPicker');
+    const textColorPicker     = document.getElementById('textColorPicker');
+    const fontSizeLabel       = document.getElementById('fontSizeLabel');
+
+    const booksCache          = {};
+    let currentBooks          = [];
+    let currentChapterData    = null;
+    let bibleInstances        = [];
+    let activeInstanceIndex   = -1;
+
+    function saveInstancesState() {
+        try {
+            localStorage.setItem(INSTANCES_KEY, JSON.stringify({
+                instances: bibleInstances,
+                activeIndex: activeInstanceIndex,
+            }));
+        } catch {}
+    }
+
+    function loadInstancesState() {
+        try {
+            const raw = localStorage.getItem(INSTANCES_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.instances)) {
+                bibleInstances = parsed.instances;
+                activeInstanceIndex = typeof parsed.activeIndex === 'number'
+                    ? Math.min(parsed.activeIndex, bibleInstances.length - 1)
+                    : (bibleInstances.length > 0 ? 0 : -1);
+            }
+        } catch {}
+    }
+
+    function loadColorPrefs() {
+        try {
+            const raw = localStorage.getItem(COLOR_STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function saveColorPrefs() {
+        try {
+            const existing = loadColorPrefs() || {};
+            localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({
+                ...existing,
+                bg_color: currentBgColor,
+                text_color: currentTextColor,
+            }));
+        } catch {}
+    }
+
+    function loadBibleFontSize() {
+        try {
+            const raw = localStorage.getItem(BIBLE_FONT_KEY);
+            const parsed = raw ? Number(raw) : 0;
+            if (parsed >= 20 && parsed <= 140) return parsed;
+        } catch {}
+        return Number(defaultConfig.bible_font_size) || 52;
+    }
+
+    function saveBibleFontSize() {
+        try {
+            localStorage.setItem(BIBLE_FONT_KEY, String(bibleFontSize));
+        } catch {}
+    }
+
+    const savedColors    = loadColorPrefs();
+    let bibleFontSize    = loadBibleFontSize();
+    let currentBgColor   = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = String(text ?? '');
+        return div.innerHTML;
+    }
+
+    function stripHtml(html) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = String(html ?? '');
+        return (tmp.textContent || tmp.innerText || '').trim();
+    }
+
+    function sanitizeVerseHtml(rawHtml) {
+        const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'SUP', 'SUB', 'SPAN', 'P', 'SMALL', 'MARK']);
+        const tpl = document.createElement('template');
+        tpl.innerHTML = String(rawHtml ?? '');
+
+        function cleanNode(node) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                return document.createTextNode(node.textContent || '');
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) {
+                return document.createDocumentFragment();
+            }
+            if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED'].includes(node.tagName)) {
+                return document.createDocumentFragment();
+            }
+            const frag = document.createDocumentFragment();
+            if (allowedTags.has(node.tagName)) {
+                const el = document.createElement(node.tagName.toLowerCase());
+                if (node.hasAttribute('class')) {
+                    el.setAttribute('class', node.getAttribute('class'));
+                }
+                node.childNodes.forEach(child => el.appendChild(cleanNode(child)));
+                frag.appendChild(el);
+            } else {
+                node.childNodes.forEach(child => frag.appendChild(cleanNode(child)));
+            }
+            return frag;
+        }
+
+        const out = document.createElement('div');
+        tpl.content.childNodes.forEach(child => out.appendChild(cleanNode(child)));
+        return out.innerHTML;
+    }
+
+    function hexToRgb(hex) {
+        const clean = String(hex || '').replace('#', '');
+        if (clean.length !== 6) return { r: 15, g: 23, b: 42 };
+        return {
+            r: parseInt(clean.slice(0, 2), 16),
+            g: parseInt(clean.slice(2, 4), 16),
+            b: parseInt(clean.slice(4, 6), 16),
+        };
+    }
+
+    function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0;
+        const l = (max + min) / 2;
+        if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = ((g - b) / d + (g < b ? 6 : 0)) * 60; break;
+                case g: h = ((b - r) / d + 2) * 60; break;
+                case b: h = ((r - g) / d + 4) * 60; break;
+            }
+        }
+        return { h, s: s * 100, l: l * 100 };
+    }
+
+    function computeAccentColor(bgHex, textHex) {
+        const bg      = hexToRgb(bgHex);
+        const text    = hexToRgb(textHex);
+        const bgLum   = (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) / 255;
+        const textHsl = rgbToHsl(text.r, text.g, text.b);
+
+        if (textHsl.s > 25) {
+            const shiftedHue = Math.round((textHsl.h + 45) % 360);
+            const targetLightness = bgLum < 0.5 ? 72 : 38;
+            return `hsl(${shiftedHue}, 92%, ${targetLightness}%)`;
+        }
+        return bgLum < 0.5 ? '#fbbf24' : '#4f46e5';
+    }
+
+    function getActiveInstance() {
+        return activeInstanceIndex >= 0 ? bibleInstances[activeInstanceIndex] : null;
+    }
+
+    function isExternalProjectorOpen() {
+        try {
+            const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
+            return ts > 0 && (Date.now() - ts) < 8000;
+        } catch {
+            return false;
+        }
+    }
+
+    function getVersePrefix(inst) {
+        return `bible:${inst.bible_code}:${inst.book_index}:${inst.chapter_index}`;
+    }
+
+    function getVerseUid(inst, verseIdx) {
+        return `${getVersePrefix(inst)}:${verseIdx}`;
+    }
+
+    function syncLiveHighlight(livePayload) {
+        const projectorOpen = isExternalProjectorOpen();
+        const liveUid = projectorOpen ? (livePayload?.slide_uid || '') : '';
+        const inst    = getActiveInstance();
+        const isBibleLive = projectorOpen && String(liveUid).startsWith('bible:');
+
+        document.querySelectorAll('#chapterSlidesList .hm-slide-item').forEach((el, idx) => {
+            const isLive = (liveUid !== '' && inst) ? (liveUid === getVerseUid(inst, idx)) : false;
+            el.classList.toggle('is-live', isLive);
+        });
+
+        document.title = isBibleLive
+            ? `📽️ Proyectando · ${ORIGINAL_TITLE}`
+            : ORIGINAL_TITLE;
+    }
+
+    function buildVerseSlidePayload(inst, v) {
+        return {
+            kind: 'verse',
+            referencia: `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`,
+            subtitulo: v.title || '',
+            version: inst.bible_code.toUpperCase(),
+            texto_html: sanitizeVerseHtml(v.content),
+            texto: stripHtml(v.content),
+        };
+    }
+
+    function broadcastLiveState() {
+        const inst = getActiveInstance();
+        if (!inst) return;
+        const v = inst.verses[inst.currentVerseIndex];
+        if (!v) return;
+
+        const refLabel   = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
+        const slidesList = inst.verses.map(item => buildVerseSlidePayload(inst, item));
+        const payload    = {
+            type: 'SLIDE_STATE',
+            timestamp: Date.now(),
+            source: 'bible',
+            uid_prefix: getVersePrefix(inst),
+            current_index: inst.currentVerseIndex,
+            slide_uid: getVerseUid(inst, inst.currentVerseIndex),
+            slides_list: slidesList,
+            meta: {
+                title: refLabel,
+                subtitle: `${inst.bible_code.toUpperCase()}${v.title ? ' · ' + v.title : ''}`,
+                current: inst.currentVerseIndex + 1,
+                total: inst.verses.length,
+                can_prev: inst.currentVerseIndex > 0,
+                can_next: inst.currentVerseIndex < inst.verses.length - 1,
+                url: BIBLE_URL,
+            },
+            slide: slidesList[inst.currentVerseIndex],
+            style: {
+                bg_color: currentBgColor,
+                text_color: currentTextColor,
+                font_size: bibleFontSize,
+                accent_color: computeAccentColor(currentBgColor, currentTextColor),
+            },
+        };
+
+        syncLiveHighlight(payload);
+        window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
+        try { syncChannel?.postMessage(payload); } catch {}
+        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload)); } catch {}
+    }
+
+    function applyColors() {
+        const accentColor = computeAccentColor(currentBgColor, currentTextColor);
+        stageContainer.style.backgroundColor = currentBgColor;
+        stageContainer.style.color = currentTextColor;
+        stageContainer.style.setProperty('--stage-accent', accentColor);
+        if (bgColorPicker) bgColorPicker.value = currentBgColor;
+        if (textColorPicker) textColorPicker.value = currentTextColor;
+        broadcastLiveState();
+    }
+
+    function applyVerseFontSize() {
+        if (!stageLyrics) return;
+        const boxWidth = stageContainer.clientWidth || 800;
+        const scale = document.fullscreenElement
+            ? Math.max(0.85, Math.min(1.5, boxWidth / 1000))
+            : Math.max(0.5, Math.min(1.0, boxWidth / 860));
+
+        const size = Math.max(18, Math.round(bibleFontSize * scale));
+        stageLyrics.style.fontSize = `${size}px`;
+
+        if (fontSizeLabel) {
+            fontSizeLabel.textContent = `${bibleFontSize}px`;
+        }
+    }
+
+    function syncSidebarHeight() {
+        if (!chapterSlidesList || !stageContainer) return;
+        if (window.innerWidth >= 992) {
+            const targetHeight = Math.max(260, stageContainer.offsetHeight - 44);
+            chapterSlidesList.style.maxHeight = `${targetHeight}px`;
+        } else {
+            chapterSlidesList.style.maxHeight = '300px';
+        }
+    }
+
+    // --- Carga dinámica de Biblia / Libros / Capítulos ---
+    function renderBookOptions(books) {
+        const oldBooks = books.filter(b => b.location === 'old');
+        const newBooks = books.filter(b => b.location === 'new');
+
+        bookSelect.innerHTML = '';
+        if (oldBooks.length) {
+            const g = document.createElement('optgroup');
+            g.label = 'Antiguo Testamento';
+            oldBooks.forEach(b => {
+                const o = document.createElement('option');
+                o.value = String(b.index);
+                o.textContent = b.name;
+                g.appendChild(o);
+            });
+            bookSelect.appendChild(g);
+        }
+        if (newBooks.length) {
+            const g = document.createElement('optgroup');
+            g.label = 'Nuevo Testamento';
+            newBooks.forEach(b => {
+                const o = document.createElement('option');
+                o.value = String(b.index);
+                o.textContent = b.name;
+                g.appendChild(o);
+            });
+            bookSelect.appendChild(g);
+        }
+    }
+
+    async function loadBooks(bibleCode, autoLoadFirst = true) {
+        if (booksCache[bibleCode]) {
+            currentBooks = booksCache[bibleCode];
+            renderBookOptions(currentBooks);
+            if (autoLoadFirst && currentBooks.length) {
+                populateChapters(currentBooks[0].index, true);
+            }
+            return;
+        }
+
+        bookSelect.innerHTML    = '<option value="">Cargando...</option>';
+        chapterSelect.innerHTML = '<option value="">—</option>';
+        verseSelect.innerHTML   = '<option value="">—</option>';
+        btnAddInstance.disabled = true;
+        verseQuickPreview.classList.add('d-none');
+
+        const res  = await fetch(`${BASE_URL}/biblia/api/${encodeURIComponent(bibleCode)}/books`);
+        const data = await res.json();
+        if (!res.ok || !data.books) {
+            bookSelect.innerHTML = `<option value="">${escapeHtml(data.error || 'Error al cargar')}</option>`;
+            return;
+        }
+
+        booksCache[bibleCode] = data.books;
+        currentBooks = data.books;
+        renderBookOptions(currentBooks);
+
+        if (autoLoadFirst && currentBooks.length) {
+            populateChapters(currentBooks[0].index, true);
+        }
+    }
+
+    function populateChapters(bookIndex, autoLoadFirst = true) {
+        const book = currentBooks.find(b => b.index === Number(bookIndex));
+        chapterSelect.innerHTML = '';
+        if (!book || book.chapters <= 0) {
+            chapterSelect.innerHTML = '<option value="">—</option>';
+            return;
+        }
+        for (let i = 0; i < book.chapters; i++) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = `Capítulo ${i + 1}`;
+            chapterSelect.appendChild(opt);
+        }
+        if (autoLoadFirst) {
+            loadChapter(bibleSelect.value, Number(bookIndex), 0);
+        }
+    }
+
+    function populateVersesSelect(verses, selectedIndex = 0) {
+        verseSelect.innerHTML = '';
+        verses.forEach((v, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(idx);
+            const plain   = stripHtml(v.content);
+            const snippet = plain.length > 48 ? plain.slice(0, 48) + '…' : plain;
+            opt.textContent = `${v.number}. ${snippet}`;
+            verseSelect.appendChild(opt);
+        });
+        verseSelect.value = String(Math.min(selectedIndex, Math.max(0, verses.length - 1)));
+        btnAddInstance.disabled = verses.length === 0;
+        updateQuickPreview();
+    }
+
+    async function loadChapter(bibleCode, bookIndex, chapterIndex) {
+        verseSelect.innerHTML   = '<option value="">Cargando...</option>';
+        btnAddInstance.disabled = true;
+
+        const res  = await fetch(`${BASE_URL}/biblia/api/${encodeURIComponent(bibleCode)}/chapter/${bookIndex}/${chapterIndex}`);
+        const data = await res.json();
+        if (!res.ok || !data.verses) {
+            verseSelect.innerHTML = '<option value="">Error</option>';
+            return;
+        }
+
+        currentChapterData = data;
+        populateVersesSelect(data.verses, 0);
+    }
+
+    function updateQuickPreview() {
+        if (!currentChapterData || !currentChapterData.verses.length) {
+            verseQuickPreview.classList.add('d-none');
+            return;
+        }
+        const v = currentChapterData.verses[Number(verseSelect.value || 0)];
+        if (!v) return;
+
+        verseQuickPreview.classList.remove('d-none');
+        verseQuickPreview.innerHTML = `
+            <strong class="text-primary">${escapeHtml(currentChapterData.book_name)} ${currentChapterData.chapter}:${v.number}</strong>
+            ${v.title ? `<span class="badge rounded-pill text-bg-light border ms-1">${escapeHtml(v.title)}</span>` : ''}
+            <span class="ms-1 text-dark">${sanitizeVerseHtml(v.content)}</span>
+        `;
+    }
+
+    async function syncSelectorsToInstance(inst) {
+        if (!inst) return;
+        if (bibleSelect.value !== inst.bible_code) {
+            bibleSelect.value = inst.bible_code;
+        }
+        await loadBooks(inst.bible_code, false);
+        bookSelect.value = String(inst.book_index);
+        populateChapters(inst.book_index, false);
+        chapterSelect.value = String(inst.chapter_index);
+
+        currentChapterData = {
+            bible_code: inst.bible_code,
+            bible_name: inst.bible_name,
+            book_index: inst.book_index,
+            book_name: inst.book_name,
+            chapter: inst.chapter,
+            verses: inst.verses,
+        };
+        populateVersesSelect(inst.verses, inst.currentVerseIndex);
+    }
+
+    // --- Instancias abiertas de Biblia ---
+    function renderInstancesBar() {
+        bibleInstancesBar.innerHTML = '';
+        instancesCard.classList.toggle('d-none', bibleInstances.length === 0);
+
+        if (bibleInstances.length === 0) return;
+
+        const label = document.createElement('span');
+        label.className = 'small fw-semibold text-muted me-1';
+        label.innerHTML = '<i class="bi bi-layers me-1"></i>Abiertos:';
+        bibleInstancesBar.appendChild(label);
+
+        bibleInstances.forEach((inst, idx) => {
+            const currentV = inst.verses[inst.currentVerseIndex];
+            const verseNum = currentV ? currentV.number : 1;
+            const isActive = idx === activeInstanceIndex;
+
+            const pill = document.createElement('div');
+            pill.className = `hm-instance-pill ${isActive ? 'active' : ''}`;
+            pill.innerHTML = `
+                <button type="button" class="hm-instance-select">
+                    <span>${escapeHtml(inst.book_name)} ${inst.chapter}:${verseNum}</span>
+                    <span class="badge rounded-pill ms-1 ${isActive ? 'bg-light text-primary' : 'text-bg-light border text-secondary'}" style="font-size: 0.68rem;">${escapeHtml(inst.bible_code.toUpperCase())}</span>
+                </button>
+                <button type="button" class="hm-instance-close" title="Cerrar instancia" aria-label="Cerrar">&times;</button>
+            `;
+
+            pill.querySelector('.hm-instance-select').addEventListener('click', async () => {
+                activeInstanceIndex = idx;
+                saveInstancesState();
+                renderInstancesBar();
+                renderChapterSlides();
+                updateStage();
+                await syncSelectorsToInstance(inst);
+            });
+
+            pill.querySelector('.hm-instance-close').addEventListener('click', async () => {
+                bibleInstances.splice(idx, 1);
+                if (bibleInstances.length === 0) {
+                    activeInstanceIndex = -1;
+                } else if (activeInstanceIndex >= bibleInstances.length) {
+                    activeInstanceIndex = bibleInstances.length - 1;
+                }
+                saveInstancesState();
+                renderInstancesBar();
+                renderChapterSlides();
+                updateStage();
+                const nextActive = getActiveInstance();
+                if (nextActive) {
+                    await syncSelectorsToInstance(nextActive);
+                }
+            });
+
+            bibleInstancesBar.appendChild(pill);
+        });
+    }
+
+    function renderChapterSlides() {
+        chapterSlidesList.innerHTML = '';
+        const inst = getActiveInstance();
+
+        if (!inst) {
+            chapterSidebarTitle.innerHTML = '<i class="bi bi-collection me-1 text-primary"></i>Capítulo';
+            chapterSlideCount.textContent = '0';
+            chapterSlidesList.innerHTML = `
+                <div class="text-center text-muted small py-4 px-2">
+                    Selecciona un libro, capítulo y versículo arriba y presiona <strong>Agregar</strong> para cargar el capítulo completo.
+                </div>`;
+            return;
+        }
+
+        chapterSidebarTitle.innerHTML = `<i class="bi bi-collection me-1 text-primary"></i>${escapeHtml(inst.book_name)} ${inst.chapter}`;
+        chapterSlideCount.textContent = String(inst.verses.length);
+
+        inst.verses.forEach((v, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `hm-slide-item text-start w-100 ${idx === inst.currentVerseIndex ? 'active' : ''}`;
+            btn.dataset.idx = String(idx);
+            btn.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                    <span class="fw-bold small text-primary">${escapeHtml(inst.book_name)} ${inst.chapter}:${v.number}</span>
+                    ${v.title ? `<span class="small text-muted text-truncate" style="max-width: 110px;">${escapeHtml(v.title)}</span>` : ''}
+                </div>
+                <div class="hm-slide-preview">${escapeHtml(stripHtml(v.content))}</div>
+            `;
+
+            btn.addEventListener('click', () => {
+                inst.currentVerseIndex = idx;
+                saveInstancesState();
+                renderInstancesBar();
+                updateStage();
+                syncSelectorsToInstance(inst);
+            });
+
+            chapterSlidesList.appendChild(btn);
+        });
+    }
+
+    function updateStage(shouldBroadcast = true) {
+        const inst    = getActiveInstance();
+        const btnPrev = document.getElementById('btnPrev');
+        const btnNext = document.getElementById('btnNext');
+
+        if (!inst || !inst.verses[inst.currentVerseIndex]) {
+            stageVerseMeta.textContent = 'Biblia';
+            stageCounter.textContent   = '0 / 0';
+            stageLyrics.innerHTML      = `<div class="stage-outro"><div class="stage-outro-title" style="font-size: 0.7em; letter-spacing: 0.08em;">BIBLIA</div><div class="stage-outro-sub">Elige un libro, capítulo y versículo arriba y presiona Agregar</div></div>`;
+            if (btnPrev) btnPrev.disabled = true;
+            if (btnNext) btnNext.disabled = true;
+            applyVerseFontSize();
+            return;
+        }
+
+        const v   = inst.verses[inst.currentVerseIndex];
+        const ref = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
+
+        stageVerseMeta.textContent = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+        stageCounter.textContent   = `${inst.currentVerseIndex + 1} / ${inst.verses.length}`;
+        stageLyrics.innerHTML      = `<div class="stage-verse"><div class="stage-section-heading">${escapeHtml(ref)} · ${escapeHtml(inst.bible_code.toUpperCase())}</div>${v.title ? `<div class="stage-verse-title">${escapeHtml(v.title)}</div>` : ''}<div class="stage-verse-body">${sanitizeVerseHtml(v.content)}</div></div>`;
+
+        if (stageViewport) stageViewport.scrollTop = 0;
+
+        if (btnPrev) btnPrev.disabled = inst.currentVerseIndex === 0;
+        if (btnNext) btnNext.disabled = inst.currentVerseIndex === inst.verses.length - 1;
+
+        document.querySelectorAll('#chapterSlidesList .hm-slide-item').forEach((el, idx) => {
+            const isActive = idx === inst.currentVerseIndex;
+            el.classList.toggle('is-active-tmp', false);
+            el.classList.toggle('active', isActive);
+            if (isActive) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        });
+
+        applyVerseFontSize();
+        if (shouldBroadcast) {
+            broadcastLiveState();
+        } else {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                syncLiveHighlight(saved);
+            } catch { syncLiveHighlight(null); }
+        }
+    }
+
+    function addChapterInstance() {
+        if (!currentChapterData || !currentChapterData.verses.length) return;
+        const startVerseIdx = Number(verseSelect.value || 0);
+
+        const newInstance = {
+            id: Date.now() + Math.random(),
+            bible_code: currentChapterData.bible_code,
+            bible_name: currentChapterData.bible_name,
+            book_index: Number(currentChapterData.book_index),
+            book_name: currentChapterData.book_name,
+            chapter_index: Number(currentChapterData.chapter) - 1,
+            chapter: currentChapterData.chapter,
+            verses: currentChapterData.verses,
+            currentVerseIndex: startVerseIdx,
+        };
+
+        bibleInstances.push(newInstance);
+        activeInstanceIndex = bibleInstances.length - 1;
+
+        saveInstancesState();
+        renderInstancesBar();
+        renderChapterSlides();
+        updateStage();
+    }
+
+    function nextSlide() {
+        const inst = getActiveInstance();
+        if (!inst) return;
+        if (inst.currentVerseIndex < inst.verses.length - 1) {
+            inst.currentVerseIndex++;
+            saveInstancesState();
+            renderInstancesBar();
+            updateStage();
+            syncSelectorsToInstance(inst);
+        }
+    }
+
+    function prevSlide() {
+        const inst = getActiveInstance();
+        if (!inst) return;
+        if (inst.currentVerseIndex > 0) {
+            inst.currentVerseIndex--;
+            saveInstancesState();
+            renderInstancesBar();
+            updateStage();
+            syncSelectorsToInstance(inst);
+        }
+    }
+
+    function changeBibleFontSize(delta) {
+        bibleFontSize = Math.max(20, Math.min(140, bibleFontSize + delta));
+        saveBibleFontSize();
+        applyVerseFontSize();
+        broadcastLiveState();
+    }
+
+    function broadcastScrollPosition() {
+        if (!stageViewport) return;
+        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
+        const ratio = maxScroll > 0 ? stageViewport.scrollTop / maxScroll : 0;
+        try {
+            syncChannel?.postMessage({ type: 'SCROLL_SYNC', ratio });
+        } catch {}
+    }
+
+    function scrollStageBy(direction) {
+        if (!stageViewport) return;
+        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
+        if (maxScroll <= 0) return;
+        const step = Math.max(48, Math.round(stageViewport.clientHeight * 0.28));
+        stageViewport.scrollTop = Math.max(0, Math.min(maxScroll, stageViewport.scrollTop + direction * step));
+        broadcastScrollPosition();
+    }
+
+    stageViewport?.addEventListener('scroll', broadcastScrollPosition);
+
+    function openExternalProjector() {
+        if (externalWindow && !externalWindow.closed) {
+            externalWindow.focus();
+            broadcastLiveState();
+            return;
+        }
+        externalWindow = window.open(
+            PROJECTOR_URL,
+            'himnario_proyector_externo',
+            'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+        );
+        setTimeout(broadcastLiveState, 350);
+    }
+
+    function handleIncomingLiveState(payload) {
+        if (!payload || payload.type !== 'SLIDE_STATE') return;
+        const inst = getActiveInstance();
+        if (payload.from_dock && inst && payload.uid_prefix === getVersePrefix(inst) && typeof payload.current_index === 'number') {
+            if (payload.current_index >= 0 && payload.current_index < inst.verses.length && payload.current_index !== inst.currentVerseIndex) {
+                inst.currentVerseIndex = payload.current_index;
+                saveInstancesState();
+                renderInstancesBar();
+                updateStage(false);
+                syncSelectorsToInstance(inst);
+            }
+        }
+        syncLiveHighlight(payload);
+    }
+
+    if (syncChannel) {
+        syncChannel.onmessage = (event) => {
+            if (!event.data) return;
+            if (event.data.type === 'REQUEST_STATE' && document.visibilityState === 'visible') {
+                broadcastLiveState();
+            } else if (event.data.type === 'SLIDE_STATE') {
+                handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'PROJECTOR_STATUS') {
+                try {
+                    const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                    syncLiveHighlight(saved);
+                } catch { syncLiveHighlight(null); }
+            }
+        };
+    }
+
+    window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:projector-status', () => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+            syncLiveHighlight(saved);
+        } catch { syncLiveHighlight(null); }
+    });
+    window.addEventListener('storage', (event) => {
+        if (event.key === LIVE_STATE_KEY && event.newValue) {
+            try { handleIncomingLiveState(JSON.parse(event.newValue)); } catch {}
+        } else if (event.key === PROJECTOR_OPEN_KEY) {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                syncLiveHighlight(saved);
+            } catch { syncLiveHighlight(null); }
+        }
+    });
+
+    bibleSelect?.addEventListener('change', () => loadBooks(bibleSelect.value, true));
+    bookSelect?.addEventListener('change', () => populateChapters(bookSelect.value, true));
+    chapterSelect?.addEventListener('change', () => loadChapter(bibleSelect.value, Number(bookSelect.value), Number(chapterSelect.value)));
+    verseSelect?.addEventListener('change', updateQuickPreview);
+    btnAddInstance?.addEventListener('click', addChapterInstance);
+    btnClearInstances?.addEventListener('click', () => {
+        bibleInstances      = [];
+        activeInstanceIndex = -1;
+        saveInstancesState();
+        renderInstancesBar();
+        renderChapterSlides();
+        updateStage();
+    });
+
+    document.getElementById('btnOpenProjector')?.addEventListener('click', openExternalProjector);
+    document.getElementById('btnOpenProjectorStage')?.addEventListener('click', openExternalProjector);
+    document.getElementById('btnNext')?.addEventListener('click', nextSlide);
+    document.getElementById('btnPrev')?.addEventListener('click', prevSlide);
+    document.getElementById('btnFontUp')?.addEventListener('click', () => changeBibleFontSize(4));
+    document.getElementById('btnFontDown')?.addEventListener('click', () => changeBibleFontSize(-4));
+    document.getElementById('btnFontUpStage')?.addEventListener('click', () => changeBibleFontSize(4));
+    document.getElementById('btnFontDownStage')?.addEventListener('click', () => changeBibleFontSize(-4));
+
+    bgColorPicker?.addEventListener('input', (e) => {
+        currentBgColor = e.target.value;
+        applyColors();
+        saveColorPrefs();
+    });
+
+    textColorPicker?.addEventListener('input', (e) => {
+        currentTextColor = e.target.value;
+        applyColors();
+        saveColorPrefs();
+    });
+
+    document.querySelectorAll('.hm-color-dot').forEach(dot => {
+        dot.addEventListener('click', () => {
+            currentBgColor   = dot.dataset.bg || currentBgColor;
+            currentTextColor = dot.dataset.text || currentTextColor;
+            applyColors();
+            saveColorPrefs();
+        });
+    });
+
+    document.getElementById('btnResetStyle')?.addEventListener('click', () => {
+        try {
+            localStorage.removeItem(COLOR_STORAGE_KEY);
+            localStorage.removeItem(BIBLE_FONT_KEY);
+        } catch {}
+        currentBgColor   = defaultConfig.bg_color || '#0f172a';
+        currentTextColor = defaultConfig.text_color || '#f8fafc';
+        bibleFontSize    = Number(defaultConfig.bible_font_size) || 52;
+        applyColors();
+        applyVerseFontSize();
+    });
+
+    document.getElementById('btnFullscreen')?.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+            stageContainer.requestFullscreen().catch(() => {});
+        } else {
+            document.exitFullscreen();
+        }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        if (iconFullscreen) {
+            iconFullscreen.className = isFs ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+        }
+        requestAnimationFrame(applyVerseFontSize);
+    });
+
+    // Teclado: Izquierda/Derecha cambian versículo, Arriba/Abajo mueven scroll de ambos visores, F pantalla completa
+    document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            nextSlide();
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            prevSlide();
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            scrollStageBy(1);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            scrollStageBy(-1);
+        } else if (e.key.toLowerCase() === 'f') {
+            e.preventDefault();
+            document.getElementById('btnFullscreen')?.click();
+        }
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+            applyVerseFontSize();
+            syncSidebarHeight();
+        });
+        ro.observe(stageContainer);
+    } else {
+        window.addEventListener('resize', () => {
+            applyVerseFontSize();
+            syncSidebarHeight();
+        });
+    }
+
+    loadInstancesState();
+    applyColors();
+    renderInstancesBar();
+    renderChapterSlides();
+    syncSidebarHeight();
+
+    const restored = getActiveInstance();
+    if (restored) {
+        updateStage(false);
+        syncSelectorsToInstance(restored);
+    } else if (bibleSelect?.value) {
+        loadBooks(bibleSelect.value, true);
+    }
+})();
+</script>
+<?php endif; ?>
+
+<?php
+$content = ob_get_clean();
+require dirname(__DIR__) . '/layouts/main.php';
