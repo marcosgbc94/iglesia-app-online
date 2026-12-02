@@ -34,14 +34,16 @@ final class SongController extends Controller
         $catalogs = $service->getFormCatalogs();
 
         $this->view('songs/form', [
-            'title'          => 'Nueva Canción',
-            'user'           => Auth::user(),
-            'song'           => null,
-            'types'          => $catalogs['types'],
-            'authors'        => $catalogs['authors'],
-            'availableSongs' => $catalogs['availableSongs'],
-            'tones'          => $catalogs['tones'],
-            'error'          => $this->pullFlash('flash_error'),
+            'title'               => 'Nueva Canción',
+            'user'                => Auth::user(),
+            'song'                => null,
+            'types'               => $catalogs['types'],
+            'authors'             => $catalogs['authors'],
+            'availableSongs'      => $catalogs['availableSongs'],
+            'tones'               => $catalogs['tones'],
+            'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
+            'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
+            'error'               => $this->pullFlash('flash_error'),
         ]);
     }
 
@@ -72,14 +74,16 @@ final class SongController extends Controller
             $catalogs = $service->getFormCatalogs($songId);
 
             $this->view('songs/form', [
-                'title'          => 'Editar Canción',
-                'user'           => Auth::user(),
-                'song'           => $song,
-                'types'          => $catalogs['types'],
-                'authors'        => $catalogs['authors'],
-                'availableSongs' => $catalogs['availableSongs'],
-                'tones'          => $catalogs['tones'],
-                'error'          => $this->pullFlash('flash_error'),
+                'title'               => 'Editar Canción',
+                'user'                => Auth::user(),
+                'song'                => $song,
+                'types'               => $catalogs['types'],
+                'authors'             => $catalogs['authors'],
+                'availableSongs'      => $catalogs['availableSongs'],
+                'tones'               => $catalogs['tones'],
+                'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
+                'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
+                'error'               => $this->pullFlash('flash_error'),
             ]);
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
@@ -129,13 +133,15 @@ final class SongController extends Controller
         try {
             $service = new SongService();
             $payload = $service->buildSlidesPayload($songId);
+            $service->registerView($songId);
 
             $this->view('songs/slides', [
-                'title'  => 'Diapositivas: ' . $payload['song']['titulo'],
-                'user'   => Auth::user(),
-                'song'   => $payload['song'],
-                'isMix'  => $payload['is_mix'],
-                'slides' => $payload['slides'],
+                'title'           => 'Diapositivas: ' . $payload['song']['titulo'],
+                'user'            => Auth::user(),
+                'song'            => $payload['song'],
+                'isMix'           => $payload['is_mix'],
+                'slides'          => $payload['slides'],
+                'projectorConfig' => $service->getProjectorConfig(),
             ]);
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();

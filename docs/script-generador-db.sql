@@ -3,8 +3,10 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `cancion_mix`;
 DROP TABLE IF EXISTS `autor_cancion`;
 DROP TABLE IF EXISTS `cancion`;
+DROP TABLE IF EXISTS `tono`;
 DROP TABLE IF EXISTS `autor`;
 DROP TABLE IF EXISTS `tipo_cancion`;
+DROP TABLE IF EXISTS `parametro`;
 DROP TABLE IF EXISTS `usuario`;
 DROP TABLE IF EXISTS `rol`;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -87,19 +89,40 @@ CREATE TABLE `autor` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
--- 5. Tabla: cancion
+-- 5. Tabla: tono
+-- --------------------------------------------------------
+CREATE TABLE `tono` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `nombre` VARCHAR(16) NOT NULL UNIQUE,
+  `orden` INT NOT NULL DEFAULT 0,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  KEY `fk_tono_usuario_cre` (`usuario_cre`),
+  KEY `fk_tono_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_tono_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_tono_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- 6. Tabla: cancion
 -- --------------------------------------------------------
 CREATE TABLE `cancion` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `id_tipo_cancion` INT NOT NULL,
+  `id_tono` INT DEFAULT NULL,
   `codigo` VARCHAR(5) NOT NULL UNIQUE,
   `titulo` VARCHAR(200) NOT NULL,
   `pagina` INT DEFAULT NULL,
   `numero` INT DEFAULT NULL,
-  `tono` VARCHAR(16) DEFAULT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
   `contenido` TEXT NOT NULL,
   `version` INT NOT NULL DEFAULT 1,
+  `vistas` INT NOT NULL DEFAULT 0,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
   `fecha_mod` DATETIME DEFAULT NULL,
@@ -110,9 +133,11 @@ CREATE TABLE `cancion` (
   `eliminable` BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (`id`),
   KEY `fk_cancion_tipo` (`id_tipo_cancion`),
+  KEY `fk_cancion_tono` (`id_tono`),
   KEY `fk_cancion_usuario_cre` (`usuario_cre`),
   KEY `fk_cancion_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_cancion_tipo` FOREIGN KEY (`id_tipo_cancion`) REFERENCES `tipo_cancion` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_cancion_tono` FOREIGN KEY (`id_tono`) REFERENCES `tono` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -164,4 +189,25 @@ CREATE TABLE `cancion_mix` (
   CONSTRAINT `fk_mix_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_mix_u_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_mix_u_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- 8. Tabla: parametro
+-- --------------------------------------------------------
+CREATE TABLE `parametro` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `clave` VARCHAR(64) NOT NULL UNIQUE,
+  `valor` VARCHAR(255) NOT NULL,
+  `descripcion` VARCHAR(200) DEFAULT NULL,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  KEY `fk_parametro_usuario_cre` (`usuario_cre`),
+  KEY `fk_parametro_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_parametro_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_parametro_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

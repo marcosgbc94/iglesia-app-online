@@ -1,0 +1,164 @@
+<?php
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+ob_start();
+?>
+
+<div class="hm-page-header">
+    <div>
+        <h1 class="hm-page-title"><i class="bi bi-gear me-2 text-primary"></i>Configuraciones</h1>
+        <p class="text-muted small mb-0">Administra los parámetros del Himnario y descarga respaldos de la base de datos.</p>
+    </div>
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
+    </a>
+</div>
+
+<?php if (!empty($success)): ?>
+    <div class="alert alert-success py-2 small">
+        <i class="bi bi-check-circle me-1"></i><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
+    </div>
+<?php endif; ?>
+<?php if (!empty($error)): ?>
+    <div class="alert alert-danger py-2 small">
+        <i class="bi bi-exclamation-triangle me-1"></i><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+    </div>
+<?php endif; ?>
+
+<div class="row g-4">
+    <!-- Columna izquierda: Parámetros del sistema -->
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
+                <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($parameters ?? []) ?></span>
+            </div>
+            <div class="card-body">
+                <?php if (empty($parameters)): ?>
+                    <div class="alert alert-warning py-2 small mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        No se encontraron parámetros activos en la tabla <code>parametro</code>. Asegúrate de ejecutar el script SQL inicial.
+                    </div>
+                <?php else: ?>
+                    <div class="d-flex flex-column gap-3">
+                        <?php foreach ($parameters as $param): ?>
+                            <?php
+                            $clave     = (string) $param['clave'];
+                            $valor     = (string) $param['valor'];
+                            $isColor   = str_contains($clave, 'COLOR');
+                            $isNumeric = in_array($clave, ['MAX_CARACTERES_LINEA', 'PROYECTOR_FONT_SIZE'], true);
+                            ?>
+                            <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                  method="POST"
+                                  class="border rounded-3 p-3 bg-light bg-opacity-50">
+                                <?= \App\Core\Csrf::field() ?>
+                                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
+                                    <div class="flex-grow-1">
+                                        <div class="fw-bold small font-monospace text-primary">
+                                            <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>
+                                        </div>
+                                        <?php if (!empty($param['descripcion'])): ?>
+                                            <div class="small text-muted mt-1">
+                                                <?= htmlspecialchars($param['descripcion'], ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end" style="max-width: 240px;">
+                                        <?php if ($isColor): ?>
+                                            <input type="color"
+                                                   class="form-control form-control-color form-control-sm param-color-picker"
+                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>"
+                                                   aria-label="Selector de color para <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="text"
+                                                   name="valor"
+                                                   class="form-control form-control-sm font-monospace param-color-text"
+                                                   maxlength="7"
+                                                   pattern="^#[0-9a-fA-F]{6}$"
+                                                   required
+                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php elseif ($isNumeric): ?>
+                                            <input type="number"
+                                                   name="valor"
+                                                   class="form-control form-control-sm text-end"
+                                                   min="<?= $clave === 'PROYECTOR_FONT_SIZE' ? '24' : '0' ?>"
+                                                   max="<?= $clave === 'PROYECTOR_FONT_SIZE' ? '140' : '200' ?>"
+                                                   step="1"
+                                                   required
+                                                   style="max-width: 110px;"
+                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php else: ?>
+                                            <input type="text"
+                                                   name="valor"
+                                                   class="form-control form-control-sm"
+                                                   maxlength="255"
+                                                   required
+                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php endif; ?>
+
+                                        <button type="submit" class="btn btn-primary btn-sm text-nowrap">
+                                            <i class="bi bi-check-lg me-1"></i>Guardar
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Columna derecha: Exportación de Respaldo SQL -->
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">
+                <i class="bi bi-filetype-sql me-2 text-success"></i>Exportar Respaldo (.SQL)
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Descarga una copia limpia en formato SQL compatible con MySQL/MariaDB para guardar en un pendrive o nube de respaldo.
+                </p>
+
+                <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST">
+                    <?= \App\Core\Csrf::field() ?>
+
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
+                        <label class="form-check-label small fw-semibold" for="include_users">
+                            Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
+                        </label>
+                        <div class="form-text">
+                            Si lo dejas desmarcado, se respaldarán canciones, tonos, autores, tipos, parámetros y mixes.
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="bi bi-download me-1"></i>Descargar Respaldo (.sql)
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.param-color-picker').forEach(picker => {
+    const textInput = picker.parentElement?.querySelector('.param-color-text');
+    if (!textInput) return;
+
+    picker.addEventListener('input', () => {
+        textInput.value = picker.value;
+    });
+
+    textInput.addEventListener('input', () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(textInput.value.trim())) {
+            picker.value = textInput.value.trim();
+        }
+    });
+});
+</script>
+
+<?php
+$content = ob_get_clean();
+require dirname(__DIR__) . '/layouts/main.php';

@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Auth;
+use App\Core\Controller;
+use App\Core\Logger;
+use App\Repositories\ParameterRepository;
+use Throwable;
+
+final class SettingsController extends Controller
+{
+    public function index(): void
+    {
+        Auth::requireRole(['Administrador']);
+
+        $repo = new ParameterRepository();
+
+        $this->view('settings/index', [
+            'title'      => 'Configuraciones',
+            'user'       => Auth::user(),
+            'parameters' => $repo->findAll(),
+            'success'    => $this->pullFlash('flash_success'),
+            'error'      => $this->pullFlash('flash_error'),
+        ]);
+    }
+
+    public function update(string $id): void
+    {
+        Auth::requireRole(['Administrador']);
+        $paramId = (int) $id;
+
+        $repo  = new ParameterRepository();
+        $param = $repo->findById($paramId);
+
+        if ($param === null) {
+            $_SESSION['flash_error'] = 'Parámetro no encontrado.';
+            $this->redirect('/configuraciones');
+        }
+
+        $clave = (string) $param['clave'];
+        $valor = trim((string) ($_POST['valor'] ?? ''));
+
+        if ($valor === '') {
+            $_SESSION['flash_error'] = "El valor del parámetro '{$clave}' no puede estar vacío.";
+            $this->redirect('/configuraciones');
+        }
+
+        // Validaciones específicas según tipo de parámetro
+        if (str_contains($clave, 'COLOR')) {
+            if (!preg_match('/^#[0-9a-fA-F]{6}$/', $valor)) {
+                $_SESSION['flash_error'] = "El parámetro '{$clave}' debe ser un color hexadecimal válido (ej: #0f172a).";
+                $this->redirect('/configuraciones');
+            }
+            $valor = strtolower($valor);
+        } elseif ($clave === 'MAX_CARACTERES_LINEA') {
+            if (!ctype_digit($valor) || (int) $valor < 0 || (int) $valor > 200) {
+                $_SESSION['flash_error'] = 'El máximo de caracteres por línea debe ser un número entero entre 0 y 200.';
+                $this->redirect('/configuraciones');
+            }
+        } elseif ($clave === 'PROYECTOR_FONT_SIZE') {
+            if (!ctype_digit($valor) || (int) $valor < 24 || (int) $valor > 140) {
+                $_SESSION['flash_error'] = 'El tamaño base de fuente del proyector debe estar entre 24 y 140 px.';
+                $this->redirect('/configuraciones');
+            }
+        }
+
+        try {
+            $repo->updateValue($paramId, $valor, Auth::id());
+
+            Logger::info('Parámetro actualizado', [
+                'id_parametro' => $paramId,
+                'clave'        => $clave,
+                'valor'        => $valor,
+                'admin_id'     => Auth::id(),
+            ]);
+
+            $_SESSION['flash_success'] = "Parámetro '{$clave}' actualizado correctamente.";
+        } catch (Throwable $e) {
+            Logger::error('Error al actualizar parámetro', [
+                'id_parametro' => $paramId,
+                'error'        => $e->getMessage(),
+            ]);
+            $_SESSION['flash_error'] = 'No se pudo actualizar el parámetro.';
+        }
+
+        $this->redirect('/configuraciones');
+    }
+
+    private function pullFlash(string $key): ?string
+    {
+        $msg = $_SESSION[$key] ?? null;
+        unset($_SESSION[$key]);
+        return $msg;
+    }
+}

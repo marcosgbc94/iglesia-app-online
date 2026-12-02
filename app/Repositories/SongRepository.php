@@ -23,7 +23,8 @@ final class SongRepository
                     c.id,
                     c.codigo,
                     c.titulo,
-                    c.tono,
+                    c.id_tono,
+                    t.nombre AS tono,
                     c.pagina,
                     c.numero,
                     c.version,
@@ -33,6 +34,7 @@ final class SongRepository
                     GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
                 WHERE c.vigencia = 1
@@ -45,9 +47,10 @@ final class SongRepository
 
     public function findById(int $id): ?array
     {
-        $sql = 'SELECT c.*, tc.nombre AS tipo_nombre
+        $sql = 'SELECT c.*, tc.nombre AS tipo_nombre, t.nombre AS tono
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 WHERE c.id = :id AND c.vigencia = 1
                 LIMIT 1';
 
@@ -91,9 +94,62 @@ final class SongRepository
         return $this->db->query($sql)->fetchAll();
     }
 
+    public function getTypeNameById(int $typeId): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT nombre FROM tipo_cancion WHERE id = :id AND activo = 1 AND vigencia = 1 LIMIT 1'
+        );
+        $stmt->execute(['id' => $typeId]);
+        $name = $stmt->fetchColumn();
+
+        return $name !== false ? (string) $name : null;
+    }
+
+    public function generateNextCode(string $prefixLetter): string
+    {
+        $letter = strtoupper(substr($prefixLetter, 0, 1));
+        if (!preg_match('/^[A-Z]$/', $letter)) {
+            $letter = 'X';
+        }
+
+        $sql = "SELECT MAX(CAST(SUBSTRING(codigo, 2) AS UNSIGNED))
+                FROM cancion
+                WHERE UPPER(LEFT(codigo, 1)) = :letter
+                  AND SUBSTRING(codigo, 2) REGEXP '^[0-9]+$'";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute(['letter' => $letter]);
+        $nextNumber = (int) $stmt->fetchColumn() + 1;
+
+        return $letter . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function getNextNumbersByLetter(): array
+    {
+        $sql = "SELECT UPPER(LEFT(codigo, 1)) AS letra,
+                       MAX(CAST(SUBSTRING(codigo, 2) AS UNSIGNED)) AS max_num
+                FROM cancion
+                WHERE SUBSTRING(codigo, 2) REGEXP '^[0-9]+$'
+                GROUP BY UPPER(LEFT(codigo, 1))";
+
+        $rows = $this->db->query($sql)->fetchAll();
+        $map  = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['letra']] = (int) $row['max_num'] + 1;
+        }
+
+        return $map;
+    }
+
     public function getActiveAuthors(): array
     {
         $sql = 'SELECT id, nombre FROM autor WHERE activo = 1 AND vigencia = 1 ORDER BY nombre ASC';
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    public function getActiveTones(): array
+    {
+        $sql = 'SELECT id, nombre FROM tono WHERE activo = 1 AND vigencia = 1 ORDER BY orden ASC, nombre ASC';
         return $this->db->query($sql)->fetchAll();
     }
 
@@ -103,20 +159,21 @@ final class SongRepository
 
         try {
             $sql = 'INSERT INTO cancion (
-                        id_tipo_cancion, codigo, titulo, tono, pagina, numero,
+                        id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
                         obs, contenido, version, fecha_cre, usuario_cre,
                         activo, vigencia, editable, eliminable
                     ) VALUES (
-                        :id_tipo_cancion, :codigo, :titulo, :tono, :pagina, :numero,
+                        :id_tipo_cancion, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :contenido, 1, CURDATE(), :usuario_cre,
                         1, 1, :editable, :eliminable
                     )';
 
-            $stmt =$this->db->prepare($sql);$stmt->execute([
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([
                 'id_tipo_cancion' => $data['id_tipo_cancion'],
+                'id_tono'         => $data['id_tono'],
                 'codigo'          => $data['codigo'],
                 'titulo'          => $data['titulo'],
-                'tono'            => $data['tono'],
                 'pagina'          => $data['pagina'],
                 'numero'          => $data['numero'],
                 'obs'             => $data['obs'],
@@ -126,14 +183,15 @@ final class SongRepository
                 'eliminable'      => $data['eliminable'],
             ]);
 
-            $songId = (int)$this->db->lastInsertId();
-            $this->syncAuthors($songId, $authorIds,$userId);
+            $songId = (int) $this->db->lastInsertId();
+            $this->syncAuthors($songId, $authorIds, $userId);
             $this->syncMixChildren($songId, $mixSongIds, $userId);
 
             $this->db->commit();
             return $songId;
 
-        } catch (Throwable $e) {$this->db->rollBack();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
             throw $e;
         }
     }
@@ -145,9 +203,9 @@ final class SongRepository
         try {
             $sql = 'UPDATE cancion
                     SET id_tipo_cancion = :id_tipo_cancion,
+                        id_tono         = :id_tono,
                         codigo          = :codigo,
                         titulo          = :titulo,
-                        tono            = :tono,
                         pagina          = :pagina,
                         numero          = :numero,
                         obs             = :obs,
@@ -159,11 +217,12 @@ final class SongRepository
                         eliminable      = :eliminable
                     WHERE id = :id AND vigencia = 1';
 
-            $stmt =$this->db->prepare($sql);$stmt->execute([
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([
                 'id_tipo_cancion' => $data['id_tipo_cancion'],
+                'id_tono'         => $data['id_tono'],
                 'codigo'          => $data['codigo'],
                 'titulo'          => $data['titulo'],
-                'tono'            => $data['tono'],
                 'pagina'          => $data['pagina'],
                 'numero'          => $data['numero'],
                 'obs'             => $data['obs'],
@@ -199,6 +258,18 @@ final class SongRepository
         ]);
     }
 
+    public function incrementViews(int $songId): void
+    {
+        try {
+            $stmt = $this->db->prepare(
+                'UPDATE cancion SET vistas = vistas + 1 WHERE id = :id AND vigencia = 1'
+            );
+            $stmt->execute(['id' => $songId]);
+        } catch (Throwable) {
+            // Si la columna vistas aún no existe en una BD previa, no interrumpir la proyección
+        }
+    }
+
     private function syncAuthors(int $songId, array $authorIds, int$userId): void
     {
         // Dar de baja lógica las asociaciones previas
@@ -230,12 +301,13 @@ final class SongRepository
                     c.id,
                     c.codigo,
                     c.titulo,
-                    c.tono,
+                    t.nombre AS tono,
                     c.contenido,
                     cm.orden,
                     GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
                 FROM cancion_mix cm
                 INNER JOIN cancion c ON c.id = cm.id_cancion AND c.vigencia = 1 AND c.activo = 1
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
                 WHERE cm.id_cancion_mix = :mix_id
@@ -252,11 +324,13 @@ final class SongRepository
 
     public function getAvailableSongsForMix(?int $excludeSongId = null): array
     {
-        $sql = 'SELECT c.id, c.codigo, c.titulo, c.tono, tc.nombre AS tipo_nombre
+        $sql = "SELECT c.id, c.codigo, c.titulo, t.nombre AS tono, tc.nombre AS tipo_nombre
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 WHERE c.vigencia = 1
-                AND c.activo = 1';
+                  AND c.activo = 1
+                  AND LOWER(tc.nombre) != 'mix'";
 
         $params = [];
         if ($excludeSongId !== null) {

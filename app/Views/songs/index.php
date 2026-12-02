@@ -3,13 +3,22 @@ $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
 $canEdit   = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $isAdmin   = \App\Core\Auth::hasRole(['Administrador']);
+
+$alphabet = range('A', 'Z');
+$letterCounts = [];
+foreach ($songs as $songItem) {
+    $firstChar = strtoupper(substr(trim((string) ($songItem['codigo'] ?? '')), 0, 1));
+    if ($firstChar !== '') {
+        $letterCounts[$firstChar] = ($letterCounts[$firstChar] ?? 0) + 1;
+    }
+}
 ob_start();
 ?>
 
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-music-note-list me-2 text-primary"></i>Himnario</h1>
-        <p class="text-muted small mb-0"><?= count($songs) ?> <?= count($songs) === 1 ? 'canción disponible' : 'canciones disponibles' ?></p>
+        <p class="text-muted small mb-0" id="visibleSongsCount"><?= count($songs) ?> <?= count($songs) === 1 ? 'canción disponible' : 'canciones disponibles' ?></p>
     </div>
 
     <div class="d-flex flex-wrap gap-2">
@@ -45,16 +54,38 @@ ob_start();
 <?php endif; ?>
 
 <div class="card">
-    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2">
-        <div class="input-group input-group-sm" style="max-width: 420px;">
-            <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-            <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono o autor...">
+    <div class="card-header d-flex flex-column gap-3">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2">
+            <div class="input-group input-group-sm" style="max-width: 420px;">
+                <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono o autor...">
+            </div>
+            <?php if ($isAdmin): ?>
+                <span class="small text-muted">
+                    Marca las canciones del servicio para descargarlas juntas en un archivo <code>.js</code>.
+                </span>
+            <?php endif; ?>
         </div>
-        <?php if ($isAdmin): ?>
-            <span class="small text-muted">
-                Marca las canciones del servicio para descargarlas juntas en un archivo <code>.js</code>.
-            </span>
-        <?php endif; ?>
+
+        <!-- Filtro rápido por letra inicial del código -->
+        <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código">
+            <button type="button" class="hm-letter-btn hm-letter-all active" data-letter="">Todas</button>
+            <?php foreach ($alphabet as $letter): ?>
+                <?php
+                $count = $letterCounts[$letter] ?? 0;
+                $btnTitle = $count > 0
+                    ? "Ver códigos que empiezan con {$letter} ({$count})"
+                    : "Sin canciones con código {$letter}";
+                ?>
+                <button type="button"
+                        class="hm-letter-btn"
+                        data-letter="<?= $letter ?>"
+                        <?= $count === 0 ? 'disabled' : '' ?>
+                        title="<?= htmlspecialchars($btnTitle, ENT_QUOTES, 'UTF-8') ?>">
+                    <?= $letter ?>
+                </button>
+            <?php endforeach; ?>
+        </div>
     </div>
 
     <?php if ($isAdmin): ?>
@@ -86,7 +117,8 @@ ob_start();
                         </tr>
                     <?php else: ?>
                         <?php foreach ($songs as $s): ?>
-                            <tr>
+                            <?php $codeLetter = strtoupper(substr(trim((string) ($s['codigo'] ?? '')), 0, 1)); ?>
+                            <tr class="song-row" data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>">
                                 <?php if ($isAdmin): ?>
                                     <td class="text-center">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
@@ -151,6 +183,11 @@ ob_start();
                                 </td>
                             </tr>
                         <?php endforeach; ?>
+                        <tr id="noResultsRow" class="d-none">
+                            <td colspan="<?= $isAdmin ? 7 : 6 ?>" class="text-center text-muted py-4">
+                                No hay canciones que coincidan con el filtro aplicado.
+                            </td>
+                        </tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -178,7 +215,13 @@ ob_start();
     const selectAllCheckbox = document.getElementById('selectAllVisible');
     const btnExportSelected = document.getElementById('btnExportSelected');
     const selectedCountSpan = document.getElementById('selectedCount');
+    const visibleSongsCount = document.getElementById('visibleSongsCount');
+    const noResultsRow      = document.getElementById('noResultsRow');
+    const songRows          = Array.from(document.querySelectorAll('#songsTable tbody tr.song-row'));
     const songCheckboxes    = Array.from(document.querySelectorAll('.song-checkbox'));
+    const letterButtons     = Array.from(document.querySelectorAll('.hm-letter-btn'));
+
+    let activeLetter = '';
 
     function updateSelectionUI() {
         if (!btnExportSelected || !selectedCountSpan) return;
@@ -187,17 +230,52 @@ ob_start();
         btnExportSelected.disabled = checkedCount === 0;
     }
 
-    searchInput?.addEventListener('input', (e) => {
-        const term = e.target.value.toLowerCase().trim();
-        document.querySelectorAll('#songsTable tbody tr').forEach(row => {
-            row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
+    function applyFilters() {
+        const term = (searchInput?.value || '').toLowerCase().trim();
+        let visibleCount = 0;
+
+        songRows.forEach(row => {
+            const rowLetter     = (row.dataset.codeLetter || '').toUpperCase();
+            const matchesLetter = activeLetter === '' || rowLetter === activeLetter;
+            const matchesText   = term === '' || row.textContent.toLowerCase().includes(term);
+            const isVisible     = matchesLetter && matchesText;
+
+            row.style.display = isVisible ? '' : 'none';
+            if (isVisible) visibleCount++;
         });
+
+        if (noResultsRow) {
+            noResultsRow.classList.toggle('d-none', visibleCount > 0 || songRows.length === 0);
+        }
+
+        if (visibleSongsCount) {
+            visibleSongsCount.textContent = visibleCount === 1
+                ? '1 canción disponible'
+                : `${visibleCount} canciones disponibles`;
+        }
+
         if (selectAllCheckbox) selectAllCheckbox.checked = false;
+    }
+
+    letterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const letter = btn.dataset.letter || '';
+            activeLetter = (activeLetter === letter && letter !== '') ? '' : letter;
+
+            letterButtons.forEach(b => {
+                const bLetter = b.dataset.letter || '';
+                b.classList.toggle('active', bLetter === activeLetter);
+            });
+
+            applyFilters();
+        });
     });
+
+    searchInput?.addEventListener('input', applyFilters);
 
     selectAllCheckbox?.addEventListener('change', (e) => {
         const isChecked = e.target.checked;
-        document.querySelectorAll('#songsTable tbody tr').forEach(row => {
+        songRows.forEach(row => {
             if (row.style.display !== 'none') {
                 const cb = row.querySelector('.song-checkbox');
                 if (cb) cb.checked = isChecked;

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\Database;
 use PDO;
+use Throwable;
 
 final class BackupService
 {
@@ -17,8 +18,10 @@ final class BackupService
     private const TABLES = [
         'rol',
         'usuario',
+        'parametro',
         'tipo_cancion',
         'autor',
+        'tono',
         'cancion',
         'autor_cancion',
         'cancion_mix',
@@ -34,21 +37,117 @@ final class BackupService
         $summary = [];
 
         foreach (self::TABLES as $table) {
-            $count = (int) $this->db->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
-            $summary[] = [
-                'table' => $table,
-                'rows'  => $count,
-            ];
+            try {
+                $count = (int) $this->db->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
+                $summary[] = [
+                    'table' => $table,
+                    'rows'  => $count,
+                ];
+            } catch (Throwable) {
+                // Omitir tablas opcionales si aún no fueron migradas en una BD local
+            }
         }
 
         return $summary;
+    }
+
+    public function getDashboardStats(): array
+    {
+        $totalSongs = (int) $this->db->query(
+            'SELECT COUNT(*) FROM cancion WHERE activo = 1 AND vigencia = 1'
+        )->fetchColumn();
+
+        $totalAuthors = (int) $this->db->query(
+            'SELECT COUNT(*) FROM autor WHERE activo = 1 AND vigencia = 1'
+        )->fetchColumn();
+
+        // Conteo por tipo de canción (Alabanza, Coro, Himno, Mix, etc.)
+        $byType = $this->db->query(
+            'SELECT tc.id, tc.nombre, COUNT(c.id) AS total
+             FROM tipo_cancion tc
+             LEFT JOIN cancion c ON c.id_tipo_cancion = tc.id AND c.activo = 1 AND c.vigencia = 1
+             WHERE tc.vigencia = 1 AND tc.activo = 1
+             GROUP BY tc.id, tc.nombre
+             ORDER BY total DESC, tc.nombre ASC'
+        )->fetchAll();
+
+        $alabanzasCount = 0;
+        $corosCount     = 0;
+        foreach ($byType as $row) {
+            $name = mb_strtolower(trim((string) $row['nombre']), 'UTF-8');
+            if ($name === 'alabanza' || $name === 'alabanzas') {
+                $alabanzasCount = (int) $row['total'];
+            } elseif ($name === 'coro' || $name === 'coros') {
+                $corosCount = (int) $row['total'];
+            }
+        }
+
+        // Distribución por tono (top 8 tonos más usados)
+        $byTone = [];
+        try {
+            $byTone = $this->db->query(
+                'SELECT t.nombre AS tono, COUNT(c.id) AS total
+                 FROM cancion c
+                 INNER JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                 WHERE c.activo = 1 AND c.vigencia = 1
+                 GROUP BY t.id, t.nombre
+                 ORDER BY total DESC, t.orden ASC
+                 LIMIT 8'
+            )->fetchAll();
+        } catch (Throwable) {
+            $byTone = [];
+        }
+
+        // Vistas totales y Top canciones más vistas
+        $totalViews      = 0;
+        $topViewed       = [];
+        $viewsAvailable  = true;
+        try {
+            $totalViews = (int) $this->db->query(
+                'SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE activo = 1 AND vigencia = 1'
+            )->fetchColumn();
+
+            $topViewed = $this->db->query(
+                'SELECT c.id, c.codigo, c.titulo, c.vistas, tc.nombre AS tipo_nombre
+                 FROM cancion c
+                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                 WHERE c.activo = 1 AND c.vigencia = 1
+                 ORDER BY c.vistas DESC, c.titulo ASC
+                 LIMIT 8'
+            )->fetchAll();
+        } catch (Throwable) {
+            $viewsAvailable = false;
+        }
+
+        // Últimas canciones ingresadas
+        $recentSongs = $this->db->query(
+            'SELECT c.id, c.codigo, c.titulo, c.fecha_cre, tc.nombre AS tipo_nombre
+             FROM cancion c
+             INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+             WHERE c.activo = 1 AND c.vigencia = 1
+             ORDER BY c.fecha_cre DESC, c.id DESC
+             LIMIT 6'
+        )->fetchAll();
+
+        return [
+            'total_songs'     => $totalSongs,
+            'total_authors'   => $totalAuthors,
+            'alabanzas_count' => $alabanzasCount,
+            'coros_count'     => $corosCount,
+            'total_views'     => $totalViews,
+            'views_available' => $viewsAvailable,
+            'by_type'         => $byType,
+            'by_tone'         => $byTone,
+            'top_viewed'      => $topViewed,
+            'recent_songs'    => $recentSongs,
+        ];
     }
 
     public function generateSqlDump(bool $includeUsers = false): string
     {
         $tablesToExport = $includeUsers
             ? self::TABLES
-            : ['tipo_cancion', 'autor', 'cancion', 'autor_cancion', 'cancion_mix'];
+            : ['parametro', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
 
         $lines = [];
         $lines[] = '-- ==========================================================';
@@ -61,12 +160,16 @@ final class BackupService
         $lines[] = '';
 
         foreach ($tablesToExport as $table) {
+            try {
+                $createStmt = $this->db->query("SHOW CREATE TABLE `{$table}`")->fetch();
+            } catch (Throwable) {
+                continue;
+            }
+
             $lines[] = "-- ----------------------------------------------------------";
             $lines[] = "-- Estructura y datos de la tabla `{$table}`";
             $lines[] = "-- ----------------------------------------------------------";
             $lines[] = "DROP TABLE IF EXISTS `{$table}`;";
-
-            $createStmt = $this->db->query("SHOW CREATE TABLE `{$table}`")->fetch();
             $lines[] = ($createStmt['Create Table'] ?? '') . ';';
             $lines[] = '';
 

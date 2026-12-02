@@ -88,8 +88,12 @@ $router->post('/song-types/update/{id}', 'SongTypeController@update');
 $router->post('/song-types/delete/{id}', 'SongTypeController@delete');
 $router->post('/songs/export-repertoire', 'SongController@exportRepertoire');
 
+$router->get('/estadisticas', 'BackupController@index');
 $router->get('/backup', 'BackupController@index');
 $router->post('/backup/download', 'BackupController@download');
+
+$router->get('/configuraciones', 'SettingsController@index');
+$router->post('/configuraciones/update/{id}', 'SettingsController@update');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

@@ -21,3 +21,38 @@ INSERT INTO `tipo_cancion` (`id`, `nombre`, `activo`, `vigencia`) VALUES
 (2, 'Coro', 1, 1),
 (3, 'Himno', 1, 1),
 (4, 'Mix', 1, 1);
+
+-- --------------------------------------------------------
+-- 4. Insertar Parámetros del sistema
+-- --------------------------------------------------------
+INSERT INTO `parametro` (`clave`, `valor`, `descripcion`, `activo`, `vigencia`) VALUES
+('MAX_CARACTERES_LINEA', '45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)', 1, 1),
+('PROYECTOR_BG_COLOR', '#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
+('PROYECTOR_TEXT_COLOR', '#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
+('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector de diapositivas', 1, 1);
+
+-- --------------------------------------------------------
+-- 5. Insertar Tonos musicales iniciales
+-- --------------------------------------------------------
+INSERT INTO `tono` (`nombre`, `orden`, `activo`, `vigencia`) VALUES
+('C', 1, 1, 1),
+('Cm', 2, 1, 1),
+('C#', 3, 1, 1),
+('C#m', 4, 1, 1),
+('D', 5, 1, 1),
+('Dm', 6, 1, 1),
+('Eb', 7, 1, 1),
+('E', 8, 1, 1),
+('Em', 9, 1, 1),
+('F', 10, 1, 1),
+('Fm', 11, 1, 1),
+('F#', 12, 1, 1),
+('F#m', 13, 1, 1),
+('G', 14, 1, 1),
+('Gm', 15, 1, 1),
+('Ab', 16, 1, 1),
+('A', 17, 1, 1),
+('Am', 18, 1, 1),
+('Bb', 19, 1, 1),
+('B', 20, 1, 1),
+('Bm', 21, 1, 1);

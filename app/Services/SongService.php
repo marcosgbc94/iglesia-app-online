@@ -6,16 +6,21 @@ namespace App\Services;
 
 use App\Core\Auth;
 use App\Core\Logger;
+use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
 use RuntimeException;
 
 final class SongService
 {
+    private const DEFAULT_MAX_CHARS_PER_LINE = 45;
+
     private SongRepository $repo;
+    private ParameterRepository $paramRepo;
 
     public function __construct()
     {
-        $this->repo = new SongRepository();
+        $this->repo      = new SongRepository();
+        $this->paramRepo = new ParameterRepository();
     }
 
     public function listSongs(): array
@@ -55,7 +60,7 @@ final class SongService
     public function updateSong(int $songId, array $input, int $userId): void
     {
         $existing = $this->getSongForEdit($songId);
-        $clean = $this->validateAndNormalize($input, $songId);
+        $clean = $this->validateAndNormalize($input, $existing);
 
         // Solo un Administrador puede alterar los flags editable/eliminable; otros roles conservan el actual
         if (!Auth::hasRole(['Administrador'])) {
@@ -93,20 +98,16 @@ final class SongService
         ]);
     }
 
-    private function validateAndNormalize(array $input, ?int $excludeId): array
+    private function validateAndNormalize(array $input, ?array $existingSong): array
     {
-        $codigo    = strtoupper(trim((string) ($input['codigo'] ?? '')));
         $titulo    = trim((string) ($input['titulo'] ?? ''));
-        $tono      = trim((string) ($input['tono'] ?? ''));
+        $idTonoRaw = trim((string) ($input['id_tono'] ?? ''));
+        $idTono    = ($idTonoRaw !== '' && (int) $idTonoRaw > 0) ? (int) $idTonoRaw : null;
         $contenido = trim((string) ($input['contenido'] ?? ''));
         $tipoId    = (int) ($input['id_tipo_cancion'] ?? 0);
         $mixIds    = is_array($input['mix_songs'] ?? null)
             ? array_values(array_filter(array_map('intval', $input['mix_songs']), static fn(int $id): bool => $id > 0))
             : [];
-
-        if ($codigo === '' || strlen($codigo) > 5) {
-            throw new RuntimeException('El código es obligatorio y debe tener máximo 5 caracteres.');
-        }
 
         if ($titulo === '') {
             throw new RuntimeException('El título de la canción es obligatorio.');
@@ -116,23 +117,56 @@ final class SongService
             throw new RuntimeException('Debes seleccionar un tipo de canción.');
         }
 
-        if ($contenido === '' && empty($mixIds)) {
-            throw new RuntimeException('El contenido / letra no puede estar vacío, salvo que agregues canciones al Mix.');
+        $typeName = $this->repo->getTypeNameById($tipoId);
+        if ($typeName === null) {
+            throw new RuntimeException('El tipo de canción seleccionado no es válido.');
         }
 
-        if ($this->repo->codeExists($codigo, $excludeId)) {
-            throw new RuntimeException("Ya existe otra canción con el código '{$codigo}'.");
+        $isMixType = mb_strtolower(trim($typeName), 'UTF-8') === 'mix';
+
+        if ($isMixType) {
+            if (empty($mixIds)) {
+                throw new RuntimeException('Debes seleccionar al menos una canción para el Mix.');
+            }
+            $contenido = '';
+        } else {
+            if ($contenido === '') {
+                throw new RuntimeException('El contenido / letra de la canción no puede estar vacío.');
+            }
+            $this->validateLineLengths($contenido);
+            $mixIds = [];
         }
 
-        $pagina = isset($input['pagina']) && $input['pagina'] !== '' ? (int) $input['pagina'] : null;
-        $numero = isset($input['numero']) && $input['numero'] !== '' ? (int) $input['numero'] : null;
+        // El código se genera automáticamente al crear y se conserva al editar
+        if ($existingSong !== null) {
+            $codigo = (string) $existingSong['codigo'];
+        } else {
+            $prefixLetter = $this->extractCodeLetter($titulo);
+            $codigo       = $this->repo->generateNextCode($prefixLetter);
+        }
+
+        $numero = null;
+        if (isset($input['numero']) && trim((string) $input['numero']) !== '') {
+            if (!is_numeric($input['numero']) || (int) $input['numero'] < 0) {
+                throw new RuntimeException('El número de himnario no puede ser negativo.');
+            }
+            $numero = (int) $input['numero'];
+        }
+
+        $pagina = null;
+        if (isset($input['pagina']) && trim((string) $input['pagina']) !== '') {
+            if (!is_numeric($input['pagina']) || (int) $input['pagina'] < 0) {
+                throw new RuntimeException('El número de página no puede ser negativo.');
+            }
+            $pagina = (int) $input['pagina'];
+        }
 
         return [
             'data' => [
                 'id_tipo_cancion' => $tipoId,
+                'id_tono'         => $idTono,
                 'codigo'          => $codigo,
                 'titulo'          => $titulo,
-                'tono'            => $tono !== '' ? $tono : null,
                 'pagina'          => $pagina,
                 'numero'          => $numero,
                 'obs'             => trim((string) ($input['obs'] ?? '')) ?: null,
@@ -143,6 +177,30 @@ final class SongService
             'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
             'mix_song_ids' => $mixIds,
         ];
+    }
+
+    private function extractCodeLetter(string $title): string
+    {
+        $upper = mb_strtoupper(trim($title), 'UTF-8');
+        $normalized = strtr($upper, [
+            'Á' => 'A', 'À' => 'A', 'Ä' => 'A', 'Â' => 'A',
+            'É' => 'E', 'È' => 'E', 'Ë' => 'E', 'Ê' => 'E',
+            'Í' => 'I', 'Ì' => 'I', 'Ï' => 'I', 'Î' => 'I',
+            'Ó' => 'O', 'Ò' => 'O', 'Ö' => 'O', 'Ô' => 'O',
+            'Ú' => 'U', 'Ù' => 'U', 'Ü' => 'U', 'Û' => 'U',
+            'Ñ' => 'N',
+        ]);
+
+        if (preg_match('/[A-Z]/', $normalized, $matches)) {
+            return $matches[0];
+        }
+
+        return 'X';
+    }
+
+    public function registerView(int $songId): void
+    {
+        $this->repo->incrementViews($songId);
     }
 
     public function buildSlidesPayload(int $songId): array
@@ -227,11 +285,11 @@ final class SongService
                 static fn(string $l): bool => $l !== ''
             ));
 
-            $section = 'ESTROFA';
+            $section = '';
 
             // Si la primera línea viene entre corchetes, ej. [CORO] o [PUENTE], la extraemos como etiqueta
             if (!empty($lines) && preg_match('/^\[(.+)\]$/', $lines[0], $matches)) {
-                $section = strtoupper(trim($matches[1]));
+                $section = mb_strtoupper(trim($matches[1]), 'UTF-8');
                 array_shift($lines);
             }
 
@@ -258,13 +316,64 @@ final class SongService
         return '';
     }
 
+    private function validateLineLengths(string $rawContent): void
+    {
+        $maxChars = $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE);
+        if ($maxChars <= 0) {
+            return;
+        }
+
+        $normalized = str_replace(["\r\n", "\r"], "\n", $rawContent);
+        $lines      = explode("\n", $normalized);
+
+        foreach ($lines as $index => $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '' || preg_match('/^\[.+\]$/', $trimmed)) {
+                continue;
+            }
+
+            $length = mb_strlen($trimmed, 'UTF-8');
+            if ($length > $maxChars) {
+                $lineNumber = $index + 1;
+                throw new RuntimeException(
+                    "La línea {$lineNumber} supera el límite de {$maxChars} caracteres permitidos ({$length} caracteres)."
+                );
+            }
+        }
+    }
+
+    public function getProjectorConfig(): array
+    {
+        $bgColor   = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+        $textColor = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $fontSize  = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
+            $bgColor = '#0f172a';
+        }
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $textColor)) {
+            $textColor = '#f8fafc';
+        }
+        if ($fontSize < 24 || $fontSize > 140) {
+            $fontSize = 68;
+        }
+
+        return [
+            'bg_color'   => $bgColor,
+            'text_color' => $textColor,
+            'font_size'  => $fontSize,
+        ];
+    }
+
     public function getFormCatalogs(?int $excludeSongId = null): array
     {
         return [
-            'types'          => $this->repo->getActiveTypes(),
-            'authors'        => $this->repo->getActiveAuthors(),
-            'availableSongs' => $this->repo->getAvailableSongsForMix($excludeSongId),
-            'tones'          => ['C', 'Cm', 'C#', 'C#m', 'D', 'Dm', 'Eb', 'E', 'Em', 'F', 'Fm', 'F#', 'F#m', 'G', 'Gm', 'Ab', 'A', 'Am', 'Bb', 'B', 'Bm'],
+            'types'               => $this->repo->getActiveTypes(),
+            'authors'             => $this->repo->getActiveAuthors(),
+            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId),
+            'tones'               => $this->repo->getActiveTones(),
+            'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter(),
+            'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE),
         ];
     }
 

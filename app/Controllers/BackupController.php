@@ -18,8 +18,9 @@ final class BackupController extends Controller
         $service = new BackupService();
 
         $this->view('backup/index', [
-            'title'   => 'Respaldo de Base de Datos',
+            'title'   => 'Estadísticas y Respaldo',
             'user'    => Auth::user(),
+            'stats'   => $service->getDashboardStats(),
             'summary' => $service->getTablesSummary(),
         ]);
     }

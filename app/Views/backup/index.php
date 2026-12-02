@@ -1,76 +1,319 @@
 <?php
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+
+$stats          = $stats ?? [];
+$totalSongs     = (int) ($stats['total_songs'] ?? 0);
+$totalAuthors   = (int) ($stats['total_authors'] ?? 0);
+$alabanzasCount = (int) ($stats['alabanzas_count'] ?? 0);
+$corosCount     = (int) ($stats['coros_count'] ?? 0);
+$totalViews     = (int) ($stats['total_views'] ?? 0);
+$viewsAvailable = (bool) ($stats['views_available'] ?? false);
+$byType         = $stats['by_type'] ?? [];
+$byTone         = $stats['by_tone'] ?? [];
+$topViewed      = $stats['top_viewed'] ?? [];
+$recentSongs    = $stats['recent_songs'] ?? [];
+
+// Colores para el gráfico de dona (por tipo de canción)
+$palette = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
+$donutSegments = [];
+$donutTotal = array_sum(array_map(static fn(array $r): int => (int) $r['total'], $byType));
+$circumference = 2 * M_PI * 52; // r = 52
+$offset = 0.0;
+
+foreach ($byType as $idx => $row) {
+    $count = (int) $row['total'];
+    $pct   = $donutTotal > 0 ? ($count / $donutTotal) * 100 : 0.0;
+    $dash  = $donutTotal > 0 ? ($count / $donutTotal) * $circumference : 0.0;
+    $color = $palette[$idx % count($palette)];
+
+    $donutSegments[] = [
+        'nombre' => (string) $row['nombre'],
+        'total'  => $count,
+        'pct'    => $pct,
+        'dash'   => $dash,
+        'offset' => $offset,
+        'color'  => $color,
+    ];
+    $offset += $dash;
+}
+
+$maxViews = !empty($topViewed) ? max(1, (int) $topViewed[0]['vistas']) : 1;
+$maxTone  = !empty($byTone) ? max(1, (int) $byTone[0]['total']) : 1;
+
 ob_start();
 ?>
 
 <div class="hm-page-header">
-    <h1 class="hm-page-title"><i class="bi bi-database-down me-2 text-primary"></i>Respaldo de Base de Datos</h1>
+    <div>
+        <h1 class="hm-page-title"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</h1>
+        <p class="text-muted small mb-0">Resumen general del Himnario, actividad de proyección y estado de las tablas.</p>
+    </div>
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver
+        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
     </a>
 </div>
 
-<div class="row g-4">
-    <!-- Resumen de registros actuales -->
+<!-- Fila 1: Tarjetas KPI principales -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-primary-subtle text-primary">
+                    <i class="bi bi-music-note-list"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Total Canciones</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($totalSongs) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-stars"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Alabanzas</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($alabanzasCount) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-warning-subtle text-warning-emphasis">
+                    <i class="bi bi-mic-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Coros</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($corosCount) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-info-subtle text-info-emphasis">
+                    <i class="bi bi-eye"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Vistas Totales</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($totalViews) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fila 2: Gráfico por Tipo de Canción + Top Más Vistas -->
+<div class="row g-4 mb-4">
+    <!-- Gráfico Donut por Tipo -->
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-pie-chart me-2 text-primary"></i>Distribución por Tipo</span>
+                <span class="small text-muted"><?= number_format($totalAuthors) ?> autores</span>
+            </div>
+            <div class="card-body d-flex flex-column justify-content-center">
+                <?php if ($donutTotal === 0): ?>
+                    <p class="text-center text-muted small my-4">Aún no hay canciones registradas para graficar.</p>
+                <?php else: ?>
+                    <div class="d-flex flex-column flex-sm-row align-items-center gap-4">
+                        <div class="position-relative flex-shrink-0" style="width: 150px; height: 150px;">
+                            <svg viewBox="0 0 140 140" class="hm-donut-svg" role="img" aria-label="Gráfico de canciones por tipo">
+                                <circle cx="70" cy="70" r="52" fill="none" stroke="#f1f5f9" stroke-width="20"></circle>
+                                <?php foreach ($donutSegments as $seg): ?>
+                                    <?php if ($seg['total'] > 0): ?>
+                                        <circle cx="70" cy="70" r="52"
+                                                fill="none"
+                                                stroke="<?= $seg['color'] ?>"
+                                                stroke-width="20"
+                                                stroke-dasharray="<?= number_format($seg['dash'], 2, '.', '') ?> <?= number_format($circumference, 2, '.', '') ?>"
+                                                stroke-dashoffset="-<?= number_format($seg['offset'], 2, '.', '') ?>"
+                                                transform="rotate(-90 70 70)">
+                                            <title><?= htmlspecialchars($seg['nombre'], ENT_QUOTES, 'UTF-8') ?>: <?= $seg['total'] ?></title>
+                                        </circle>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </svg>
+                            <div class="position-absolute top-50 start-50 translate-middle text-center">
+                                <div class="h5 fw-bold mb-0"><?= $donutTotal ?></div>
+                                <div class="text-muted" style="font-size: 0.7rem;">Total</div>
+                            </div>
+                        </div>
+
+                        <div class="flex-grow-1 w-100">
+                            <?php foreach ($donutSegments as $seg): ?>
+                                <div class="d-flex justify-content-between align-items-center py-1 small">
+                                    <span class="d-inline-flex align-items-center gap-2">
+                                        <span class="rounded-circle d-inline-block" style="width: 10px; height: 10px; background-color: <?= $seg['color'] ?>;"></span>
+                                        <span class="fw-medium"><?= htmlspecialchars($seg['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </span>
+                                    <span class="text-muted">
+                                        <strong class="text-dark"><?= $seg['total'] ?></strong>
+                                        <span class="ms-1">(<?= number_format($seg['pct'], 1) ?>%)</span>
+                                    </span>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canciones Más Vistas -->
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-fire me-2 text-danger"></i>Canciones Más Vistas</span>
+                <span class="small text-muted">Al abrir proyector</span>
+            </div>
+            <div class="card-body">
+                <?php if (!$viewsAvailable): ?>
+                    <div class="alert alert-warning py-2 small mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Agrega la columna <code>vistas</code> en la tabla <code>cancion</code> para activar el contador de reproducciones.
+                    </div>
+                <?php elseif (empty($topViewed)): ?>
+                    <p class="text-center text-muted small my-4">No hay canciones registradas aún.</p>
+                <?php else: ?>
+                    <div class="d-flex flex-column gap-3">
+                        <?php foreach ($topViewed as $idx => $item): ?>
+                            <?php
+                            $views = (int) $item['vistas'];
+                            $widthPct = $totalViews > 0 ? round(($views / $maxViews) * 100) : 0;
+                            ?>
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1 small">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="text-muted fw-semibold"><?= $idx + 1 ?>.</span>
+                                        <span class="hm-code-badge"><?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $item['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                           class="text-decoration-none text-dark fw-semibold text-truncate">
+                                            <?= htmlspecialchars($item['titulo'], ENT_QUOTES, 'UTF-8') ?>
+                                        </a>
+                                    </div>
+                                    <span class="badge rounded-pill text-bg-light border text-nowrap">
+                                        <i class="bi bi-eye me-1 text-primary"></i><?= number_format($views) ?>
+                                    </span>
+                                </div>
+                                <div class="hm-bar-track">
+                                    <div class="hm-bar-fill" style="width: <?= $widthPct ?>%;"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fila 3: Tonos más usados + Últimas canciones ingresadas -->
+<div class="row g-4 mb-4">
     <div class="col-md-6">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-                <i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas
+        <div class="card h-100">
+            <div class="card-header fw-semibold">
+                <i class="bi bi-music-note me-2 text-info"></i>Tonos Más Usados
+            </div>
+            <div class="card-body">
+                <?php if (empty($byTone)): ?>
+                    <p class="text-center text-muted small my-3">Aún no hay canciones con tono asignado.</p>
+                <?php else: ?>
+                    <div class="d-flex flex-column gap-2">
+                        <?php foreach ($byTone as $tRow): ?>
+                            <?php $pctTone = round(((int) $tRow['total'] / $maxTone) * 100); ?>
+                            <div class="d-flex align-items-center gap-2 small">
+                                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle" style="min-width: 48px;">
+                                    <?= htmlspecialchars($tRow['tono'], ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                                <div class="hm-bar-track flex-grow-1">
+                                    <div class="hm-bar-fill hm-bar-info" style="width: <?= $pctTone ?>%;"></div>
+                                </div>
+                                <span class="fw-semibold text-dark" style="min-width: 28px; text-align: right;"><?= (int) $tRow['total'] ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">
+                <i class="bi bi-clock-history me-2 text-success"></i>Últimas Canciones Ingresadas
             </div>
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Tabla</th>
-                            <th class="text-end">Total Registros</th>
-                        </tr>
-                    </thead>
                     <tbody>
-                        <?php foreach ($summary as $item): ?>
+                        <?php if (empty($recentSongs)): ?>
                             <tr>
-                                <td class="font-monospace small"><?= htmlspecialchars($item['table'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <td class="text-end">
-                                    <span class="badge bg-secondary rounded-pill"><?= (int) $item['rows'] ?></span>
-                                </td>
+                                <td class="text-center text-muted small py-3">Sin registros recientes.</td>
                             </tr>
-                        <?php endforeach; ?>
+                        <?php else: ?>
+                            <?php foreach ($recentSongs as $rs): ?>
+                                <tr>
+                                    <td style="width: 78px;">
+                                        <span class="hm-code-badge"><?= htmlspecialchars($rs['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </td>
+                                    <td>
+                                        <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $rs['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                           class="text-decoration-none text-dark fw-semibold small">
+                                            <?= htmlspecialchars($rs['titulo'], ENT_QUOTES, 'UTF-8') ?>
+                                        </a>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="badge rounded-pill text-bg-light border text-secondary">
+                                            <?= htmlspecialchars($rs['tipo_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </span>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- Formulario de descarga -->
-    <div class="col-md-6">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-                <i class="bi bi-filetype-sql me-2 text-success"></i>Generar Archivo .SQL
-            </div>
-            <div class="card-body">
-                <p class="small text-muted">
-                    Descarga una copia limpia en formato SQL compatible con MySQL/MariaDB para guardar en un pendrive o nube de respaldo.
-                </p>
-
-                <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST">
-                    <?= \App\Core\Csrf::field() ?>
-
-                    <div class="form-check form-switch mb-4">
-                        <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
-                        <label class="form-check-label small fw-semibold" for="include_users">
-                            Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
-                        </label>
-                        <div class="form-text">
-                            Si lo dejas desmarcado, se respaldarán únicamente canciones, tonos, autores, tipos y mixes.
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn btn-success btn-sm">
-                        <i class="bi bi-download me-1"></i>Descargar Respaldo (.sql)
-                    </button>
-                </form>
-            </div>
-        </div>
+<!-- Fila 4: Estado Actual de las Tablas -->
+<div class="card">
+    <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>
+        <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-gear me-1"></i>Ir a Configuraciones
+        </a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Tabla</th>
+                    <th class="text-end">Total Registros</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($summary as $item): ?>
+                    <tr>
+                        <td class="font-monospace small"><?= htmlspecialchars($item['table'], ENT_QUOTES, 'UTF-8') ?></td>
+                        <td class="text-end">
+                            <span class="badge bg-secondary rounded-pill"><?= number_format((int) $item['rows']) ?></span>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 

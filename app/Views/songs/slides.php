@@ -2,10 +2,28 @@
 $scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
 $isAdmin    = \App\Core\Auth::hasRole(['Administrador']);
-$slidesJson = json_encode(
-    $slides,
-    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
-);
+$canEdit    = \App\Core\Auth::hasRole(['Administrador', 'Editor']) && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin);
+$config     = $projectorConfig ?? [
+    'bg_color'   => '#0f172a',
+    'text_color' => '#f8fafc',
+    'font_size'  => 68,
+];
+
+$songMeta = [
+    'codigo'      => (string) ($song['codigo'] ?? ''),
+    'titulo'      => (string) ($song['titulo'] ?? ''),
+    'tipo_nombre' => (string) ($song['tipo_nombre'] ?? ''),
+    'tono'        => (string) ($song['tono'] ?? ''),
+    'numero'      => !empty($song['numero']) ? (int) $song['numero'] : null,
+    'pagina'      => !empty($song['pagina']) ? (int) $song['pagina'] : null,
+    'autores'     => (string) ($slides[0]['autores'] ?? ''),
+    'es_mix'      => (bool) ($isMix ?? false),
+];
+
+$jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$slidesJson   = json_encode($slides, $jsonFlags);
+$configJson   = json_encode($config, $jsonFlags);
+$songMetaJson = json_encode($songMeta, $jsonFlags);
 ob_start();
 ?>
 
@@ -27,9 +45,15 @@ ob_start();
     </div>
 
     <div class="d-flex flex-wrap gap-2">
+        <?php if ($canEdit): ?>
+            <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+               class="btn btn-primary btn-sm">
+                <i class="bi bi-pencil-square me-1"></i>Editar
+            </a>
+        <?php endif; ?>
         <?php if ($isAdmin): ?>
             <button type="button" id="btnCopyJs" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-clipboard-check me-1"></i>Copiar Array JS
+                <i class="bi bi-clipboard-check me-1"></i>Copiar JS
             </button>
             <a href="<?= htmlspecialchars($baseUrl . '/songs/export-js/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
                class="btn btn-success btn-sm">
@@ -43,156 +67,480 @@ ob_start();
     </div>
 </div>
 
-<!-- Escenario / Proyector de Diapositivas -->
-<div id="stageContainer" class="stage-box mb-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
-        <span id="stageSongMeta" class="text-truncate"></span>
-        <span id="stageCounter" class="badge bg-secondary"></span>
+<!-- Layout de 2 columnas: listado vertical a la izquierda, visor grande a la derecha -->
+<div class="row g-3 g-lg-4 hm-projector-layout">
+    <!-- Columna izquierda: listado vertical de diapositivas -->
+    <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
+        <div class="card h-100">
+            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
+                <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + 2 ?></span>
+            </div>
+            <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
+        </div>
     </div>
 
-    <div id="stageLyrics" class="stage-lyrics"></div>
+    <!-- Columna derecha: visor grande + barra de controles -->
+    <div class="col-12 col-lg-8 col-xl-9 order-1 order-lg-2">
+        <!-- Escenario / Proyector de tamaño fijo -->
+        <div id="stageContainer"
+             class="stage-box mb-3"
+             style="background-color: <?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>;">
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top border-secondary-subtle">
-        <span id="stageSection" class="badge bg-primary"></span>
+            <div class="stage-topbar d-flex justify-content-between align-items-center gap-2 small">
+                <span id="stageSongMeta" class="text-truncate opacity-75"></span>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span id="stageCounter" class="badge bg-dark bg-opacity-50 border border-light border-opacity-25"></span>
+                </div>
+            </div>
 
-        <div class="btn-group btn-group-sm">
-            <button type="button" id="btnPrev" class="btn btn-outline-light" title="Anterior (Flecha Izquierda)">
-                <i class="bi bi-chevron-left"></i><span class="d-none d-sm-inline ms-1">Anterior</span>
-            </button>
-            <button type="button" id="btnNext" class="btn btn-outline-light" title="Siguiente (Flecha Derecha)">
-                <span class="d-none d-sm-inline me-1">Siguiente</span><i class="bi bi-chevron-right"></i>
-            </button>
-            <button type="button" id="btnFullscreen" class="btn btn-primary" title="Pantalla Completa (F)">
-                <i class="bi bi-arrows-fullscreen"></i>
-            </button>
+            <div id="stageViewport" class="stage-lyrics-viewport">
+                <div id="stageLyrics" class="stage-lyrics"></div>
+            </div>
+
+            <div class="stage-controls d-flex justify-content-between align-items-center gap-2 pt-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" id="btnPrev" class="hm-circle-btn" title="Diapositiva anterior (Flecha Izquierda)" aria-label="Anterior">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente diapositiva (Flecha Derecha)" aria-label="Siguiente">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
+                        <i class="bi bi-dash-lg"></i>
+                    </button>
+                    <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
+                        <i class="bi bi-plus-lg"></i>
+                    </button>
+                    <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
+                        <i class="bi bi-arrows-fullscreen" id="iconFullscreen"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Set de controles de apariencia del proyector -->
+        <div class="card">
+            <div class="card-body py-2 px-3">
+                <div class="hm-projector-toolbar d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <!-- Color de fondo -->
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="bgColorPicker" class="small fw-semibold text-muted mb-0">Fondo</label>
+                        <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
+                               value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
+                               title="Elegir color de fondo">
+                        <div class="d-flex align-items-center gap-1">
+                            <button type="button" class="hm-color-dot" data-bg="#0f172a" data-text="#f8fafc" style="background:#0f172a;" title="Azul noche"></button>
+                            <button type="button" class="hm-color-dot" data-bg="#000000" data-text="#ffffff" style="background:#000000;" title="Negro puro"></button>
+                            <button type="button" class="hm-color-dot" data-bg="#1e3a8a" data-text="#f8fafc" style="background:#1e3a8a;" title="Azul profundo"></button>
+                            <button type="button" class="hm-color-dot border" data-bg="#ffffff" data-text="#0f172a" style="background:#ffffff;" title="Fondo claro"></button>
+                        </div>
+                    </div>
+
+                    <!-- Color de texto -->
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="textColorPicker" class="small fw-semibold text-muted mb-0">Texto</label>
+                        <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
+                               value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
+                               title="Elegir color de texto">
+                    </div>
+
+                    <!-- Tamaño base de fuente -->
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="small fw-semibold text-muted">Tamaño</span>
+                        <button type="button" id="btnFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Disminuir tamaño base" aria-label="Disminuir tamaño">
+                            <i class="bi bi-dash"></i>
+                        </button>
+                        <span id="fontSizeLabel" class="small fw-bold font-monospace" style="min-width: 44px; text-align: center;"><?= (int) $config['font_size'] ?>px</span>
+                        <button type="button" id="btnFontUp" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Aumentar tamaño base" aria-label="Aumentar tamaño">
+                            <i class="bi bi-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- Restablecer a valores de BD -->
+                    <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los colores y tamaño configurados en la base de datos">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Miniaturas de todas las diapositivas -->
-<div class="row g-2 g-md-3 mb-4" id="thumbsGrid"></div>
-
-<?php if ($isAdmin): ?>
-    <!-- Previsualización del Array JS generado (solo Administrador) -->
-    <div class="card">
-        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span><i class="bi bi-code-slash me-2 text-success"></i>Salida Array de Objetos JS</span>
-            <span class="small text-muted"><?= count($slides) ?> diapositivas generadas</span>
-        </div>
-        <div class="card-body p-0">
-            <pre class="m-0 p-3 bg-dark text-light small" style="max-height: 280px; overflow: auto;"><code id="jsCodePreview">const diapositivas = <?= htmlspecialchars($slidesJson, ENT_QUOTES, 'UTF-8') ?>;</code></pre>
-        </div>
-    </div>
-<?php endif; ?>
-
 <script>
-const diapositivas = <?= $slidesJson ?>;
-let currentIndex = 0;
+(() => {
+    const STORAGE_KEY   = 'himnario_projector_prefs';
+    const diapositivas  = <?= $slidesJson ?>;
+    const defaultConfig = <?= $configJson ?>;
+    const songMeta      = <?= $songMetaJson ?>;
 
-const stageContainer = document.getElementById('stageContainer');
-const stageSongMeta  = document.getElementById('stageSongMeta');
-const stageCounter   = document.getElementById('stageCounter');
-const stageLyrics    = document.getElementById('stageLyrics');
-const stageSection   = document.getElementById('stageSection');
-const thumbsGrid     = document.getElementById('thumbsGrid');
+    // Construir secuencia completa del proyector: Portada (Inicio) + Diapositivas + FIN
+    const stageSlides = [
+        {
+            kind: 'intro',
+            codigo: songMeta.codigo,
+            titulo: songMeta.titulo,
+            tipo: songMeta.tipo_nombre,
+            tono: songMeta.tono,
+            autores: songMeta.autores,
+            numero: songMeta.numero,
+            pagina: songMeta.pagina,
+            es_mix: songMeta.es_mix,
+        },
+        ...diapositivas.map(s => ({ ...s, kind: 'lyric' })),
+        {
+            kind: 'outro',
+            codigo: songMeta.codigo,
+            titulo: songMeta.titulo,
+        },
+    ];
 
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = String(text ?? '');
-    return div.innerHTML;
-}
+    // Cargar preferencias guardadas en localStorage (con respaldo de BD)
+    function loadPrefs() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            return JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    }
 
-function renderThumbs() {
-    thumbsGrid.innerHTML = '';
-    diapositivas.forEach((item, idx) => {
-        const col = document.createElement('div');
-        col.className = 'col-12 col-sm-6 col-md-4 col-lg-3';
-        col.innerHTML = `
-            <div class="card h-100 slide-thumb ${idx === currentIndex ? 'active' : ''}" data-idx="${idx}">
-                <div class="card-body p-2">
-                    <div class="d-flex justify-content-between small text-muted mb-1">
-                        <span class="fw-bold">#${escapeHtml(item.slide)} · ${escapeHtml(item.seccion)}</span>
-                        <span>${escapeHtml(item.tono || '')}</span>
+    function savePrefs() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                bg_color: currentBgColor,
+                text_color: currentTextColor,
+                font_size: baseFontSize,
+            }));
+        } catch {
+            // Ignorar si localStorage no está disponible
+        }
+    }
+
+    const savedPrefs = loadPrefs();
+    let currentIndex     = 0;
+    let baseFontSize     = Number(savedPrefs?.font_size) || Number(defaultConfig.font_size) || 68;
+    let currentBgColor   = savedPrefs?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
+
+    const stageContainer  = document.getElementById('stageContainer');
+    const stageViewport   = document.getElementById('stageViewport');
+    const stageSongMeta   = document.getElementById('stageSongMeta');
+    const stageCounter    = document.getElementById('stageCounter');
+    const stageLyrics     = document.getElementById('stageLyrics');
+    const thumbsList      = document.getElementById('thumbsList');
+    const iconFullscreen  = document.getElementById('iconFullscreen');
+
+    const bgColorPicker   = document.getElementById('bgColorPicker');
+    const textColorPicker = document.getElementById('textColorPicker');
+    const fontSizeLabel   = document.getElementById('fontSizeLabel');
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = String(text ?? '');
+        return div.innerHTML;
+    }
+
+    // Calcula un color de acento llamativo para títulos y /slashes/ adaptado al fondo y al color de texto
+    function hexToRgb(hex) {
+        const clean = String(hex || '').replace('#', '');
+        if (clean.length !== 6) return { r: 15, g: 23, b: 42 };
+        return {
+            r: parseInt(clean.slice(0, 2), 16),
+            g: parseInt(clean.slice(2, 4), 16),
+            b: parseInt(clean.slice(4, 6), 16),
+        };
+    }
+
+    function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0;
+        const l = (max + min) / 2;
+        if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = ((g - b) / d + (g < b ? 6 : 0)) * 60; break;
+                case g: h = ((b - r) / d + 2) * 60; break;
+                case b: h = ((r - g) / d + 4) * 60; break;
+            }
+        }
+        return { h, s: s * 100, l: l * 100 };
+    }
+
+    function computeAccentColor(bgHex, textHex) {
+        const bg      = hexToRgb(bgHex);
+        const text    = hexToRgb(textHex);
+        const bgLum   = (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) / 255;
+        const textHsl = rgbToHsl(text.r, text.g, text.b);
+
+        if (textHsl.s > 25) {
+            const shiftedHue = Math.round((textHsl.h + 45) % 360);
+            const targetLightness = bgLum < 0.5 ? 72 : 38;
+            return `hsl(${shiftedHue}, 92%, ${targetLightness}%)`;
+        }
+
+        return bgLum < 0.5 ? '#fbbf24' : '#4f46e5';
+    }
+
+    function formatLyricsHtml(text) {
+        const safe = escapeHtml(text);
+        // Solo los slashes (/) toman el color de acento; el texto interior mantiene su color normal
+        return safe.replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
+    }
+
+    function applyColors() {
+        const accentColor = computeAccentColor(currentBgColor, currentTextColor);
+        stageContainer.style.backgroundColor = currentBgColor;
+        stageContainer.style.color = currentTextColor;
+        stageContainer.style.setProperty('--stage-accent', accentColor);
+        if (bgColorPicker) bgColorPicker.value = currentBgColor;
+        if (textColorPicker) textColorPicker.value = currentTextColor;
+    }
+
+    // Parte del tamaño base (más grande) y si no cabe en el contenedor fijo, se achica hasta encajar
+    function fitLyricsToStage() {
+        if (!stageViewport || !stageLyrics) return;
+
+        const boxWidth = stageContainer.clientWidth || 800;
+        const scale = document.fullscreenElement
+            ? Math.max(0.95, Math.min(1.8, boxWidth / 920))
+            : Math.max(0.58, Math.min(1.25, boxWidth / 760));
+
+        let size = Math.round(baseFontSize * scale);
+        const minSize = 16;
+
+        stageLyrics.style.fontSize = `${size}px`;
+
+        const maxHeight = stageViewport.clientHeight - 4;
+        const maxWidth  = stageViewport.clientWidth - 4;
+
+        while (size > minSize && (stageLyrics.scrollHeight > maxHeight || stageLyrics.scrollWidth > maxWidth)) {
+            size -= 2;
+            stageLyrics.style.fontSize = `${size}px`;
+        }
+
+        if (fontSizeLabel) {
+            fontSizeLabel.textContent = `${baseFontSize}px`;
+        }
+    }
+
+    function renderThumbs() {
+        thumbsList.innerHTML = '';
+
+        stageSlides.forEach((item, idx) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = `hm-slide-item text-start w-100 ${idx === currentIndex ? 'active' : ''}`;
+            card.dataset.idx = String(idx);
+
+            if (item.kind === 'intro') {
+                card.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                        <span class="fw-bold small text-primary"><i class="bi bi-play-circle me-1"></i>Inicio · Portada</span>
+                        ${item.tono ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(item.tono)}</span>` : ''}
                     </div>
-                    <div class="small text-truncate fw-semibold text-primary mb-1">${escapeHtml(item.titulo)}</div>
-                    <div class="small text-dark" style="white-space: pre-line; font-size: 0.78rem;">${escapeHtml(item.texto)}</div>
-                </div>
-            </div>
-        `;
-        col.querySelector('.slide-thumb').addEventListener('click', () => {
-            currentIndex = idx;
-            updateStage();
+                    <div class="small fw-semibold text-dark text-truncate">${escapeHtml(item.titulo)}</div>
+                    <div class="hm-slide-preview">${escapeHtml(item.tipo || '')}${item.autores ? ' · ' + escapeHtml(item.autores) : ''}</div>
+                `;
+            } else if (item.kind === 'outro') {
+                card.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-center gap-1">
+                        <span class="fw-bold small text-secondary"><i class="bi bi-stop-circle me-1"></i>Final</span>
+                        <span class="badge rounded-pill text-bg-light border">FIN</span>
+                    </div>
+                `;
+            } else {
+                const sectionLabel = (item.seccion || '').trim();
+                card.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                        <span class="fw-bold small text-primary">#${escapeHtml(item.slide)}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
+                    </div>
+                    ${item.mix_titulo ? `<div class="small fw-semibold text-dark text-truncate mb-1">${escapeHtml(item.titulo)}</div>` : ''}
+                    <div class="hm-slide-preview">${escapeHtml(item.texto)}</div>
+                `;
+            }
+
+            card.addEventListener('click', () => {
+                currentIndex = idx;
+                updateStage();
+            });
+            thumbsList.appendChild(card);
         });
-        thumbsGrid.appendChild(col);
+    }
+
+    function updateStage() {
+        const item = stageSlides[currentIndex];
+        if (!item) return;
+
+        stageCounter.textContent = `${currentIndex + 1} / ${stageSlides.length}`;
+
+        if (item.kind === 'intro') {
+            stageSongMeta.textContent = item.codigo || '';
+
+            const metaPills = [];
+            if (item.tipo) metaPills.push(escapeHtml(item.tipo));
+            if (item.tono) metaPills.push(`Tono: ${escapeHtml(item.tono)}`);
+            if (item.numero) metaPills.push(`N° ${escapeHtml(item.numero)}`);
+            if (item.pagina) metaPills.push(`Pág. ${escapeHtml(item.pagina)}`);
+
+            stageLyrics.innerHTML = `
+                <div class="stage-intro">
+                    ${item.es_mix ? '<div class="stage-section-heading">MIX</div>' : ''}
+                    <div class="stage-intro-title">${escapeHtml(item.titulo)}</div>
+                    ${item.autores ? `<div class="stage-intro-authors">${escapeHtml(item.autores)}</div>` : ''}
+                    ${metaPills.length ? `<div class="stage-intro-meta">${metaPills.map(p => `<span class="stage-meta-pill">${p}</span>`).join('')}</div>` : ''}
+                </div>
+            `;
+        } else if (item.kind === 'outro') {
+            stageSongMeta.textContent = `${item.codigo} - ${item.titulo}`;
+            stageLyrics.innerHTML = `
+                <div class="stage-outro">
+                    <div class="stage-outro-title">FIN</div>
+                    <div class="stage-outro-sub">${escapeHtml(item.titulo)}</div>
+                </div>
+            `;
+        } else {
+            stageSongMeta.textContent = `${item.codigo} - ${item.titulo}`;
+            const sectionLabel = (item.seccion || '').trim();
+            const headingHtml = sectionLabel
+                ? `<div class="stage-section-heading">${escapeHtml(sectionLabel)}</div>`
+                : '';
+
+            stageLyrics.innerHTML = `${headingHtml}<div>${formatLyricsHtml(item.texto)}</div>`;
+        }
+
+        const btnPrev = document.getElementById('btnPrev');
+        const btnNext = document.getElementById('btnNext');
+        if (btnPrev) btnPrev.disabled = currentIndex === 0;
+        if (btnNext) btnNext.disabled = currentIndex === stageSlides.length - 1;
+
+        document.querySelectorAll('.hm-slide-item').forEach((el, idx) => {
+            const isActive = idx === currentIndex;
+            el.classList.toggle('active', isActive);
+            if (isActive) {
+                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        });
+
+        requestAnimationFrame(fitLyricsToStage);
+    }
+
+    function nextSlide() {
+        if (currentIndex < stageSlides.length - 1) {
+            currentIndex++;
+            updateStage();
+        }
+    }
+
+    function prevSlide() {
+        if (currentIndex > 0) {
+            currentIndex--;
+            updateStage();
+        }
+    }
+
+    function changeBaseFontSize(delta) {
+        baseFontSize = Math.max(24, Math.min(140, baseFontSize + delta));
+        savePrefs();
+        fitLyricsToStage();
+    }
+
+    document.getElementById('btnNext')?.addEventListener('click', nextSlide);
+    document.getElementById('btnPrev')?.addEventListener('click', prevSlide);
+    document.getElementById('btnFontUp')?.addEventListener('click', () => changeBaseFontSize(4));
+    document.getElementById('btnFontDown')?.addEventListener('click', () => changeBaseFontSize(-4));
+    document.getElementById('btnFontUpStage')?.addEventListener('click', () => changeBaseFontSize(4));
+    document.getElementById('btnFontDownStage')?.addEventListener('click', () => changeBaseFontSize(-4));
+
+    bgColorPicker?.addEventListener('input', (e) => {
+        currentBgColor = e.target.value;
+        applyColors();
+        savePrefs();
     });
-}
 
-function updateStage() {
-    if (!diapositivas.length) {
-        stageLyrics.textContent = 'Sin diapositivas para mostrar.';
-        return;
-    }
-
-    const item = diapositivas[currentIndex];
-    const tonoTxt = item.tono ? ` · Tono: ${item.tono}` : '';
-    stageSongMeta.textContent = `${item.codigo} - ${item.titulo}${tonoTxt}`;
-    stageCounter.textContent  = `${currentIndex + 1} / ${diapositivas.length}`;
-    stageLyrics.textContent   = item.texto;
-    stageSection.textContent  = item.seccion;
-
-    document.querySelectorAll('.slide-thumb').forEach((el, idx) => {
-        el.classList.toggle('active', idx === currentIndex);
+    textColorPicker?.addEventListener('input', (e) => {
+        currentTextColor = e.target.value;
+        applyColors();
+        savePrefs();
     });
-}
 
-function nextSlide() {
-    if (currentIndex < diapositivas.length - 1) {
-        currentIndex++;
-        updateStage();
-    }
-}
+    document.querySelectorAll('.hm-color-dot').forEach(dot => {
+        dot.addEventListener('click', () => {
+            currentBgColor   = dot.dataset.bg || currentBgColor;
+            currentTextColor = dot.dataset.text || currentTextColor;
+            applyColors();
+            savePrefs();
+        });
+    });
 
-function prevSlide() {
-    if (currentIndex > 0) {
-        currentIndex--;
-        updateStage();
-    }
-}
+    document.getElementById('btnResetStyle')?.addEventListener('click', () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        currentBgColor   = defaultConfig.bg_color || '#0f172a';
+        currentTextColor = defaultConfig.text_color || '#f8fafc';
+        baseFontSize     = Number(defaultConfig.font_size) || 68;
+        applyColors();
+        fitLyricsToStage();
+    });
 
-document.getElementById('btnNext').addEventListener('click', nextSlide);
-document.getElementById('btnPrev').addEventListener('click', prevSlide);
+    document.getElementById('btnFullscreen')?.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+            stageContainer.requestFullscreen().catch(() => {});
+        } else {
+            document.exitFullscreen();
+        }
+    });
 
-document.getElementById('btnFullscreen').addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-        stageContainer.requestFullscreen().catch(() => {});
+    document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        if (iconFullscreen) {
+            iconFullscreen.className = isFs ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+        }
+        requestAnimationFrame(fitLyricsToStage);
+    });
+
+    // Navegación por teclado (izquierda / derecha / espacio / F)
+    document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            nextSlide();
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            prevSlide();
+        } else if (e.key.toLowerCase() === 'f') {
+            e.preventDefault();
+            document.getElementById('btnFullscreen')?.click();
+        }
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => fitLyricsToStage());
+        ro.observe(stageContainer);
     } else {
-        document.exitFullscreen();
+        window.addEventListener('resize', fitLyricsToStage);
     }
-});
 
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === ' ') {
-        e.preventDefault();
-        nextSlide();
-    } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        prevSlide();
-    } else if (e.key.toLowerCase() === 'f') {
-        document.getElementById('btnFullscreen').click();
-    }
-});
+    document.getElementById('btnCopyJs')?.addEventListener('click', async () => {
+        const code = 'const diapositivas = ' + JSON.stringify(diapositivas, null, 2) + ';';
+        await navigator.clipboard.writeText(code);
+        const btn = document.getElementById('btnCopyJs');
+        const original = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
+        setTimeout(() => btn.innerHTML = original, 1800);
+    });
 
-document.getElementById('btnCopyJs')?.addEventListener('click', async () => {
-    const code = document.getElementById('jsCodePreview')?.textContent || '';
-    await navigator.clipboard.writeText(code);
-    const btn = document.getElementById('btnCopyJs');
-    const original = btn.innerHTML;
-    btn.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
-    setTimeout(() => btn.innerHTML = original, 1800);
-});
-
-renderThumbs();
-updateStage();
+    applyColors();
+    renderThumbs();
+    updateStage();
+})();
 </script>
 
 <?php

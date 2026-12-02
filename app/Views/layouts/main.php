@@ -16,7 +16,8 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     <title><?= htmlspecialchars($title ?? 'Himnario', ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css', ENT_QUOTES, 'UTF-8') ?>">
+    <?php $cssVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/css/app.css') ?: '1'; ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css?v=' . $cssVersion, ENT_QUOTES, 'UTF-8') ?>">
 </head>
 <body>
 
@@ -64,8 +65,13 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link <?= $isNavActive('/backup') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/backup', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-database-down me-1"></i>Respaldo
+                        <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link <?= $isNavActive('/configuraciones') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-gear me-1"></i>Configuraciones
                         </a>
                     </li>
                 <?php endif; ?>
