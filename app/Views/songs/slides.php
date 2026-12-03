@@ -12,19 +12,66 @@ $config     = $projectorConfig ?? [
     'font_size'  => 68,
 ];
 
+$minorWords = [
+    'y', 'e', 'o', 'u', 'ni', 'a', 'al', 'de', 'del', 'el', 'la', 'las', 'los', 'lo',
+    'en', 'con', 'sin', 'por', 'para', 'un', 'una', 'unos', 'unas', 'que', 'se',
+];
+$formatSongTitle = static function (string $rawTitle) use ($minorWords): string {
+    $trimmed = trim($rawTitle);
+    if ($trimmed === '') {
+        return '';
+    }
+    $tokens = preg_split('/(\s+)/u', $trimmed, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$trimmed];
+    $wordIdx = 0;
+    $out = '';
+    foreach ($tokens as $tok) {
+        if ($tok === '' || preg_match('/^\s+$/u', $tok)) {
+            $out .= $tok;
+            continue;
+        }
+        if (preg_match('/^([¡¿(\[\{"“‘\x27]*)(.+)$/u', $tok, $m)) {
+            $lead = $m[1];
+            $core = $m[2];
+        } else {
+            $lead = '';
+            $core = $tok;
+        }
+        $lower = mb_strtolower($core, 'UTF-8');
+        $cleanWord = trim($lower, ",.;:!?)]}\"”’'");
+        if ($wordIdx > 0 && in_array($cleanWord, $minorWords, true)) {
+            $out .= $lead . $lower;
+        } else {
+            $out .= $lead . mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
+        }
+        $wordIdx++;
+    }
+    return $out;
+};
+
+$formattedTitle = $formatSongTitle((string) ($song['titulo'] ?? ''));
+$formattedSlides = array_map(static function (array $s) use ($formatSongTitle): array {
+    if (isset($s['titulo'])) {
+        $s['titulo'] = $formatSongTitle((string) $s['titulo']);
+    }
+    if (!empty($s['mix_titulo'])) {
+        $s['mix_titulo'] = $formatSongTitle((string) $s['mix_titulo']);
+    }
+    return $s;
+}, $slides ?? []);
+
 $songMeta = [
     'codigo'      => (string) ($song['codigo'] ?? ''),
-    'titulo'      => (string) ($song['titulo'] ?? ''),
+    'titulo'      => $formattedTitle,
     'tipo_nombre' => (string) ($song['tipo_nombre'] ?? ''),
     'tono'        => (string) ($song['tono'] ?? ''),
     'numero'      => !empty($song['numero']) ? (int) $song['numero'] : null,
     'pagina'      => !empty($song['pagina']) ? (int) $song['pagina'] : null,
-    'autores'     => (string) ($slides[0]['autores'] ?? ''),
+    'autores'     => (string) ($formattedSlides[0]['autores'] ?? ''),
     'es_mix'      => (bool) ($isMix ?? false),
 ];
 
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-$slidesJson       = json_encode($slides, $jsonFlags);
+$slidesJson       = json_encode($formattedSlides, $jsonFlags);
 $configJson       = json_encode($config, $jsonFlags);
 $songMetaJson     = json_encode($songMeta, $jsonFlags);
 $praiseExportJson = json_encode($praiseExport ?? ['praise' => []], $jsonFlags);
@@ -36,7 +83,7 @@ ob_start();
     <div>
         <h1 class="hm-page-title d-flex flex-wrap align-items-center gap-2">
             <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-            <span><?= htmlspecialchars($song['titulo'], ENT_QUOTES, 'UTF-8') ?></span>
+            <span><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
             <?php if (!empty($song['tono'])): ?>
                 <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fs-6 fw-medium">
                     Tono: <?= htmlspecialchars($song['tono'], ENT_QUOTES, 'UTF-8') ?>
@@ -248,7 +295,7 @@ $modifierLabel = $modifierName !== ''
             <div class="modal-body">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="fw-semibold small"><?= htmlspecialchars($song['titulo'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="fw-semibold small"><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
                     <span class="badge rounded-pill text-bg-light border text-secondary ms-auto">v<?= (int) ($song['version'] ?? 1) ?></span>
                 </div>
 
@@ -520,35 +567,49 @@ $modifierLabel = $modifierName !== ''
         window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
     }
 
-    function applyColors() {
+    function applyColors(shouldBroadcast = true) {
         const accentColor = computeAccentColor(currentBgColor, currentTextColor);
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', accentColor);
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
-        broadcastLiveState();
+        if (shouldBroadcast) {
+            broadcastLiveState();
+        }
     }
 
     function fitLyricsToStage() {
         if (!stageViewport || !stageLyrics) return;
+        if (stageViewport.clientHeight <= 20 || stageViewport.clientWidth <= 20) return;
 
         const boxWidth = stageContainer.clientWidth || 800;
         const scale = document.fullscreenElement
             ? Math.max(0.95, Math.min(1.8, boxWidth / 920))
             : Math.max(0.58, Math.min(1.25, boxWidth / 760));
 
-        let size = Math.round(baseFontSize * scale);
-        const minSize = 16;
-
-        stageLyrics.style.fontSize = `${size}px`;
-
+        const maxSize   = Math.round(baseFontSize * scale);
+        const minSize   = 16;
         const maxHeight = stageViewport.clientHeight - 4;
         const maxWidth  = stageViewport.clientWidth - 4;
 
-        while (size > minSize && (stageLyrics.scrollHeight > maxHeight || stageLyrics.scrollWidth > maxWidth)) {
-            size -= 2;
-            stageLyrics.style.fontSize = `${size}px`;
+        // Búsqueda binaria rápida (máx. ~6 mediciones en vez de bucles largos que traban el navegador)
+        stageLyrics.style.fontSize = `${maxSize}px`;
+        if (stageLyrics.scrollHeight > maxHeight || stageLyrics.scrollWidth > maxWidth) {
+            let low = minSize;
+            let high = maxSize;
+            let best = minSize;
+            while (low <= high) {
+                const mid = (low + high) >> 1;
+                stageLyrics.style.fontSize = `${mid}px`;
+                if (stageLyrics.scrollHeight <= maxHeight && stageLyrics.scrollWidth <= maxWidth) {
+                    best = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            stageLyrics.style.fontSize = `${best}px`;
         }
 
         if (fontSizeLabel) {
@@ -642,6 +703,10 @@ $modifierLabel = $modifierName !== ''
             stageLyrics.innerHTML = `${headingHtml}<div>${formatLyricsHtml(item.texto)}</div>`;
         }
 
+        stageLyrics.classList.remove('hm-slide-fade');
+        void stageLyrics.offsetWidth;
+        stageLyrics.classList.add('hm-slide-fade');
+
         const btnPrev = document.getElementById('btnPrev');
         const btnNext = document.getElementById('btnNext');
         if (btnPrev) btnPrev.disabled = currentIndex === 0;
@@ -693,7 +758,12 @@ $modifierLabel = $modifierName !== ''
             'himnario_proyector_externo',
             'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
         );
+        if (!externalWindow) {
+            alert('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.');
+            return;
+        }
         setTimeout(broadcastLiveState, 350);
+        setTimeout(broadcastLiveState, 900);
     }
 
     function handleIncomingLiveState(payload) {
@@ -711,8 +781,15 @@ $modifierLabel = $modifierName !== ''
     if (syncChannel) {
         syncChannel.onmessage = (event) => {
             if (!event.data) return;
-            if (event.data.type === 'REQUEST_STATE' && document.visibilityState === 'visible') {
-                broadcastLiveState();
+            if (event.data.type === 'REQUEST_STATE') {
+                let shouldAnswer = document.visibilityState === 'visible';
+                if (!shouldAnswer) {
+                    try {
+                        const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+                        shouldAnswer = Boolean(saved && saved.uid_prefix === `song:${SONG_ID}`);
+                    } catch {}
+                }
+                if (shouldAnswer) broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
             } else if (event.data.type === 'CLEAR_SCREEN') {
@@ -851,7 +928,7 @@ $modifierLabel = $modifierName !== ''
     window.addEventListener('beforeunload', clearExternalScreenIfThisSongLive);
     window.addEventListener('pagehide', clearExternalScreenIfThisSongLive);
 
-    applyColors();
+    applyColors(false);
     renderThumbs();
     updateStage();
 })();

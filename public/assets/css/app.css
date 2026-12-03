@@ -445,6 +445,27 @@ body {
     max-width: 100%;
 }
 
+@keyframes hmSlideFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.hm-slide-fade {
+    animation: hmSlideFadeIn 0.24s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hm-slide-fade {
+        animation: none;
+    }
+}
+
 .stage-section-heading {
     font-size: 0.48em;
     font-weight: 800;

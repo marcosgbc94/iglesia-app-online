@@ -519,14 +519,16 @@ ob_start();
         syncLiveHighlight(null);
     }
 
-    function applyColors() {
+    function applyColors(shouldBroadcast = true) {
         const accentColor = computeAccentColor(currentBgColor, currentTextColor);
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', accentColor);
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
-        broadcastLiveState();
+        if (shouldBroadcast) {
+            broadcastLiveState();
+        }
     }
 
     function applyVerseFontSize() {
@@ -816,6 +818,10 @@ ob_start();
         stageCounter.textContent   = `${inst.currentVerseIndex + 1} / ${inst.verses.length}`;
         stageLyrics.innerHTML      = `<div class="stage-verse"><div class="stage-section-heading">${escapeHtml(ref)} · ${escapeHtml(inst.bible_code.toUpperCase())}</div>${v.title ? `<div class="stage-verse-title">${escapeHtml(v.title)}</div>` : ''}<div class="stage-verse-body">${sanitizeVerseHtml(v.content)}</div></div>`;
 
+        stageLyrics.classList.remove('hm-slide-fade');
+        void stageLyrics.offsetWidth;
+        stageLyrics.classList.add('hm-slide-fade');
+
         if (stageViewport) stageViewport.scrollTop = 0;
 
         if (btnPrev) btnPrev.disabled = inst.currentVerseIndex === 0;
@@ -926,7 +932,12 @@ ob_start();
             'himnario_proyector_externo',
             'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
         );
+        if (!externalWindow) {
+            alert('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.');
+            return;
+        }
         setTimeout(broadcastLiveState, 350);
+        setTimeout(broadcastLiveState, 900);
     }
 
     function handleIncomingLiveState(payload) {
@@ -947,8 +958,15 @@ ob_start();
     if (syncChannel) {
         syncChannel.onmessage = (event) => {
             if (!event.data) return;
-            if (event.data.type === 'REQUEST_STATE' && document.visibilityState === 'visible') {
-                broadcastLiveState();
+            if (event.data.type === 'REQUEST_STATE') {
+                let shouldAnswer = document.visibilityState === 'visible';
+                if (!shouldAnswer) {
+                    try {
+                        const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+                        shouldAnswer = Boolean(saved && saved.source === 'bible');
+                    } catch {}
+                }
+                if (shouldAnswer) broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
             } else if (event.data.type === 'CLEAR_SCREEN') {
@@ -1092,7 +1110,7 @@ ob_start();
     window.addEventListener('pagehide', clearExternalScreenIfBibleLive);
 
     loadInstancesState();
-    applyColors();
+    applyColors(false);
     renderInstancesBar();
     renderChapterSlides();
 

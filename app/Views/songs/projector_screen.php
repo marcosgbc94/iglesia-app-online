@@ -216,8 +216,18 @@ $configJson = json_encode($config, $jsonFlags);
         stage.style.setProperty('--stage-accent', currentAccent);
     }
 
+    let fitRafId = null;
+    function scheduleFitLyrics() {
+        if (fitRafId !== null) cancelAnimationFrame(fitRafId);
+        fitRafId = requestAnimationFrame(() => {
+            fitRafId = null;
+            fitLyrics();
+        });
+    }
+
     function fitLyrics() {
         if (!viewport || !lyricsEl) return;
+        if (viewport.clientHeight <= 20 || viewport.clientWidth <= 20) return;
 
         const boxWidth = stage.clientWidth || 1280;
 
@@ -229,31 +239,53 @@ $configJson = json_encode($config, $jsonFlags);
             return;
         }
 
-        const scale = Math.max(0.85, Math.min(2.0, boxWidth / 920));
-        let size = Math.round(baseFontSize * scale);
-        const minSize = 18;
-
-        lyricsEl.style.fontSize = `${size}px`;
-
+        const scale     = Math.max(0.85, Math.min(2.0, boxWidth / 920));
+        const maxSize   = Math.round(baseFontSize * scale);
+        const minSize   = 18;
         const maxHeight = viewport.clientHeight - 6;
         const maxWidth  = viewport.clientWidth - 6;
 
-        while (size > minSize && (lyricsEl.scrollHeight > maxHeight || lyricsEl.scrollWidth > maxWidth)) {
-            size -= 2;
-            lyricsEl.style.fontSize = `${size}px`;
+        // Búsqueda binaria rápida (evita bloqueos por decenas de reflows consecutivos)
+        lyricsEl.style.fontSize = `${maxSize}px`;
+        if (lyricsEl.scrollHeight > maxHeight || lyricsEl.scrollWidth > maxWidth) {
+            let low = minSize;
+            let high = maxSize;
+            let best = minSize;
+            while (low <= high) {
+                const mid = (low + high) >> 1;
+                lyricsEl.style.fontSize = `${mid}px`;
+                if (lyricsEl.scrollHeight <= maxHeight && lyricsEl.scrollWidth <= maxWidth) {
+                    best = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            lyricsEl.style.fontSize = `${best}px`;
         }
     }
 
     let lastRenderedTimestamp = 0;
     let lastRenderedStamp     = '';
+    let lastRenderedSlideUid  = '';
+
+    function triggerFade(el) {
+        if (!el) return;
+        el.classList.remove('hm-slide-fade');
+        void el.offsetWidth;
+        el.classList.add('hm-slide-fade');
+    }
 
     function renderScreensaver(ts = 0) {
         if (ts > 0 && ts < lastRenderedTimestamp) return;
         if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
+        const wasDifferent = lastRenderedStamp !== 'SCREENSAVER';
         lastRenderedStamp = 'SCREENSAVER';
+        lastRenderedSlideUid = '';
         if (screensaver) {
             screensaver.classList.remove('d-none');
             screensaver.style.display = 'flex';
+            if (wasDifferent) triggerFade(screensaver);
         }
         if (viewport) {
             viewport.classList.add('d-none');
@@ -269,11 +301,14 @@ $configJson = json_encode($config, $jsonFlags);
         }
 
         const ts    = Number(payload.timestamp || 0);
-        const stamp = `${payload.slide_uid || ''}|${ts}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}`;
+        const slideUid = String(payload.slide_uid || '');
+        const stamp = `${slideUid}|${ts}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}`;
         if (ts > 0 && ts < lastRenderedTimestamp) return;
         if (stamp === lastRenderedStamp) return;
+        const slideChanged = slideUid === '' || slideUid !== lastRenderedSlideUid;
         if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
         lastRenderedStamp = stamp;
+        lastRenderedSlideUid = slideUid;
 
         if (screensaver) {
             screensaver.classList.add('d-none');
@@ -340,8 +375,12 @@ $configJson = json_encode($config, $jsonFlags);
         const titleText = payload.meta?.title || item.referencia || item.titulo || 'Pantalla de Proyección';
         document.title = `📽️ Proyectando · ${titleText}`;
 
+        if (slideChanged) {
+            triggerFade(lyricsEl);
+        }
+
         fitLyrics();
-        requestAnimationFrame(fitLyrics);
+        scheduleFitLyrics();
     }
 
     // Presencia real de la pantalla externa (heartbeat + aviso al abrir/cerrar)
@@ -351,8 +390,8 @@ $configJson = json_encode($config, $jsonFlags);
     }
 
     function markProjectorClosed() {
+        // No borramos LIVE_STATE_KEY aquí para que recargar/reabrir el proyector recupere la diapositiva activa
         try { localStorage.removeItem(PROJECTOR_OPEN_KEY); } catch {}
-        try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
         try { channel?.postMessage({ type: 'PROJECTOR_STATUS', open: false, timestamp: Date.now() }); } catch {}
     }
 
@@ -372,9 +411,12 @@ $configJson = json_encode($config, $jsonFlags);
         }
     }
 
-    function syncFromStorage(allowScreensaverFallback = false) {
+    let lastRawStorage = '__INIT__';
+    function syncFromStorage(allowScreensaverFallback = false, force = false) {
         try {
             const raw = localStorage.getItem(LIVE_STATE_KEY);
+            if (!force && raw === lastRawStorage) return;
+            lastRawStorage = raw;
             if (!raw) {
                 if (allowScreensaverFallback && lastRenderedStamp !== 'SCREENSAVER') {
                     renderScreensaver();
@@ -411,8 +453,19 @@ $configJson = json_encode($config, $jsonFlags);
         try { localStorage.setItem(PROJECTOR_OPEN_KEY, String(Date.now())); } catch {}
     }, 3000);
 
-    // Respaldo liviano: solo aplica si hay un estado más nuevo en localStorage
-    const pollId = setInterval(() => syncFromStorage(false), 500);
+    // Respaldo ultra liviano (0% CPU si no cambió el string en localStorage)
+    const pollId = setInterval(() => syncFromStorage(true, false), 400);
+
+    // Re-sincronización inmediata si el navegador despertó la ventana del proyector
+    function resyncOnWake() {
+        markProjectorOpen();
+        syncFromStorage(true, true);
+        try { channel?.postMessage({ type: 'REQUEST_STATE' }); } catch {}
+    }
+    window.addEventListener('focus', resyncOnWake);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') resyncOnWake();
+    });
 
     window.addEventListener('beforeunload', () => {
         clearInterval(heartbeatId);
@@ -467,10 +520,10 @@ $configJson = json_encode($config, $jsonFlags);
     resetIdle();
 
     if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => fitLyrics());
+        const ro = new ResizeObserver(() => scheduleFitLyrics());
         ro.observe(stage);
     } else {
-        window.addEventListener('resize', fitLyrics);
+        window.addEventListener('resize', scheduleFitLyrics);
     }
 
     applyColors();

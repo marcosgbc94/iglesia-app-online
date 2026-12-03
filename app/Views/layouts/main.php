@@ -195,6 +195,11 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
 <script>
 (() => {
+    const IS_BIBLE_PAGE      = <?= json_encode($isNavActive('/biblia')) ?>;
+    if (!window.name || window.name === 'himnario_canciones_tab' || window.name === 'himnario_biblia_tab') {
+        window.name = IS_BIBLE_PAGE ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
+    }
+
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
@@ -253,7 +258,10 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
             btnPrev.disabled = true;
             btnNext.disabled = true;
             if (btnClear) btnClear.classList.add('d-none');
-            if (linkSource) linkSource.classList.add('d-none');
+            if (linkSource) {
+                linkSource.classList.add('d-none');
+                linkSource.classList.remove('d-md-inline-flex');
+            }
             dock.classList.remove('d-none');
             document.body.classList.add('has-live-dock');
             return;
@@ -288,10 +296,29 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
         }
 
         if (btnClear) btnClear.classList.remove('d-none');
-        if (meta.url) {
-            linkSource.href   = meta.url;
-            linkSource.target = isBible ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
-            linkSource.classList.remove('d-none');
+        if (linkSource) {
+            let isAlreadyOnSource = false;
+            if (meta.url) {
+                try {
+                    const targetPath  = new URL(meta.url, window.location.origin).pathname.replace(/\/+$/, '');
+                    const currentPath = window.location.pathname.replace(/\/+$/, '');
+                    isAlreadyOnSource = targetPath === currentPath;
+                } catch {}
+            }
+            if (meta.url && !isAlreadyOnSource) {
+                linkSource.href = meta.url;
+                const targetTab = isBible ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
+                if (window.name === targetTab) {
+                    linkSource.removeAttribute('target');
+                } else {
+                    linkSource.target = targetTab;
+                }
+                linkSource.classList.remove('d-none');
+                linkSource.classList.add('d-md-inline-flex');
+            } else {
+                linkSource.classList.add('d-none');
+                linkSource.classList.remove('d-md-inline-flex');
+            }
         }
 
         dock.classList.remove('d-none');
