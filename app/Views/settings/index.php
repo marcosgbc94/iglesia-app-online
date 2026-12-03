@@ -109,9 +109,9 @@ ob_start();
         </div>
     </div>
 
-    <!-- Columna derecha: Exportación de Respaldo SQL -->
-    <div class="col-lg-5">
-        <div class="card h-100">
+    <!-- Columna derecha: Exportación SQL + Importación masiva JS -->
+    <div class="col-lg-5 d-flex flex-column gap-4">
+        <div class="card">
             <div class="card-header fw-semibold">
                 <i class="bi bi-filetype-sql me-2 text-success"></i>Exportar Respaldo (.SQL)
             </div>
@@ -123,7 +123,7 @@ ob_start();
                 <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST">
                     <?= \App\Core\Csrf::field() ?>
 
-                    <div class="form-check form-switch mb-4">
+                    <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
                         <label class="form-check-label small fw-semibold" for="include_users">
                             Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
@@ -135,6 +135,45 @@ ob_start();
 
                     <button type="submit" class="btn btn-success btn-sm">
                         <i class="bi bi-download me-1"></i>Descargar Respaldo (.sql)
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card flex-grow-1">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-filetype-js me-2 text-primary"></i>Importar Canciones (.JS)</span>
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">Validación estricta</span>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Sube un archivo <code>.js</code> con la estructura exacta <code>window.data = { "praise": [ ... ] };</code> para cargar canciones masivamente a la base de datos.
+                </p>
+
+                <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/import-js', ENT_QUOTES, 'UTF-8') ?>"
+                      method="POST"
+                      enctype="multipart/form-data"
+                      onsubmit="return confirm('¿Confirmas importar las canciones desde este archivo .js?');">
+                    <?= \App\Core\Csrf::field() ?>
+
+                    <div class="mb-3">
+                        <label for="js_file" class="form-label small fw-semibold">Archivo JavaScript (.js) *</label>
+                        <input type="file" class="form-control form-control-sm" id="js_file" name="js_file" required>
+                        <div class="form-text">
+                            Máx. 5 MB · UTF-8 · JSON estricto sin código adicional ni ejecución de scripts.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="duplicate_mode" class="form-label small fw-semibold">Si el código ya existe en la BD</label>
+                        <select class="form-select form-select-sm" id="duplicate_mode" name="duplicate_mode">
+                            <option value="skip" selected>Omitir canción existente (recomendado)</option>
+                            <option value="update">Actualizar canción existente</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-upload me-1"></i>Validar e Importar Canciones
                     </button>
                 </form>
             </div>

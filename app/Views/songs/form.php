@@ -55,6 +55,43 @@ foreach ($groupedAuthors as &$authorsInGroup) {
 }
 unset($authorsInGroup);
 
+// Formatear títulos con mayúscula inicial respetando conectores cortos en español
+$minorWords = [
+    'y', 'e', 'o', 'u', 'ni', 'a', 'al', 'de', 'del', 'el', 'la', 'las', 'los', 'lo',
+    'en', 'con', 'sin', 'por', 'para', 'un', 'una', 'unos', 'unas', 'que', 'se',
+];
+$formatSongTitle = static function (string $rawTitle) use ($minorWords): string {
+    $trimmed = trim($rawTitle);
+    if ($trimmed === '') {
+        return '';
+    }
+    $tokens = preg_split('/(\s+)/u', $trimmed, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$trimmed];
+    $wordIdx = 0;
+    $out = '';
+    foreach ($tokens as $tok) {
+        if ($tok === '' || preg_match('/^\s+$/u', $tok)) {
+            $out .= $tok;
+            continue;
+        }
+        if (preg_match('/^([¡¿(\[\{"“‘\x27]*)(.+)$/u', $tok, $m)) {
+            $lead = $m[1];
+            $core = $m[2];
+        } else {
+            $lead = '';
+            $core = $tok;
+        }
+        $lower = mb_strtolower($core, 'UTF-8');
+        $cleanWord = trim($lower, ",.;:!?)]}\"”’'");
+        if ($wordIdx > 0 && in_array($cleanWord, $minorWords, true)) {
+            $out .= $lead . $lower;
+        } else {
+            $out .= $lead . mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
+        }
+        $wordIdx++;
+    }
+    return $out;
+};
+
 // Preparar canciones hijas iniciales si la canción es un Mix en modo edición
 $initialMix = [];
 if (!empty($song['mix_children'])) {
@@ -62,7 +99,7 @@ if (!empty($song['mix_children'])) {
         $initialMix[] = [
             'id'     => (int) $child['id'],
             'codigo' => $child['codigo'],
-            'titulo' => $child['titulo'],
+            'titulo' => $formatSongTitle((string) $child['titulo']),
             'tono'   => $child['tono'] ?? '',
         ];
     }
@@ -177,12 +214,13 @@ ob_start();
                                 <?php foreach ($groupedSongs as $letter => $songsInGroup): ?>
                                     <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
                                         <?php foreach ($songsInGroup as $item): ?>
+                                            <?php $displayTitle = $formatSongTitle((string) $item['titulo']); ?>
                                             <option value="<?= (int) $item['id'] ?>"
                                                     data-codigo="<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-titulo="<?= htmlspecialchars($item['titulo'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-titulo="<?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>"
                                                     data-tono="<?= htmlspecialchars($item['tono'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                                 [<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>]
-                                                <?= htmlspecialchars($item['titulo'], ENT_QUOTES, 'UTF-8') ?>
+                                                <?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>
                                                 <?= !empty($item['tono']) ? ' (' . htmlspecialchars($item['tono'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
                                             </option>
                                         <?php endforeach; ?>

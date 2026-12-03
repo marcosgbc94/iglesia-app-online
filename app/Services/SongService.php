@@ -604,7 +604,12 @@ final class SongService
             ? date('Y-m-d\TH:i:s', $createdAtTs) . '.000'
             : date('Y-m-d\TH:i:s') . '.000';
 
-        return [
+        $rawUpdatedAt = trim((string) ($song['fecha_mod'] ?? ''));
+        $updatedAtTs  = ($rawUpdatedAt !== '' && $rawUpdatedAt !== '0000-00-00' && $rawUpdatedAt !== '0000-00-00 00:00:00')
+            ? strtotime($rawUpdatedAt)
+            : false;
+
+        $exportItem = [
             'code'      => $code,
             'name'      => $name,
             'info'      => $info,
@@ -612,8 +617,15 @@ final class SongService
             'desc'      => $desc,
             'body'      => $body,
             'createdAt' => $createdAt,
-            'version'   => (int) ($song['version'] ?? 1),
         ];
+
+        if ($updatedAtTs !== false) {
+            $exportItem['updatedAt'] = date('Y-m-d\TH:i:s', $updatedAtTs) . '.000';
+        }
+
+        $exportItem['version'] = (int) ($song['version'] ?? 1);
+
+        return $exportItem;
     }
 
     private function wrapIntroTitleHtml(string $lowerTitle, int $maxLineChars = 16): string

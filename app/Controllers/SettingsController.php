@@ -10,6 +10,8 @@ use App\Core\Logger;
 use App\Repositories\ParameterRepository;
 use App\Repositories\UserRepository;
 use App\Services\BibleService;
+use App\Services\SongImportService;
+use RuntimeException;
 use Throwable;
 
 final class SettingsController extends Controller
@@ -103,6 +105,43 @@ final class SettingsController extends Controller
                 'error'        => $e->getMessage(),
             ]);
             $_SESSION['flash_error'] = 'No se pudo actualizar el parámetro.';
+        }
+
+        $this->redirect('/configuraciones');
+    }
+
+    public function importJs(): void
+    {
+        Auth::requireRole(['Administrador']);
+
+        $duplicateMode = (string) ($_POST['duplicate_mode'] ?? 'skip');
+        $uploadedFile  = $_FILES['js_file'] ?? [];
+
+        try {
+            $service = new SongImportService();
+            $stats   = $service->importFromUploadedFile($uploadedFile, $duplicateMode, Auth::id());
+
+            $parts = [
+                $stats['inserted'] . ' ' . ($stats['inserted'] === 1 ? 'insertada' : 'insertadas'),
+                $stats['updated'] . ' ' . ($stats['updated'] === 1 ? 'actualizada' : 'actualizadas'),
+                $stats['skipped'] . ' ' . ($stats['skipped'] === 1 ? 'omitida' : 'omitidas'),
+            ];
+            if ($stats['authors_created'] > 0) {
+                $parts[] = $stats['authors_created'] . ' ' . ($stats['authors_created'] === 1 ? 'autor nuevo' : 'autores nuevos');
+            }
+            if ($stats['types_created'] > 0) {
+                $parts[] = $stats['types_created'] . ' ' . ($stats['types_created'] === 1 ? 'tipo nuevo' : 'tipos nuevos');
+            }
+
+            $_SESSION['flash_success'] = 'Importación JS completada: ' . implode(', ', $parts) . '.';
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        } catch (Throwable $e) {
+            Logger::error('Error inesperado al importar archivo JS', [
+                'admin_id' => Auth::id(),
+                'error'    => $e->getMessage(),
+            ]);
+            $_SESSION['flash_error'] = 'Ocurrió un error al importar las canciones. No se guardaron cambios parciales.';
         }
 
         $this->redirect('/configuraciones');

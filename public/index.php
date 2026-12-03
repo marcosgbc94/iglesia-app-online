@@ -102,6 +102,7 @@ $router->post('/backup/download', 'BackupController@download');
 
 $router->get('/configuraciones', 'SettingsController@index');
 $router->post('/configuraciones/update/{id}', 'SettingsController@update');
+$router->post('/configuraciones/import-js', 'SettingsController@importJs');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
