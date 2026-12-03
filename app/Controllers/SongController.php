@@ -61,6 +61,7 @@ final class SongController extends Controller
             'tones'               => $catalogs['tones'],
             'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
             'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
+            'projectorConfig'     => $service->getProjectorConfig(),
             'error'               => $this->pullFlash('flash_error'),
         ]);
     }
@@ -101,6 +102,7 @@ final class SongController extends Controller
                 'tones'               => $catalogs['tones'],
                 'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
                 'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
+                'projectorConfig'     => $service->getProjectorConfig(),
                 'error'               => $this->pullFlash('flash_error'),
             ]);
         } catch (RuntimeException $e) {
