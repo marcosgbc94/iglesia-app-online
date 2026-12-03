@@ -8,12 +8,13 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
 use App\Repositories\SongTypeRepository;
+use App\Repositories\UserRepository;
 
 final class SongTypeController extends Controller
 {
     public function index(): void
     {
-        Auth::requireRole(['Administrador', 'Editor']);
+        Auth::requireRole(['Administrador']);
 
         $repo = new SongTypeRepository();
 
@@ -28,7 +29,7 @@ final class SongTypeController extends Controller
 
     public function store(): void
     {
-        Auth::requireRole(['Administrador', 'Editor']);
+        Auth::requireRole(['Administrador']);
 
         $name   = trim((string) ($_POST['nombre'] ?? ''));
         $active = isset($_POST['activo']) ? 1 : 0;
@@ -46,6 +47,7 @@ final class SongTypeController extends Controller
         }
 
         $id = $repo->create($name, $active, Auth::id());
+        (new UserRepository())->incrementChanges(Auth::id());
         Logger::info('Tipo de canción creado', ['id_tipo' => $id, 'nombre' => $name, 'usuario_id' => Auth::id()]);
 
         $_SESSION['flash_success'] = "Tipo '{$name}' creado correctamente.";
@@ -54,7 +56,7 @@ final class SongTypeController extends Controller
 
     public function update(string $id): void
     {
-        Auth::requireRole(['Administrador', 'Editor']);
+        Auth::requireRole(['Administrador']);
         $typeId = (int) $id;
 
         $name   = trim((string) ($_POST['nombre'] ?? ''));
@@ -78,6 +80,7 @@ final class SongTypeController extends Controller
         }
 
         $repo->update($typeId, $name, $active, Auth::id());
+        (new UserRepository())->incrementChanges(Auth::id());
         Logger::info('Tipo de canción actualizado', ['id_tipo' => $typeId, 'nombre' => $name, 'usuario_id' => Auth::id()]);
 
         $_SESSION['flash_success'] = 'Tipo de canción actualizado.';
@@ -86,7 +89,7 @@ final class SongTypeController extends Controller
 
     public function delete(string $id): void
     {
-        Auth::requireRole(['Administrador', 'Editor']);
+        Auth::requireRole(['Administrador']);
         $typeId = (int) $id;
 
         $repo = new SongTypeRepository();
@@ -98,6 +101,7 @@ final class SongTypeController extends Controller
         }
 
         $repo->softDelete($typeId, Auth::id());
+        (new UserRepository())->incrementChanges(Auth::id());
         Logger::warning('Tipo de canción eliminado (baja lógica)', ['id_tipo' => $typeId, 'usuario_id' => Auth::id()]);
 
         $_SESSION['flash_success'] = 'Tipo de canción eliminado.';

@@ -3,7 +3,8 @@
 -- --------------------------------------------------------
 INSERT INTO `rol` (`id`, `nombre`, `activo`, `vigencia`) VALUES
 (1, 'Administrador', 1, 1),
-(2, 'Editor', 1, 1);
+(2, 'Editor', 1, 1),
+(3, 'Visualizador', 1, 1);
 
 -- --------------------------------------------------------
 -- 2. Insertar Usuario Administrativo por defecto
@@ -30,7 +31,8 @@ INSERT INTO `parametro` (`clave`, `valor`, `descripcion`, `activo`, `vigencia`) 
 ('PROYECTOR_BG_COLOR', '#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 ('PROYECTOR_TEXT_COLOR', '#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 ('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector de canciones', 1, 1),
-('BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el proyector de Biblia', 1, 1);
+('BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el proyector de Biblia', 1, 1),
+('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg', 'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo', 1, 1);
 
 -- --------------------------------------------------------
 -- 5. Insertar Tonos musicales iniciales

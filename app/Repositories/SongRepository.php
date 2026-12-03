@@ -28,6 +28,7 @@ final class SongRepository
                     c.pagina,
                     c.numero,
                     c.version,
+                    c.usuario_cre,
                     c.editable,
                     c.eliminable,
                     tc.nombre AS tipo_nombre,
@@ -45,14 +46,60 @@ final class SongRepository
         return $this->db->query($sql)->fetchAll();
     }
 
-    public function findById(int $id): ?array
+    public function findAllDeleted(): array
     {
-        $sql = 'SELECT c.*, tc.nombre AS tipo_nombre, t.nombre AS tono
+        $sql = 'SELECT 
+                    c.id,
+                    c.codigo,
+                    c.titulo,
+                    c.id_tono,
+                    t.nombre AS tono,
+                    c.pagina,
+                    c.numero,
+                    c.version,
+                    c.usuario_cre,
+                    c.fecha_mod,
+                    c.editable,
+                    c.eliminable,
+                    tc.nombre AS tipo_nombre,
+                    GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
-                WHERE c.id = :id AND c.vigencia = 1
-                LIMIT 1';
+                LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
+                LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                WHERE c.vigencia = 0
+                   OR c.activo = 0
+                GROUP BY c.id
+                ORDER BY c.fecha_mod DESC, c.titulo ASC';
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    public function countDeleted(): int
+    {
+        return (int) $this->db->query(
+            'SELECT COUNT(*) FROM cancion WHERE vigencia = 0 OR activo = 0'
+        )->fetchColumn();
+    }
+
+    public function findById(int $id, bool $includeDeleted = false): ?array
+    {
+        $whereClause = $includeDeleted ? 'WHERE c.id = :id' : 'WHERE c.id = :id AND c.vigencia = 1';
+        $sql = "SELECT c.*,
+                       tc.nombre AS tipo_nombre,
+                       t.nombre AS tono,
+                       u_cre.usuario AS creado_por_usuario,
+                       TRIM(CONCAT_WS(' ', u_cre.nombres, u_cre.paterno)) AS creado_por_nombre,
+                       u_mod.usuario AS modificado_por_usuario,
+                       TRIM(CONCAT_WS(' ', u_mod.nombres, u_mod.paterno)) AS modificado_por_nombre
+                FROM cancion c
+                INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
+                LEFT JOIN usuario u_mod ON u_mod.id = c.usuario_mod
+                {$whereClause}
+                LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute(['id' =>$id]);
@@ -258,6 +305,22 @@ final class SongRepository
         ]);
     }
 
+    public function restore(int $songId, int $userId): void
+    {
+        $sql = 'UPDATE cancion
+                SET activo = 1,
+                    vigencia = 1,
+                    fecha_mod = CURDATE(),
+                    usuario_mod = :usuario_mod
+                WHERE id = :id';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            'usuario_mod' => $userId,
+            'id'          => $songId,
+        ]);
+    }
+
     public function incrementViews(int $songId): void
     {
         try {
@@ -268,6 +331,46 @@ final class SongRepository
         } catch (Throwable) {
             // Si la columna vistas aún no existe en una BD previa, no interrumpir la proyección
         }
+    }
+
+    public function searchBySlideContent(string $query): array
+    {
+        $like = '%' . $query . '%';
+
+        // Canciones individuales cuyo contenido coincide
+        $sqlDirect = 'SELECT c.id, c.contenido
+                      FROM cancion c
+                      WHERE c.vigencia = 1
+                        AND c.activo = 1
+                        AND c.contenido LIKE :term';
+
+        $stmt = $this->db->prepare($sqlDirect);
+        $stmt->execute(['term' => $like]);
+        $results = [];
+
+        foreach ($stmt->fetchAll() as $row) {
+            $results[(int) $row['id']] = (string) ($row['contenido'] ?? '');
+        }
+
+        // Mixes que contengan alguna canción hija cuya letra coincida
+        $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id, child.contenido
+                   FROM cancion_mix cm
+                   INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1
+                   INNER JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
+                   WHERE cm.vigencia = 1
+                     AND cm.activo = 1
+                     AND child.contenido LIKE :term';
+
+        $stmtMix = $this->db->prepare($sqlMix);
+        $stmtMix->execute(['term' => $like]);
+        foreach ($stmtMix->fetchAll() as $row) {
+            $mixId = (int) $row['mix_id'];
+            if (!isset($results[$mixId])) {
+                $results[$mixId] = (string) ($row['contenido'] ?? '');
+            }
+        }
+
+        return $results;
     }
 
     private function syncAuthors(int $songId, array $authorIds, int$userId): void

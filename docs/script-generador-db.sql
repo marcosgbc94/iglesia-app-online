@@ -35,6 +35,8 @@ CREATE TABLE `usuario` (
   `paterno` VARCHAR(128) DEFAULT NULL,
   `materno` VARCHAR(128) DEFAULT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
+  `ingresos` INT NOT NULL DEFAULT 0,
+  `cambios` INT NOT NULL DEFAULT 0,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
   `fecha_mod` DATETIME DEFAULT NULL,

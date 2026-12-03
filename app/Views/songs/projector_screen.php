@@ -1,12 +1,34 @@
 <?php
 $scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$cssVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/css/app.css') ?: '1';
+$publicDir  = dirname(__DIR__, 3) . '/public';
+$cssVersion = @filemtime($publicDir . '/assets/css/app.css') ?: '1';
 $config     = $projectorConfig ?? [
     'bg_color'   => '#0f172a',
     'text_color' => '#f8fafc',
     'font_size'  => 68,
 ];
+
+// Prioriza el archivo configurado en el parámetro PROYECTOR_SALVAPANTALLAS y luego busca respaldo en public/assets/img/
+$configuredScreensaver = basename(trim((string) ($config['screensaver_image'] ?? '')));
+$screensaverCandidates = array_values(array_unique(array_filter([
+    $configuredScreensaver,
+    'salvapantallas.jpg',
+    'salvapantallas.jpeg',
+    'salvapantallas.png',
+    'salvapantallas.webp',
+    'salvapantallas.svg',
+])));
+$screensaverUrl = '';
+foreach ($screensaverCandidates as $candidate) {
+    $fullPath = $publicDir . '/assets/img/' . $candidate;
+    if (is_file($fullPath)) {
+        $ver = @filemtime($fullPath) ?: '1';
+        $screensaverUrl = $baseUrl . '/assets/img/' . rawurlencode($candidate) . '?v=' . $ver;
+        break;
+    }
+}
+
 $jsonFlags  = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $configJson = json_encode($config, $jsonFlags);
 ?>
@@ -57,6 +79,23 @@ $configJson = json_encode($config, $jsonFlags);
         .hm-external-viewport.is-scrollable .stage-lyrics {
             margin: auto 0;
         }
+        .hm-external-screensaver {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #020617;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        .hm-external-screensaver img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
         .hm-external-fs-btn {
             position: fixed;
             bottom: 1.25rem;
@@ -83,13 +122,20 @@ $configJson = json_encode($config, $jsonFlags);
      class="hm-external-stage"
      style="background-color: <?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>;">
 
-    <div id="externalViewport" class="hm-external-viewport">
-        <div id="externalLyrics" class="stage-lyrics">
-            <div class="stage-outro">
+    <!-- Salvapantallas cuando no hay diapositiva activa -->
+    <div id="externalScreensaver" class="hm-external-screensaver">
+        <?php if ($screensaverUrl !== ''): ?>
+            <img src="<?= htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Salvapantallas">
+        <?php else: ?>
+            <div class="stage-outro text-light">
                 <div class="stage-outro-title" style="font-size: 0.75em; letter-spacing: 0.08em;">HIMNARIO</div>
-                <div class="stage-outro-sub">Esperando diapositiva desde el visor principal...</div>
+                <div class="stage-outro-sub">Sin proyección activa</div>
             </div>
-        </div>
+        <?php endif; ?>
+    </div>
+
+    <div id="externalViewport" class="hm-external-viewport d-none">
+        <div id="externalLyrics" class="stage-lyrics"></div>
     </div>
 
     <button type="button" id="btnExternalFullscreen" class="hm-circle-btn hm-circle-btn-primary hm-external-fs-btn"
@@ -103,13 +149,15 @@ $configJson = json_encode($config, $jsonFlags);
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
-    const defaultConfig  = <?= $configJson ?>;
+    const DEFAULT_TITLE      = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
+    const defaultConfig      = <?= $configJson ?>;
 
-    const stage    = document.getElementById('externalStage');
-    const viewport = document.getElementById('externalViewport');
-    const lyricsEl = document.getElementById('externalLyrics');
-    const fsBtn    = document.getElementById('btnExternalFullscreen');
-    const fsIcon   = document.getElementById('iconExternalFs');
+    const stage       = document.getElementById('externalStage');
+    const screensaver = document.getElementById('externalScreensaver');
+    const viewport    = document.getElementById('externalViewport');
+    const lyricsEl    = document.getElementById('externalLyrics');
+    const fsBtn       = document.getElementById('btnExternalFullscreen');
+    const fsIcon      = document.getElementById('iconExternalFs');
 
     let currentBgColor   = defaultConfig.bg_color || '#0f172a';
     let currentTextColor = defaultConfig.text_color || '#f8fafc';
@@ -196,8 +244,45 @@ $configJson = json_encode($config, $jsonFlags);
         }
     }
 
+    let lastRenderedTimestamp = 0;
+    let lastRenderedStamp     = '';
+
+    function renderScreensaver(ts = 0) {
+        if (ts > 0 && ts < lastRenderedTimestamp) return;
+        if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
+        lastRenderedStamp = 'SCREENSAVER';
+        if (screensaver) {
+            screensaver.classList.remove('d-none');
+            screensaver.style.display = 'flex';
+        }
+        if (viewport) {
+            viewport.classList.add('d-none');
+            viewport.style.display = 'none';
+        }
+        document.title = DEFAULT_TITLE;
+    }
+
     function renderState(payload) {
-        if (!payload || !payload.slide) return;
+        if (!payload || !payload.slide) {
+            renderScreensaver(Number(payload?.timestamp || 0));
+            return;
+        }
+
+        const ts    = Number(payload.timestamp || 0);
+        const stamp = `${payload.slide_uid || ''}|${ts}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}`;
+        if (ts > 0 && ts < lastRenderedTimestamp) return;
+        if (stamp === lastRenderedStamp) return;
+        if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
+        lastRenderedStamp = stamp;
+
+        if (screensaver) {
+            screensaver.classList.add('d-none');
+            screensaver.style.display = 'none';
+        }
+        if (viewport) {
+            viewport.classList.remove('d-none');
+            viewport.style.display = 'flex';
+        }
 
         if (payload.style) {
             currentBgColor   = payload.style.bg_color || currentBgColor;
@@ -255,6 +340,7 @@ $configJson = json_encode($config, $jsonFlags);
         const titleText = payload.meta?.title || item.referencia || item.titulo || 'Pantalla de Proyección';
         document.title = `📽️ Proyectando · ${titleText}`;
 
+        fitLyrics();
         requestAnimationFrame(fitLyrics);
     }
 
@@ -266,66 +352,82 @@ $configJson = json_encode($config, $jsonFlags);
 
     function markProjectorClosed() {
         try { localStorage.removeItem(PROJECTOR_OPEN_KEY); } catch {}
+        try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
         try { channel?.postMessage({ type: 'PROJECTOR_STATUS', open: false, timestamp: Date.now() }); } catch {}
+    }
+
+    function handleMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'SLIDE_STATE') {
+            renderState(msg);
+        } else if (msg.type === 'CLEAR_SCREEN') {
+            renderScreensaver(Number(msg.timestamp || Date.now()));
+        } else if (msg.type === 'PING_PROJECTOR') {
+            markProjectorOpen();
+        } else if (msg.type === 'SCROLL_SYNC' && viewport.classList.contains('is-scrollable')) {
+            const maxScroll = viewport.scrollHeight - viewport.clientHeight;
+            if (maxScroll > 0) {
+                viewport.scrollTop = Math.round(maxScroll * Number(msg.ratio || 0));
+            }
+        }
+    }
+
+    function syncFromStorage(allowScreensaverFallback = false) {
+        try {
+            const raw = localStorage.getItem(LIVE_STATE_KEY);
+            if (!raw) {
+                if (allowScreensaverFallback && lastRenderedStamp !== 'SCREENSAVER') {
+                    renderScreensaver();
+                }
+                return;
+            }
+            const data = JSON.parse(raw);
+            if (data && data.type === 'SLIDE_STATE' && data.slide) {
+                renderState(data);
+            } else if (allowScreensaverFallback && lastRenderedStamp !== 'SCREENSAVER') {
+                renderScreensaver();
+            }
+        } catch {}
     }
 
     // 1. Comunicación instantánea vía BroadcastChannel
     let channel = null;
     if (typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel(CHANNEL_NAME);
-        channel.onmessage = (event) => {
-            if (!event.data) return;
-            if (event.data.type === 'SLIDE_STATE') {
-                renderState(event.data);
-            } else if (event.data.type === 'PING_PROJECTOR') {
-                markProjectorOpen();
-            } else if (event.data.type === 'SCROLL_SYNC' && viewport.classList.contains('is-scrollable')) {
-                const maxScroll = viewport.scrollHeight - viewport.clientHeight;
-                if (maxScroll > 0) {
-                    viewport.scrollTop = Math.round(maxScroll * Number(event.data.ratio || 0));
-                }
-            }
-        };
+        channel.onmessage = (event) => handleMessage(event.data);
         markProjectorOpen();
         channel.postMessage({ type: 'REQUEST_STATE' });
     } else {
         markProjectorOpen();
     }
 
+    // 2. Comunicación directa ventana-a-ventana (postMessage)
+    window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        handleMessage(event.data);
+    });
+
     const heartbeatId = setInterval(() => {
         try { localStorage.setItem(PROJECTOR_OPEN_KEY, String(Date.now())); } catch {}
     }, 3000);
 
+    // Respaldo liviano: solo aplica si hay un estado más nuevo en localStorage
+    const pollId = setInterval(() => syncFromStorage(false), 500);
+
     window.addEventListener('beforeunload', () => {
         clearInterval(heartbeatId);
-        markProjectorClosed();
-    });
-    window.addEventListener('pagehide', () => {
-        clearInterval(heartbeatId);
+        clearInterval(pollId);
         markProjectorClosed();
     });
 
-    // 2. Respaldo vía localStorage
+    // 3. Respaldo vía evento storage de localStorage
     window.addEventListener('storage', (event) => {
-        if (event.key === LIVE_STATE_KEY && event.newValue) {
-            try {
-                const data = JSON.parse(event.newValue);
-                if (data && data.type === 'SLIDE_STATE') {
-                    renderState(data);
-                }
-            } catch {}
+        if (event.key === LIVE_STATE_KEY) {
+            syncFromStorage(true);
         }
     });
 
-    try {
-        const lastRaw = localStorage.getItem(LIVE_STATE_KEY);
-        if (lastRaw) {
-            const lastData = JSON.parse(lastRaw);
-            if (lastData && lastData.type === 'SLIDE_STATE') {
-                renderState(lastData);
-            }
-        }
-    } catch {}
+    syncFromStorage(true);
 
     function toggleFullscreen() {
         if (!document.fullscreenElement) {

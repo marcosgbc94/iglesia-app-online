@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Logger;
 use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
+use App\Repositories\UserRepository;
 use RuntimeException;
 
 final class SongService
@@ -28,6 +29,58 @@ final class SongService
         return $this->repo->findAllActive();
     }
 
+    public function listDeletedSongs(): array
+    {
+        return $this->repo->findAllDeleted();
+    }
+
+    public function countDeletedSongs(): int
+    {
+        return $this->repo->countDeleted();
+    }
+
+    public function searchSongsBySlides(string $query): array
+    {
+        $cleanQuery = trim($query);
+        if (mb_strlen($cleanQuery, 'UTF-8') < 2) {
+            return [
+                'query'    => $cleanQuery,
+                'ids'      => [],
+                'snippets' => [],
+            ];
+        }
+
+        $candidates = $this->repo->searchBySlideContent($cleanQuery);
+        $matchedIds = [];
+        $snippets   = [];
+
+        foreach ($candidates as $songId => $rawContent) {
+            $blocks = $this->splitContentIntoBlocks($rawContent);
+            foreach ($blocks as $block) {
+                $slideText = (string) ($block['text'] ?? '');
+                if ($slideText !== '' && mb_stripos($slideText, $cleanQuery, 0, 'UTF-8') !== false) {
+                    $matchedIds[] = (int) $songId;
+                    // Extraer la línea donde aparece la coincidencia como vista previa breve
+                    $matchedLine = '';
+                    foreach ($block['lines'] as $line) {
+                        if (mb_stripos($line, $cleanQuery, 0, 'UTF-8') !== false) {
+                            $matchedLine = trim($line);
+                            break;
+                        }
+                    }
+                    $snippets[(string) $songId] = $matchedLine !== '' ? $matchedLine : str_replace("\n", ' / ', $slideText);
+                    break;
+                }
+            }
+        }
+
+        return [
+            'query'    => $cleanQuery,
+            'ids'      => $matchedIds,
+            'snippets' => $snippets,
+        ];
+    }
+
     public function getSongForEdit(int $id): array
     {
         $song = $this->repo->findById($id);
@@ -36,7 +89,8 @@ final class SongService
             throw new RuntimeException('La canción solicitada no existe.');
         }
 
-        if ((int) $song['editable'] !== 1 && !Auth::hasRole(['Administrador'])) {
+        $isOwner = Auth::id() !== null && (int) ($song['usuario_cre'] ?? 0) === Auth::id();
+        if ((int) $song['editable'] !== 1 && !Auth::hasRole(['Administrador']) && !$isOwner) {
             throw new RuntimeException('Esta canción está bloqueada contra edición.');
         }
 
@@ -46,7 +100,16 @@ final class SongService
     public function createSong(array $input, int $userId): int
     {
         $clean = $this->validateAndNormalize($input, null);
+
+        // Si quien crea la canción no es Administrador (no ve los switches de bloqueo),
+        // la canción queda editable y eliminable por defecto para que pueda gestionarla
+        if (!Auth::hasRole(['Administrador'])) {
+            $clean['data']['editable']   = 1;
+            $clean['data']['eliminable'] = 1;
+        }
+
         $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
+        (new UserRepository())->incrementChanges($userId);
 
         Logger::info('Canción creada', [
             'id_cancion' => $songId,
@@ -69,6 +132,7 @@ final class SongService
         }
 
         $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
+        (new UserRepository())->incrementChanges($userId);
 
         Logger::info('Canción actualizada', [
             'id_cancion' => $songId,
@@ -85,17 +149,42 @@ final class SongService
             throw new RuntimeException('Canción no encontrada.');
         }
 
-        if ((int) $song['eliminable'] !== 1 && !Auth::hasRole(['Administrador'])) {
+        $isOwner = (int) ($song['usuario_cre'] ?? 0) === $userId;
+        if ((int) $song['eliminable'] !== 1 && !Auth::hasRole(['Administrador']) && !$isOwner) {
             throw new RuntimeException('Esta canción está protegida y no puede eliminarse.');
         }
 
         $this->repo->softDelete($songId, $userId);
+        (new UserRepository())->incrementChanges($userId);
 
         Logger::warning('Canción eliminada (baja lógica)', [
             'id_cancion' => $songId,
             'codigo'     => $song['codigo'],
             'usuario_id' => $userId,
         ]);
+    }
+
+    public function restoreSong(int $songId, int $userId): array
+    {
+        if (!Auth::hasRole(['Administrador'])) {
+            throw new RuntimeException('Solo un Administrador puede restablecer canciones eliminadas.');
+        }
+
+        $song = $this->repo->findById($songId, true);
+        if ($song === null) {
+            throw new RuntimeException('Canción no encontrada.');
+        }
+
+        $this->repo->restore($songId, $userId);
+        (new UserRepository())->incrementChanges($userId);
+
+        Logger::info('Canción restablecida', [
+            'id_cancion' => $songId,
+            'codigo'     => $song['codigo'],
+            'usuario_id' => $userId,
+        ]);
+
+        return $song;
     }
 
     private function validateAndNormalize(array $input, ?array $existingSong): array
@@ -205,7 +294,8 @@ final class SongService
 
     public function buildSlidesPayload(int $songId): array
     {
-        $song = $this->repo->findById($songId);
+        $includeDeleted = Auth::hasRole(['Administrador']);
+        $song = $this->repo->findById($songId, $includeDeleted);
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -344,10 +434,11 @@ final class SongService
 
     public function getProjectorConfig(): array
     {
-        $bgColor       = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
-        $textColor     = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
-        $fontSize      = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
-        $bibleFontSize = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
+        $bgColor          = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+        $textColor        = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $fontSize         = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+        $bibleFontSize    = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
+        $screensaverImage = basename(trim((string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
@@ -361,12 +452,16 @@ final class SongService
         if ($bibleFontSize < 20 || $bibleFontSize > 140) {
             $bibleFontSize = 52;
         }
+        if ($screensaverImage === '' || !preg_match('/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|svg|gif)$/i', $screensaverImage)) {
+            $screensaverImage = 'salvapantallas.svg';
+        }
 
         return [
-            'bg_color'        => $bgColor,
-            'text_color'      => $textColor,
-            'font_size'       => $fontSize,
-            'bible_font_size' => $bibleFontSize,
+            'bg_color'          => $bgColor,
+            'text_color'        => $textColor,
+            'font_size'         => $fontSize,
+            'bible_font_size'   => $bibleFontSize,
+            'screensaver_image' => $screensaverImage,
         ];
     }
 
@@ -382,56 +477,189 @@ final class SongService
         ];
     }
 
-    public function buildRepertoirePayload(array $songIds = [], bool $exportAll = false): array
+    public function buildWindowDataExport(array $songIds = [], bool $exportAll = false): array
     {
+        $authorsBySongId = [];
+
         if ($exportAll) {
             $allSongs = $this->repo->findAllActive();
-            $songIds  = array_map(static fn(array $s): int => (int) $s['id'], $allSongs);
+            $songIds  = [];
+            foreach ($allSongs as $s) {
+                $id = (int) $s['id'];
+                $songIds[] = $id;
+                $authorsBySongId[$id] = (string) ($s['autores'] ?? '');
+            }
         } else {
             $songIds = array_values(array_unique(array_filter(
                 array_map('intval', $songIds),
                 static fn(int $id): bool => $id > 0
             )));
+            if (!empty($songIds)) {
+                foreach ($this->repo->findAllActive() as $s) {
+                    $authorsBySongId[(int) $s['id']] = (string) ($s['autores'] ?? '');
+                }
+            }
         }
 
         if (empty($songIds)) {
             throw new RuntimeException('No hay canciones seleccionadas para exportar.');
         }
 
-        $repertoire = [];
-        $allSlides  = [];
-        $globalSlideNumber = 1;
-
-        foreach ($songIds as $orderIndex => $songId) {
-            $payload = $this->buildSlidesPayload($songId);
-            $song    = $payload['song'];
-
-            $songSlides = [];
-            foreach ($payload['slides'] as $slide) {
-                $slide['slide_global'] = $globalSlideNumber++;
-                $songSlides[]          = $slide;
-                $allSlides[]           = $slide;
-            }
-
-            $repertoire[] = [
-                'orden'        => $orderIndex + 1,
-                'id'           => (int) $song['id'],
-                'codigo'       => $song['codigo'],
-                'titulo'       => $song['titulo'],
-                'tono'         => $song['tono'],
-                'tipo'         => $song['tipo_nombre'],
-                'es_mix'       => $payload['is_mix'],
-                'diapositivas' => $songSlides,
-            ];
+        $praise = [];
+        foreach ($songIds as $songId) {
+            $praise[] = $this->buildPraiseItem($songId, $authorsBySongId[$songId] ?? null);
         }
 
         return [
-            'generado_el'     => date('Y-m-d H:i:s'),
-            'total_canciones' => count($repertoire),
-            'total_slides'    => count($allSlides),
-            'canciones'       => $repertoire,
-            'diapositivas'    => $allSlides,
+            'praise' => $praise,
         ];
+    }
+
+    public function buildPraiseItem(int $songId, ?string $preloadedAuthors = null): array
+    {
+        $includeDeleted = Auth::hasRole(['Administrador']);
+        $song = $this->repo->findById($songId, $includeDeleted);
+
+        if ($song === null) {
+            throw new RuntimeException('La canción solicitada no existe.');
+        }
+
+        $mixChildren = $this->repo->findMixChildren($songId);
+        $isMix       = !empty($mixChildren);
+
+        $code       = mb_strtolower(trim((string) ($song['codigo'] ?? '')), 'UTF-8');
+        $name       = mb_strtolower(trim((string) ($song['titulo'] ?? '')), 'UTF-8');
+        $typeRaw    = mb_strtolower(trim((string) ($song['tipo_nombre'] ?? '')), 'UTF-8');
+        $pagina     = isset($song['pagina']) && $song['pagina'] !== null && $song['pagina'] !== '' ? (int) $song['pagina'] : null;
+        $numero     = isset($song['numero']) && $song['numero'] !== null && $song['numero'] !== '' ? (int) $song['numero'] : null;
+        $authorsRaw = $preloadedAuthors !== null ? $preloadedAuthors : $this->getAuthorsLabel($songId);
+        $authors    = mb_strtolower(trim($authorsRaw), 'UTF-8');
+
+        $info     = '';
+        $infoHtml = '';
+        $desc     = '';
+
+        if ($isMix) {
+            $info     = 'popurrí';
+            $infoHtml = 'popurrí';
+            $childTitles = array_map(
+                static fn(array $c): string => htmlspecialchars(
+                    mb_strtolower(trim((string) ($c['titulo'] ?? '')), 'UTF-8'),
+                    ENT_NOQUOTES,
+                    'UTF-8'
+                ),
+                $mixChildren
+            );
+            $desc = implode('<br />', array_filter($childTitles, static fn(string $t): bool => $t !== ''));
+        } elseif ($pagina !== null || $numero !== null) {
+            $infoParts     = [];
+            $infoHtmlParts = [];
+            if ($pagina !== null) {
+                $infoParts[]     = "página {$pagina}";
+                $infoHtmlParts[] = "página <strong>{$pagina}</strong>";
+            }
+            if ($numero !== null) {
+                $infoParts[]     = "número {$numero}";
+                $infoHtmlParts[] = "número <strong>{$numero}</strong>";
+            }
+            $info     = implode(' ', $infoParts);
+            $infoHtml = implode(' ', $infoHtmlParts);
+        } elseif ($authors !== '') {
+            $info     = $authors;
+            $infoHtml = htmlspecialchars($authors, ENT_NOQUOTES, 'UTF-8');
+        }
+
+        $body = [];
+
+        // 1. Portada (slide inicial)
+        $introTitleHtml = $this->wrapIntroTitleHtml($name);
+        $introSlide     = '<h4>' . htmlspecialchars($typeRaw, ENT_NOQUOTES, 'UTF-8') . '</h4>'
+            . '<h1>' . $introTitleHtml . '</h1>'
+            . ($infoHtml !== '' ? '<h3>' . $infoHtml . '</h3>' : '');
+        $body[] = ['slide' => $introSlide];
+
+        // 2. Diapositivas de contenido
+        if ($isMix) {
+            foreach ($mixChildren as $child) {
+                $blocks = $this->splitContentIntoBlocks((string) ($child['contenido'] ?? ''));
+                foreach ($blocks as $block) {
+                    $body[] = ['slide' => $this->formatExportSlideHtml($block['lines'], (string) $block['section'])];
+                }
+            }
+        } else {
+            $blocks = $this->splitContentIntoBlocks((string) ($song['contenido'] ?? ''));
+            foreach ($blocks as $block) {
+                $body[] = ['slide' => $this->formatExportSlideHtml($block['lines'], (string) $block['section'])];
+            }
+        }
+
+        // 3. Cierre (slide final)
+        $body[] = ['slide' => '<h1>fin</h1>'];
+
+        $rawCreatedAt = trim((string) ($song['fecha_cre'] ?? ''));
+        $createdAtTs  = ($rawCreatedAt !== '' && $rawCreatedAt !== '0000-00-00' && $rawCreatedAt !== '0000-00-00 00:00:00')
+            ? strtotime($rawCreatedAt)
+            : false;
+        $createdAt = $createdAtTs !== false
+            ? date('Y-m-d\TH:i:s', $createdAtTs) . '.000'
+            : date('Y-m-d\TH:i:s') . '.000';
+
+        return [
+            'code'      => $code,
+            'name'      => $name,
+            'info'      => $info,
+            'type'      => $typeRaw,
+            'desc'      => $desc,
+            'body'      => $body,
+            'createdAt' => $createdAt,
+            'version'   => (int) ($song['version'] ?? 1),
+        ];
+    }
+
+    private function wrapIntroTitleHtml(string $lowerTitle, int $maxLineChars = 16): string
+    {
+        $words = preg_split('/\s+/', trim($lowerTitle)) ?: [];
+        if (count($words) <= 2 || mb_strlen($lowerTitle, 'UTF-8') <= $maxLineChars) {
+            return htmlspecialchars($lowerTitle, ENT_NOQUOTES, 'UTF-8');
+        }
+
+        $lines   = [];
+        $current = '';
+        foreach ($words as $word) {
+            $candidate = $current === '' ? $word : ($current . ' ' . $word);
+            if ($current !== '' && mb_strlen($candidate, 'UTF-8') > $maxLineChars) {
+                $lines[] = htmlspecialchars($current, ENT_NOQUOTES, 'UTF-8');
+                $current = $word;
+            } else {
+                $current = $candidate;
+            }
+        }
+        if ($current !== '') {
+            $lines[] = htmlspecialchars($current, ENT_NOQUOTES, 'UTF-8');
+        }
+
+        return implode('<br />', $lines);
+    }
+
+    private function formatExportSlideHtml(array $lines, string $section): string
+    {
+        $formattedLines = [];
+        foreach ($lines as $line) {
+            $safe = htmlspecialchars($line, ENT_NOQUOTES, 'UTF-8');
+            $formattedLines[] = (string) preg_replace('/(\/+)/', '<i>$1</i>', $safe);
+        }
+
+        $prefix = '';
+        if (trim($section) !== '') {
+            $prefix = '<h4>' . htmlspecialchars(mb_strtolower(trim($section), 'UTF-8'), ENT_NOQUOTES, 'UTF-8') . '</h4>';
+        }
+
+        return $prefix . implode('<br />', $formattedLines);
+    }
+
+    public function buildRepertoirePayload(array $songIds = [], bool $exportAll = false): array
+    {
+        return $this->buildWindowDataExport($songIds, $exportAll);
     }
 
 }

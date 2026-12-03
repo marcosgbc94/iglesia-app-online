@@ -21,15 +21,11 @@ ob_start();
     </div>
 
     <div class="d-flex flex-wrap gap-2">
-        <button type="button" id="btnOpenProjector" class="btn btn-dark btn-sm"
-                title="Abrir o enfocar la pantalla externa sincronizada">
-            <i class="bi bi-display me-1"></i>Pantalla Externa
-        </button>
         <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
            target="himnario_canciones_tab"
            class="btn btn-outline-secondary btn-sm"
-           title="Abrir o volver a la pestaña de Canciones sin cerrar la Biblia">
-            <i class="bi bi-music-note-list me-1"></i>Canciones
+           title="Volver a Canciones" aria-label="Volver a Canciones">
+            <i class="bi bi-arrow-left"></i>
         </a>
     </div>
 </div>
@@ -101,17 +97,19 @@ ob_start();
     </div>
 
     <!-- Layout de 2 columnas: todos los versículos del capítulo activo a la izquierda, visor grande con scroll a la derecha -->
-    <div class="row g-3 g-lg-4 hm-projector-layout align-items-start">
+    <div class="row g-3 g-lg-4 hm-projector-layout">
         <!-- Columna izquierda: slides de todo el capítulo de la instancia activa -->
         <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
-            <div class="card">
-                <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+            <div class="card h-100 d-flex flex-column">
+                <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
                     <span class="small fw-semibold text-truncate" id="chapterSidebarTitle">
                         <i class="bi bi-collection me-1 text-primary"></i>Capítulo
                     </span>
                     <span class="badge rounded-pill text-bg-light border text-secondary" id="chapterSlideCount">0</span>
                 </div>
-                <div class="hm-slides-sidebar p-2" id="chapterSlidesList" role="listbox" aria-label="Versículos del capítulo"></div>
+                <div class="hm-slides-sidebar-wrap">
+                    <div class="hm-slides-sidebar p-2" id="chapterSlidesList" role="listbox" aria-label="Versículos del capítulo"></div>
+                </div>
             </div>
         </div>
 
@@ -412,7 +410,7 @@ ob_start();
     function isExternalProjectorOpen() {
         try {
             const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
-            return ts > 0 && (Date.now() - ts) < 8000;
+            return ts > 0 && (Date.now() - ts) < 65000;
         } catch {
             return false;
         }
@@ -487,10 +485,38 @@ ob_start();
             },
         };
 
+        try {
+            localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload));
+        } catch {
+            try {
+                const compact = { ...payload };
+                delete compact.slides_list;
+                localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(compact));
+            } catch {}
+        }
+        try { syncChannel?.postMessage(payload); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                externalWindow.postMessage(payload, window.location.origin);
+            }
+        } catch {}
         syncLiveHighlight(payload);
         window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
-        try { syncChannel?.postMessage(payload); } catch {}
-        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload)); } catch {}
+    }
+
+    function clearExternalScreenIfBibleLive() {
+        let isBibleLive = false;
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+            isBibleLive = !saved || saved.source === 'bible';
+        } catch {
+            isBibleLive = true;
+        }
+        if (!isBibleLive) return;
+        try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
+        try { syncChannel?.postMessage({ type: 'CLEAR_SCREEN', timestamp: Date.now() }); } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:clear-screen'));
+        syncLiveHighlight(null);
     }
 
     function applyColors() {
@@ -518,15 +544,7 @@ ob_start();
         }
     }
 
-    function syncSidebarHeight() {
-        if (!chapterSlidesList || !stageContainer) return;
-        if (window.innerWidth >= 992) {
-            const targetHeight = Math.max(260, stageContainer.offsetHeight - 44);
-            chapterSlidesList.style.maxHeight = `${targetHeight}px`;
-        } else {
-            chapterSlidesList.style.maxHeight = '300px';
-        }
-    }
+
 
     // --- Carga dinámica de Biblia / Libros / Capítulos ---
     function renderBookOptions(books) {
@@ -725,6 +743,8 @@ ob_start();
                 const nextActive = getActiveInstance();
                 if (nextActive) {
                     await syncSelectorsToInstance(nextActive);
+                } else {
+                    clearExternalScreenIfBibleLive();
                 }
             });
 
@@ -931,6 +951,8 @@ ob_start();
                 broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'CLEAR_SCREEN') {
+                syncLiveHighlight(null);
             } else if (event.data.type === 'PROJECTOR_STATUS') {
                 try {
                     const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
@@ -941,6 +963,7 @@ ob_start();
     }
 
     window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:clear-screen', () => syncLiveHighlight(null));
     window.addEventListener('himnario:projector-status', () => {
         try {
             const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
@@ -948,7 +971,11 @@ ob_start();
         } catch { syncLiveHighlight(null); }
     });
     window.addEventListener('storage', (event) => {
-        if (event.key === LIVE_STATE_KEY && event.newValue) {
+        if (event.key === LIVE_STATE_KEY) {
+            if (!event.newValue) {
+                syncLiveHighlight(null);
+                return;
+            }
             try { handleIncomingLiveState(JSON.parse(event.newValue)); } catch {}
         } else if (event.key === PROJECTOR_OPEN_KEY) {
             try {
@@ -970,6 +997,7 @@ ob_start();
         renderInstancesBar();
         renderChapterSlides();
         updateStage();
+        clearExternalScreenIfBibleLive();
     });
 
     document.getElementById('btnOpenProjector')?.addEventListener('click', openExternalProjector);
@@ -1054,23 +1082,19 @@ ob_start();
     });
 
     if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => {
-            applyVerseFontSize();
-            syncSidebarHeight();
-        });
+        const ro = new ResizeObserver(() => applyVerseFontSize());
         ro.observe(stageContainer);
     } else {
-        window.addEventListener('resize', () => {
-            applyVerseFontSize();
-            syncSidebarHeight();
-        });
+        window.addEventListener('resize', () => applyVerseFontSize());
     }
+
+    window.addEventListener('beforeunload', clearExternalScreenIfBibleLive);
+    window.addEventListener('pagehide', clearExternalScreenIfBibleLive);
 
     loadInstancesState();
     applyColors();
     renderInstancesBar();
     renderChapterSlides();
-    syncSidebarHeight();
 
     const restored = getActiveInstance();
     if (restored) {

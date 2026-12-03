@@ -5,8 +5,7 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 $stats          = $stats ?? [];
 $totalSongs     = (int) ($stats['total_songs'] ?? 0);
 $totalAuthors   = (int) ($stats['total_authors'] ?? 0);
-$alabanzasCount = (int) ($stats['alabanzas_count'] ?? 0);
-$corosCount     = (int) ($stats['coros_count'] ?? 0);
+$totalUsers     = (int) ($stats['total_users'] ?? 0);
 $totalViews     = (int) ($stats['total_views'] ?? 0);
 $viewsAvailable = (bool) ($stats['views_available'] ?? false);
 $byType         = $stats['by_type'] ?? [];
@@ -49,8 +48,8 @@ ob_start();
         <h1 class="hm-page-title"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</h1>
         <p class="text-muted small mb-0">Resumen general del Himnario, actividad de proyección y estado de las tablas.</p>
     </div>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
     </a>
 </div>
 
@@ -73,12 +72,12 @@ ob_start();
     <div class="col-6 col-lg-3">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-success-subtle text-success">
-                    <i class="bi bi-stars"></i>
+                <div class="hm-kpi-icon bg-warning-subtle text-warning-emphasis">
+                    <i class="bi bi-mic-fill"></i>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-muted small">Alabanzas</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($alabanzasCount) ?></div>
+                    <div class="text-muted small">Total de Autores</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($totalAuthors) ?></div>
                 </div>
             </div>
         </div>
@@ -87,12 +86,12 @@ ob_start();
     <div class="col-6 col-lg-3">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-warning-subtle text-warning-emphasis">
-                    <i class="bi bi-mic-fill"></i>
+                <div class="hm-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-people-fill"></i>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-muted small">Coros</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($corosCount) ?></div>
+                    <div class="text-muted small">Total de Usuarios</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($totalUsers) ?></div>
                 </div>
             </div>
         </div>
@@ -120,7 +119,7 @@ ob_start();
         <div class="card h-100">
             <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-pie-chart me-2 text-primary"></i>Distribución por Tipo</span>
-                <span class="small text-muted"><?= number_format($totalAuthors) ?> autores</span>
+                <span class="small text-muted"><?= count($byType) ?> tipos</span>
             </div>
             <div class="card-body d-flex flex-column justify-content-center">
                 <?php if ($donutTotal === 0): ?>
@@ -174,7 +173,7 @@ ob_start();
     <div class="col-lg-7">
         <div class="card h-100">
             <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-fire me-2 text-danger"></i>Canciones Más Vistas</span>
+                <span><i class="bi bi-fire me-2 text-danger"></i>Top 10 · Canciones Más Vistas</span>
                 <span class="small text-muted">Al abrir proyector</span>
             </div>
             <div class="card-body">
@@ -253,8 +252,8 @@ ob_start();
             <div class="card-header fw-semibold">
                 <i class="bi bi-clock-history me-2 text-success"></i>Últimas Canciones Ingresadas
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+            <div class="table-responsive hm-table-scroll">
+                <table class="table table-sm align-middle mb-0 hm-list-table hm-list-table-sm">
                     <tbody>
                         <?php if (empty($recentSongs)): ?>
                             <tr>
@@ -263,7 +262,7 @@ ob_start();
                         <?php else: ?>
                             <?php foreach ($recentSongs as $rs): ?>
                                 <tr>
-                                    <td style="width: 78px;">
+                                    <td class="text-nowrap" style="width: 78px;">
                                         <span class="hm-code-badge"><?= htmlspecialchars($rs['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
                                     <td>
@@ -289,14 +288,14 @@ ob_start();
 
 <!-- Fila 4: Estado Actual de las Tablas -->
 <div class="card">
-    <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>
         <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-gear me-1"></i>Ir a Configuraciones
         </a>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
+    <div class="table-responsive hm-table-scroll">
+        <table class="table table-sm align-middle mb-0 hm-list-table">
             <thead>
                 <tr>
                     <th>Tabla</th>

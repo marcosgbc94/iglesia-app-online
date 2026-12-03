@@ -9,6 +9,7 @@ use PDO;
 
 final class UserRepository
 {
+    private static bool $activityColumnsChecked = false;
     private PDO $db;
 
     public function __construct()
@@ -62,8 +63,10 @@ final class UserRepository
 
     public function findAll(): array
     {
+        $this->ensureActivityColumns();
+
         $sql = 'SELECT u.id, u.usuario, u.nombres, u.paterno, u.materno,
-                    u.activo, r.nombre AS rol_nombre
+                    u.activo, u.ingresos, u.cambios, r.nombre AS rol_nombre
                 FROM usuario u
                 INNER JOIN rol r ON r.id = u.id_rol
                 WHERE u.vigencia = 1
@@ -72,10 +75,75 @@ final class UserRepository
         return $this->db->query($sql)->fetchAll();
     }
 
+    public function incrementLogins(int $userId): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $this->ensureActivityColumns();
+        try {
+            $stmt = $this->db->prepare('UPDATE usuario SET ingresos = ingresos + 1 WHERE id = :id AND vigencia = 1');
+            $stmt->execute(['id' => $userId]);
+        } catch (\Throwable) {
+        }
+    }
+
+    public function incrementChanges(int $userId): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $this->ensureActivityColumns();
+        try {
+            $stmt = $this->db->prepare('UPDATE usuario SET cambios = cambios + 1 WHERE id = :id AND vigencia = 1');
+            $stmt->execute(['id' => $userId]);
+        } catch (\Throwable) {
+        }
+    }
+
+    private function ensureActivityColumns(): void
+    {
+        if (self::$activityColumnsChecked) {
+            return;
+        }
+        self::$activityColumnsChecked = true;
+        try {
+            $hasIngresos = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'ingresos'")->fetch();
+            if ($hasIngresos === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `ingresos` INT NOT NULL DEFAULT 0 AFTER `obs`');
+            }
+            $hasCambios = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'cambios'")->fetch();
+            if ($hasCambios === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `cambios` INT NOT NULL DEFAULT 0 AFTER `ingresos`');
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     public function getActiveRoles(): array
     {
+        $this->ensureRole('Visualizador');
+
         $sql = 'SELECT id, nombre FROM rol WHERE activo = 1 AND vigencia = 1 ORDER BY id ASC';
         return $this->db->query($sql)->fetchAll();
+    }
+
+    private function ensureRole(string $roleName): void
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT id FROM rol WHERE LOWER(nombre) = LOWER(:nombre) LIMIT 1');
+            $stmt->execute(['nombre' => $roleName]);
+            if ($stmt->fetchColumn() !== false) {
+                return;
+            }
+
+            $insert = $this->db->prepare(
+                'INSERT INTO rol (nombre, activo, vigencia) VALUES (:nombre, 1, 1)'
+            );
+            $insert->execute(['nombre' => $roleName]);
+        } catch (\Throwable) {
+            // No interrumpir la carga si ocurre algún conflicto de restricción
+        }
     }
 
     public function updateProfile(int $id, string $nombres, string $paterno, string $materno, int $modifiedBy): bool

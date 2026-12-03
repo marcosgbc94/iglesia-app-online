@@ -85,6 +85,8 @@ final class AuthController extends Controller
                 'paterno'    => $user['paterno'],
             ];
 
+            $repo->incrementLogins((int) $user['id']);
+
             Logger::info('Inicio de sesión exitoso', [
                 'id_usuario' => $user['id'],
                 'usuario'    => $user['usuario'],

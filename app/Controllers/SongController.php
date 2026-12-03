@@ -15,15 +15,33 @@ final class SongController extends Controller
     {
         Auth::requireLogin();
 
-        $service = new SongService();
+        $service      = new SongService();
+        $isAdmin      = Auth::hasRole(['Administrador']);
+        $showDeleted  = $isAdmin && (($_GET['eliminadas'] ?? '') === '1');
+        $deletedCount = $isAdmin ? $service->countDeletedSongs() : 0;
 
         $this->view('songs/index', [
-            'title'   => 'Himnario',
-            'user'    => Auth::user(),
-            'songs'   => $service->listSongs(),
-            'success' => $this->pullFlash('flash_success'),
-            'error'   => $this->pullFlash('flash_error'),
+            'title'        => $showDeleted ? 'Canciones Eliminadas' : 'Himnario',
+            'user'         => Auth::user(),
+            'songs'        => $showDeleted ? $service->listDeletedSongs() : $service->listSongs(),
+            'showDeleted'  => $showDeleted,
+            'deletedCount' => $deletedCount,
+            'success'      => $this->pullFlash('flash_success'),
+            'error'        => $this->pullFlash('flash_error'),
         ]);
+    }
+
+    public function searchLyrics(): void
+    {
+        Auth::requireLogin();
+
+        header('Content-Type: application/json; charset=utf-8');
+        $query   = (string) ($_GET['q'] ?? '');
+        $service = new SongService();
+        $result  = $service->searchSongsBySlides($query);
+
+        echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     public function create(): void
@@ -125,6 +143,24 @@ final class SongController extends Controller
         $this->redirect('/songs');
     }
 
+    public function restore(string $id): void
+    {
+        Auth::requireRole(['Administrador']);
+        $songId = (int) $id;
+
+        try {
+            $service = new SongService();
+            $song    = $service->restoreSong($songId, Auth::id());
+
+            $_SESSION['flash_success'] = 'Canción "' . $song['titulo'] . '" restablecida correctamente.';
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $redirectTo = (($_POST['redirect'] ?? '') === 'deleted') ? '/songs?eliminadas=1' : '/songs';
+        $this->redirect($redirectTo);
+    }
+
     public function slides(string $id): void
     {
         Auth::requireLogin();
@@ -141,6 +177,7 @@ final class SongController extends Controller
                 'song'            => $payload['song'],
                 'isMix'           => $payload['is_mix'],
                 'slides'          => $payload['slides'],
+                'praiseExport'    => $service->buildWindowDataExport([$songId], false),
                 'projectorConfig' => $service->getProjectorConfig(),
             ]);
         } catch (RuntimeException $e) {
@@ -168,20 +205,20 @@ final class SongController extends Controller
 
         try {
             $service = new SongService();
-            $payload = $service->buildSlidesPayload($songId);
+            $payload = $service->buildWindowDataExport([$songId], false);
+            $code    = (string) ($payload['praise'][0]['code'] ?? 'cancion');
 
             $json = json_encode(
-                $payload['slides'],
+                $payload,
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             );
 
-            $filename = strtolower($payload['song']['codigo']) . '_diapositivas.js';
+            $filename = 'data.hymnal.' . $code . '.js';
 
             header('Content-Type: application/javascript; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
 
-            echo "// Generado automáticamente desde Himnario\n";
-            echo "const diapositivas = " . $json . ";\n";
+            echo "window.data = " . $json . ";\n";
             exit;
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
@@ -205,21 +242,20 @@ final class SongController extends Controller
 
         try {
             $service = new SongService();
-            $payload = $service->buildRepertoirePayload($songIds, $exportAll);
+            $payload = $service->buildWindowDataExport($songIds, $exportAll);
 
             $json = json_encode(
                 $payload,
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             );
 
-            $prefix   = $exportAll ? 'himnario_completo_' : 'repertorio_';
+            $prefix   = $exportAll ? 'data.hymnal.' : 'data.hymnal.repertorio.';
             $filename = $prefix . date('Y-m-d') . '.js';
 
             header('Content-Type: application/javascript; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
 
-            echo "// Generado automáticamente desde Himnario\n";
-            echo "const repertorio = " . $json . ";\n";
+            echo "window.data = " . $json . ";\n";
             exit;
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();

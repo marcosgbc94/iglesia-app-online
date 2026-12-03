@@ -69,17 +69,20 @@ $router->post('/users/update/{id}', 'UserController@update');
 $router->post('/users/reset-password/{id}', 'UserController@resetPassword');
 
 $router->get('/songs', 'SongController@index');
+$router->get('/songs/search-lyrics', 'SongController@searchLyrics');
 $router->get('/songs/create', 'SongController@create');
 $router->post('/songs/store', 'SongController@store');
 $router->get('/songs/edit/{id}', 'SongController@edit');
 $router->post('/songs/update/{id}', 'SongController@update');
 $router->post('/songs/delete/{id}', 'SongController@delete');
+$router->post('/songs/restore/{id}', 'SongController@restore');
 $router->get('/songs/slides/{id}', 'SongController@slides');
 $router->get('/songs/export-js/{id}', 'SongController@exportJs');
 $router->get('/proyector', 'SongController@projectorScreen');
 
 $router->get('/authors', 'AuthorController@index');
 $router->post('/authors/store', 'AuthorController@store');
+$router->post('/authors/quick-store', 'AuthorController@quickStore');
 $router->post('/authors/update/{id}', 'AuthorController@update');
 $router->post('/authors/delete/{id}', 'AuthorController@delete');
 

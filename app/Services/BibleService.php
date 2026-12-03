@@ -24,7 +24,19 @@ final class BibleService
         $bibles = $this->repo->findAllActive();
         foreach ($bibles as &$bible) {
             $safeFile = basename((string) ($bible['archivo'] ?? ''));
-            $bible['available'] = $safeFile !== '' && is_file($this->biblesDir . '/' . $safeFile);
+            $fullPath = $this->biblesDir . '/' . $safeFile;
+            $exists   = $safeFile !== '' && is_file($fullPath);
+
+            $bible['available'] = $exists;
+            $bible['file_size'] = null;
+            if ($exists) {
+                $bytes = @filesize($fullPath);
+                if (is_int($bytes)) {
+                    $bible['file_size'] = $bytes >= 1048576
+                        ? number_format($bytes / 1048576, 2) . ' MB'
+                        : number_format(max(1, (int) round($bytes / 1024))) . ' KB';
+                }
+            }
         }
         unset($bible);
 

@@ -88,4 +88,27 @@ final class ParameterRepository
 
         return max(0, (int) trim($raw));
     }
+
+    public function ensureDefault(string $key, string $defaultValue, string $description): void
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT id FROM parametro WHERE clave = :clave LIMIT 1');
+            $stmt->execute(['clave' => $key]);
+            if ($stmt->fetchColumn() !== false) {
+                return;
+            }
+
+            $insert = $this->db->prepare(
+                'INSERT INTO parametro (clave, valor, descripcion, activo, vigencia)
+                 VALUES (:clave, :valor, :descripcion, 1, 1)'
+            );
+            $insert->execute([
+                'clave'       => $key,
+                'valor'       => $defaultValue,
+                'descripcion' => $description,
+            ]);
+        } catch (Throwable) {
+            // No bloquear la vista si la tabla aún no existe
+        }
+    }
 }

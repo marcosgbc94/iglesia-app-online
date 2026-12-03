@@ -5,6 +5,10 @@ $isEdit      = $song !== null;
 $actionUrl   = $isEdit ? $baseUrl . '/songs/update/' . $song['id'] : $baseUrl . '/songs/store';
 $selectedIds = array_map('intval', $song['author_ids'] ?? []);
 $isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
+$canEditRole   = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
+$currentUserId = \App\Core\Auth::id();
+$isOwner       = $isEdit && $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
+$canDelete     = $isEdit && $canEditRole && ($isAdmin || $isOwner || (int) ($song['eliminable'] ?? 0) === 1);
 $currentToneId = (int) ($song['id_tono'] ?? 0);
 $maxChars      = (int) ($maxCharsPerLine ?? 45);
 
@@ -68,8 +72,8 @@ ob_start();
         <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Canción (v' . (int) $song['version'] . ')' : 'Nueva Canción' ?>
     </h1>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
+        <i class="bi bi-arrow-left"></i>
     </a>
 </div>
 
@@ -230,46 +234,74 @@ ob_start();
 
                     <div class="row g-2 mb-3">
                         <div class="col-6">
-                            <label for="numero" class="form-label small fw-semibold">Número Himnario</label>
-                            <input type="number" class="form-control non-negative-int" id="numero" name="numero"
-                                   min="0" step="1" inputmode="numeric"
-                                   value="<?= htmlspecialchars((string) ($song['numero'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-                        </div>
-                        <div class="col-6">
-                            <label for="pagina" class="form-label small fw-semibold">Página</label>
+                            <label for="pagina" class="form-label small fw-semibold">
+                                Página
+                                <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                            </label>
                             <input type="number" class="form-control non-negative-int" id="pagina" name="pagina"
                                    min="0" step="1" inputmode="numeric"
                                    value="<?= htmlspecialchars((string) ($song['pagina'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         </div>
+                        <div class="col-6">
+                            <label for="numero" class="form-label small fw-semibold">
+                                Número Himnario
+                                <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                            </label>
+                            <input type="number" class="form-control non-negative-int" id="numero" name="numero"
+                                   min="0" step="1" inputmode="numeric"
+                                   value="<?= htmlspecialchars((string) ($song['numero'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
                     </div>
 
-                    <!-- Select múltiple de autores con chips y filtro rápido -->
-                    <div class="mb-3">
-                        <label for="autores" class="form-label small fw-semibold d-flex justify-content-between align-items-center">
-                            <span>Autor(es)</span>
-                            <span id="authorCountLabel" class="text-muted fw-normal">0 seleccionados</span>
-                        </label>
+                    <!-- Selector múltiple de autores con casillas (sin Cmd/Ctrl, ideal para desktop y móvil) -->
+                    <div class="hm-author-section">
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                            <label for="authorSearch" class="form-label small fw-semibold mb-0">Autor(es)</label>
+                            <div class="d-flex align-items-center gap-2">
+                                <span id="authorCountLabel" class="small text-muted">0 seleccionados</span>
+                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.76rem;"
+                                        data-bs-toggle="modal" data-bs-target="#quickAuthorModal"
+                                        title="Agregar un autor nuevo sin salir de esta pantalla">
+                                    <i class="bi bi-plus-lg me-1"></i>Nuevo
+                                </button>
+                            </div>
+                        </div>
 
                         <div id="selectedAuthorChips" class="hm-author-chips mb-2"></div>
 
-                        <div class="input-group input-group-sm mb-2">
-                            <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                            <input type="text" id="authorSearch" class="form-control" placeholder="Filtrar autores...">
+                        <div class="input-group input-group-sm mb-3">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor...">
                         </div>
 
-                        <select class="form-select form-select-sm" id="autores" name="autores[]" multiple size="6">
-                            <?php foreach ($groupedAuthors as $letter => $authorsInGroup): ?>
-                                <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php foreach ($authorsInGroup as $author): ?>
-                                        <option value="<?= (int) $author['id'] ?>"
-                                                <?= in_array((int) $author['id'], $selectedIds, true) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </optgroup>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="form-text">Mantén Cmd/Ctrl para elegir varios o quítalos desde las etiquetas arriba.</div>
+                        <div id="authorChecklist" class="hm-author-list" role="group" aria-label="Lista de autores">
+                            <?php if (empty($groupedAuthors)): ?>
+                                <div class="text-center text-muted small py-3" id="authorEmptyMsg">No hay autores registrados aún.</div>
+                            <?php else: ?>
+                                <?php foreach ($groupedAuthors as $letter => $authorsInGroup): ?>
+                                    <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
+                                    <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                        <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php foreach ($authorsInGroup as $author): ?>
+                                            <?php $isChecked = in_array((int) $author['id'], $selectedIds, true); ?>
+                                            <label class="hm-author-option <?= $isChecked ? 'is-selected' : '' ?>">
+                                                <input type="checkbox" class="form-check-input m-0 author-checkbox"
+                                                       name="autores[]"
+                                                       value="<?= (int) $author['id'] ?>"
+                                                       data-author-name="<?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                       <?= $isChecked ? 'checked' : '' ?>>
+                                                <span class="text-truncate"><?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                        <div class="form-text mt-2">Haz clic o toca cada autor para marcarlo o quitarlo fácilmente.</div>
                     </div>
 
                     <div class="mb-3">
@@ -292,15 +324,55 @@ ob_start();
                         </div>
                     <?php endif; ?>
                 </div>
-                <div class="card-footer d-grid">
+                <div class="card-footer d-grid gap-2">
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
                     </button>
+                    <?php if ($canDelete): ?>
+                        <button type="submit" form="deleteSongForm" class="btn btn-outline-danger btn-sm"
+                                onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
+                            <i class="bi bi-trash me-1"></i>Eliminar Canción
+                        </button>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
     </div>
 </form>
+
+<?php if ($canDelete): ?>
+    <form id="deleteSongForm"
+          action="<?= htmlspecialchars($baseUrl . '/songs/delete/' . (int) $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+          method="POST" class="d-none">
+        <?= \App\Core\Csrf::field() ?>
+    </form>
+<?php endif; ?>
+
+<!-- Modal rápido para crear un autor sin salir de la canción -->
+<div class="modal fade" id="quickAuthorModal" tabindex="-1" aria-labelledby="quickAuthorModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <form id="quickAuthorForm" class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title h6 fw-bold" id="quickAuthorModalLabel">
+                    <i class="bi bi-mic me-2 text-primary"></i>Nuevo Autor
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="quickAuthorError" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+                <label for="quickAuthorName" class="form-label small fw-semibold">Nombre del Autor / Ministerio *</label>
+                <input type="text" class="form-control form-control-sm" id="quickAuthorName" name="nombre"
+                       maxlength="128" required placeholder="Ej: Marcos Witt">
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" id="btnSaveQuickAuthor" class="btn btn-primary btn-sm">
+                    <i class="bi bi-check-lg me-1"></i>Guardar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <script>
 (() => {
@@ -321,7 +393,7 @@ ob_start();
     const mixList            = document.getElementById('mixList');
     const mixCountBadge      = document.getElementById('mixCountBadge');
 
-    const authorSelect       = document.getElementById('autores');
+    const authorChecklist    = document.getElementById('authorChecklist');
     const authorSearch       = document.getElementById('authorSearch');
     const authorChips        = document.getElementById('selectedAuthorChips');
     const authorCountLabel   = document.getElementById('authorCountLabel');
@@ -464,48 +536,59 @@ ob_start();
 
     typeSelect?.addEventListener('change', syncTypeMode);
 
-    // 5. Select múltiple de autores con chips sincronizados y filtro
+    // 5. Selector múltiple de autores con casillas y chips sincronizados (sin Cmd/Ctrl)
     function renderAuthorChips() {
-        if (!authorSelect) return;
+        if (!authorChecklist) return;
         authorChips.innerHTML = '';
-        const selectedOptions = Array.from(authorSelect.selectedOptions);
-        authorCountLabel.textContent = selectedOptions.length === 1
-            ? '1 seleccionado'
-            : `${selectedOptions.length} seleccionados`;
+        const checkboxes = Array.from(authorChecklist.querySelectorAll('.author-checkbox'));
+        const checkedBoxes = checkboxes.filter(cb => cb.checked);
 
-        if (selectedOptions.length === 0) {
+        checkboxes.forEach(cb => {
+            cb.closest('.hm-author-option')?.classList.toggle('is-selected', cb.checked);
+        });
+
+        authorCountLabel.textContent = checkedBoxes.length === 1
+            ? '1 seleccionado'
+            : `${checkedBoxes.length} seleccionados`;
+
+        if (checkedBoxes.length === 0) {
             authorChips.innerHTML = '<span class="small text-muted">Ningún autor seleccionado</span>';
             return;
         }
 
-        selectedOptions.forEach(opt => {
+        checkedBoxes.forEach(cb => {
+            const authorName = cb.dataset.authorName || cb.closest('.hm-author-option')?.textContent.trim() || '';
             const chip = document.createElement('span');
             chip.className = 'hm-author-chip';
             chip.innerHTML = `
-                <span>${escapeHtml(opt.textContent.trim())}</span>
-                <button type="button" aria-label="Quitar ${escapeHtml(opt.textContent.trim())}">&times;</button>
+                <span>${escapeHtml(authorName)}</span>
+                <button type="button" aria-label="Quitar ${escapeHtml(authorName)}">&times;</button>
             `;
             chip.querySelector('button').addEventListener('click', () => {
-                opt.selected = false;
+                cb.checked = false;
                 renderAuthorChips();
             });
             authorChips.appendChild(chip);
         });
     }
 
-    authorSelect?.addEventListener('change', renderAuthorChips);
+    authorChecklist?.addEventListener('change', (e) => {
+        if (e.target && e.target.classList.contains('author-checkbox')) {
+            renderAuthorChips();
+        }
+    });
 
     authorSearch?.addEventListener('input', (e) => {
-        if (!authorSelect) return;
+        if (!authorChecklist) return;
         const term = e.target.value.toLowerCase().trim();
-        authorSelect.querySelectorAll('optgroup').forEach(group => {
+        authorChecklist.querySelectorAll('.hm-author-group').forEach(group => {
             let visibleInGroup = 0;
-            group.querySelectorAll('option').forEach(opt => {
+            group.querySelectorAll('.hm-author-option').forEach(opt => {
                 const match = term === '' || opt.textContent.toLowerCase().includes(term);
-                opt.hidden = !match;
+                opt.classList.toggle('d-none', !match);
                 if (match) visibleInGroup++;
             });
-            group.hidden = visibleInGroup === 0;
+            group.classList.toggle('d-none', visibleInGroup === 0);
         });
     });
 
@@ -627,6 +710,134 @@ ob_start();
 
     renderMixList();
     syncTypeMode();
+
+    // 7. Creación rápida de autor vía modal sin perder el formulario actual
+    const QUICK_AUTHOR_URL = <?= json_encode($baseUrl . '/authors/quick-store', $jsonFlags) ?>;
+    const CSRF_TOKEN       = <?= json_encode(\App\Core\Csrf::token(), $jsonFlags) ?>;
+    const quickAuthorModal = document.getElementById('quickAuthorModal');
+    const quickAuthorForm  = document.getElementById('quickAuthorForm');
+    const quickAuthorName  = document.getElementById('quickAuthorName');
+    const quickAuthorError = document.getElementById('quickAuthorError');
+    const btnSaveAuthor    = document.getElementById('btnSaveQuickAuthor');
+
+    function extractAuthorInitial(name) {
+        const clean = String(name || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const m = clean.match(/[A-Z]/);
+        return m ? `Letra ${m[0]}` : 'Otros';
+    }
+
+    function addAuthorOptionAndSelect(author) {
+        if (!authorChecklist) return;
+        document.getElementById('authorEmptyMsg')?.remove();
+
+        const groupLabel = extractAuthorInitial(author.nombre);
+        let group = Array.from(authorChecklist.querySelectorAll('.hm-author-group'))
+            .find(g => g.dataset.groupLabel === groupLabel);
+
+        if (!group) {
+            group = document.createElement('div');
+            group.className = 'hm-author-group';
+            group.dataset.groupLabel = groupLabel;
+            const header = document.createElement('div');
+            header.className = 'hm-author-group-header';
+            header.textContent = groupLabel;
+            group.appendChild(header);
+
+            const existingGroups = Array.from(authorChecklist.querySelectorAll('.hm-author-group'));
+            const insertBeforeGroup = existingGroups.find(g => (g.dataset.groupLabel || '').localeCompare(groupLabel, 'es') > 0);
+            if (insertBeforeGroup) {
+                authorChecklist.insertBefore(group, insertBeforeGroup);
+            } else {
+                authorChecklist.appendChild(group);
+            }
+        }
+
+        const label = document.createElement('label');
+        label.className = 'hm-author-option is-selected';
+        label.innerHTML = `
+            <input type="checkbox" class="form-check-input m-0 author-checkbox"
+                   name="autores[]" value="${Number(author.id)}"
+                   data-author-name="${escapeHtml(author.nombre)}" checked>
+            <span class="text-truncate">${escapeHtml(author.nombre)}</span>
+        `;
+
+        const existingOpts = Array.from(group.querySelectorAll('.hm-author-option'));
+        const insertBeforeOpt = existingOpts.find(o => o.textContent.trim().localeCompare(author.nombre, 'es') > 0);
+        if (insertBeforeOpt) {
+            group.insertBefore(label, insertBeforeOpt);
+        } else {
+            group.appendChild(label);
+        }
+
+        if (authorSearch && authorSearch.value.trim() !== '') {
+            authorSearch.value = '';
+            authorSearch.dispatchEvent(new Event('input'));
+        }
+        renderAuthorChips();
+        label.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    quickAuthorModal?.addEventListener('shown.bs.modal', () => {
+        if (quickAuthorError) quickAuthorError.classList.add('d-none');
+        quickAuthorName?.focus();
+    });
+
+    quickAuthorForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nombre = (quickAuthorName?.value || '').trim();
+        if (!nombre) return;
+
+        if (quickAuthorError) quickAuthorError.classList.add('d-none');
+        if (btnSaveAuthor) {
+            btnSaveAuthor.disabled = true;
+            btnSaveAuthor.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+        }
+
+        try {
+            const formData = new FormData();
+            formData.append('_token', CSRF_TOKEN);
+            formData.append('nombre', nombre);
+
+            const res  = await fetch(QUICK_AUTHOR_URL, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.ok || !data.author) {
+                if (quickAuthorError) {
+                    quickAuthorError.textContent = data.error || 'No se pudo registrar el autor.';
+                    quickAuthorError.classList.remove('d-none');
+                }
+                return;
+            }
+
+            addAuthorOptionAndSelect(data.author);
+            if (quickAuthorName) quickAuthorName.value = '';
+            if (typeof bootstrap !== 'undefined' && quickAuthorModal) {
+                bootstrap.Modal.getInstance(quickAuthorModal)?.hide();
+            }
+        } catch {
+            if (quickAuthorError) {
+                quickAuthorError.textContent = 'Error de conexión al guardar el autor.';
+                quickAuthorError.classList.remove('d-none');
+            }
+        } finally {
+            if (btnSaveAuthor) {
+                btnSaveAuthor.disabled = false;
+                btnSaveAuthor.innerHTML = '<i class="bi bi-check-lg me-1"></i>Guardar';
+            }
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+                new bootstrap.Tooltip(el);
+            });
+        }
+    });
 })();
 </script>
 

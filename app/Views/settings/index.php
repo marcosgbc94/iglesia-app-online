@@ -9,8 +9,8 @@ ob_start();
         <h1 class="hm-page-title"><i class="bi bi-gear me-2 text-primary"></i>Configuraciones</h1>
         <p class="text-muted small mb-0">Administra los parámetros del Himnario y descarga respaldos de la base de datos.</p>
     </div>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
     </a>
 </div>
 
@@ -142,6 +142,67 @@ ob_start();
     </div>
 </div>
 
+<!-- Sección de Biblias Disponibles (solo Administrador) -->
+<div class="card mt-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-book me-2 text-primary"></i>Biblias Registradas</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($bibles ?? []) ?></span>
+            <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Visor de Biblia
+            </a>
+        </div>
+    </div>
+    <div class="table-responsive hm-table-scroll">
+        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
+            <thead>
+                <tr>
+                    <th style="width: 110px;">Código</th>
+                    <th style="min-width: 180px;">Nombre</th>
+                    <th style="min-width: 200px;">Archivo JSON</th>
+                    <th class="text-end">Tamaño</th>
+                    <th class="text-end">Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($bibles)): ?>
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            No hay biblias registradas en la tabla <code>biblia</code>.
+                        </td>
+                    </tr>
+                <?php else: ?>
+                    <?php foreach ($bibles as $b): ?>
+                        <tr>
+                            <td class="text-nowrap">
+                                <span class="hm-code-badge"><?= htmlspecialchars(strtoupper((string) $b['codigo']), ENT_QUOTES, 'UTF-8') ?></span>
+                            </td>
+                            <td class="fw-semibold"><?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="font-monospace small text-muted text-nowrap">
+                                storage/bibles/<?= htmlspecialchars($b['archivo'], ENT_QUOTES, 'UTF-8') ?>
+                            </td>
+                            <td class="text-end text-nowrap small text-muted">
+                                <?= !empty($b['file_size']) ? htmlspecialchars((string) $b['file_size'], ENT_QUOTES, 'UTF-8') : '—' ?>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <?php if (!empty($b['available'])): ?>
+                                    <span class="badge bg-success">Disponible</span>
+                                <?php else: ?>
+                                    <span class="badge bg-warning text-dark">Sin archivo JSON</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer small text-muted">
+        <i class="bi bi-folder2-open me-1"></i>
+        Para agregar más traducciones, copia el archivo <code>.json</code> en <code>storage/bibles/</code> y regístralo en la tabla <code>biblia</code>.
+    </div>
+</div>
+
 <!-- Sección de Usuarios del Sistema (solo Administrador) -->
 <div class="card mt-4">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -150,13 +211,15 @@ ob_start();
             <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
         </a>
     </div>
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+    <div class="table-responsive hm-table-scroll">
+        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
             <thead>
                 <tr>
                     <th>Usuario</th>
-                    <th>Nombre Completo</th>
-                    <th class="d-none d-sm-table-cell">Rol</th>
+                    <th style="min-width: 170px;">Nombre Completo</th>
+                    <th>Rol</th>
+                    <th class="text-center">Cambios</th>
+                    <th class="text-center">Ingresos</th>
                     <th>Estado</th>
                     <th class="text-end">Acciones</th>
                 </tr>
@@ -164,30 +227,37 @@ ob_start();
             <tbody>
                 <?php if (empty($users)): ?>
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">No hay usuarios registrados.</td>
+                        <td colspan="7" class="text-center text-muted py-4">No hay usuarios registrados.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($users as $u): ?>
                         <?php $fullName = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? '')); ?>
                         <tr>
-                            <td class="fw-semibold"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
-                            <td>
-                                <div><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></div>
-                                <div class="d-sm-none small text-muted"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></div>
-                            </td>
-                            <td class="d-none d-sm-table-cell">
+                            <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-nowrap">
                                 <span class="badge rounded-pill text-bg-light border text-secondary">
                                     <?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </td>
-                            <td>
+                            <td class="text-center text-nowrap">
+                                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                                    <?= number_format((int) ($u['cambios'] ?? 0)) ?>
+                                </span>
+                            </td>
+                            <td class="text-center text-nowrap">
+                                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">
+                                    <?= number_format((int) ($u['ingresos'] ?? 0)) ?>
+                                </span>
+                            </td>
+                            <td class="text-nowrap">
                                 <?php if ((int) $u['activo'] === 1): ?>
                                     <span class="badge bg-success">Activo</span>
                                 <?php else: ?>
                                     <span class="badge bg-danger">Inactivo</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
                                    class="btn btn-outline-primary btn-sm">
                                     <i class="bi bi-pencil-square me-1"></i>Editar

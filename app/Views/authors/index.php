@@ -6,8 +6,8 @@ ob_start();
 
 <div class="hm-page-header">
     <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Catálogo de Autores</h1>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
     </a>
 </div>
 
@@ -45,11 +45,21 @@ ob_start();
     <!-- Tabla de autores -->
     <div class="col-md-8">
         <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-semibold">Autores registrados</span>
+                    <span class="badge bg-light text-dark border" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
+                </div>
+                <div class="input-group input-group-sm" style="max-width: 240px;">
+                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor...">
+                </div>
+            </div>
+            <div class="table-responsive hm-table-scroll hm-authors-table-scroll">
+                <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm" id="authorsCatalogTable">
                     <thead class="table-light">
                         <tr>
-                            <th>Nombre</th>
+                            <th style="min-width: 180px;">Nombre</th>
                             <th class="text-center">Canciones</th>
                             <th>Estado</th>
                             <th class="text-end">Acciones</th>
@@ -62,12 +72,12 @@ ob_start();
                             </tr>
                         <?php else: ?>
                             <?php foreach ($authors as $a): ?>
-                                <tr>
+                                <tr class="author-catalog-row">
                                     <td class="fw-semibold"><?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td class="text-center">
+                                    <td class="text-center text-nowrap">
                                         <span class="badge bg-light text-dark border"><?= (int) $a['total_canciones'] ?></span>
                                     </td>
-                                    <td>
+                                    <td class="text-nowrap">
                                         <?php if ((int) $a['activo'] === 1): ?>
                                             <span class="badge bg-success">Activo</span>
                                         <?php else: ?>
@@ -96,6 +106,9 @@ ob_start();
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="authorCatalogNoMatch" class="d-none">
+                                <td colspan="4" class="text-center text-muted py-4">No se encontraron autores con ese criterio.</td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
@@ -142,6 +155,30 @@ document.querySelectorAll('.btn-edit-author').forEach(btn => {
         document.getElementById('edit_nombre').value = nombre;
         document.getElementById('edit_activo').checked = activo;
     });
+});
+
+const authorCatalogSearch  = document.getElementById('authorCatalogSearch');
+const authorCatalogCount   = document.getElementById('authorCatalogCount');
+const authorCatalogNoMatch = document.getElementById('authorCatalogNoMatch');
+
+authorCatalogSearch?.addEventListener('input', (e) => {
+    const term = e.target.value.toLowerCase().trim();
+    const rows = document.querySelectorAll('.author-catalog-row');
+    let visible = 0;
+
+    rows.forEach(row => {
+        const name = (row.cells[0]?.textContent || '').toLowerCase();
+        const match = term === '' || name.includes(term);
+        row.classList.toggle('d-none', !match);
+        if (match) visible++;
+    });
+
+    if (authorCatalogCount) {
+        authorCatalogCount.textContent = String(visible);
+    }
+    if (authorCatalogNoMatch) {
+        authorCatalogNoMatch.classList.toggle('d-none', visible > 0 || rows.length === 0);
+    }
 });
 </script>
 

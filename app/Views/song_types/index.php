@@ -6,8 +6,8 @@ ob_start();
 
 <div class="hm-page-header">
     <h1 class="hm-page-title"><i class="bi bi-tags me-2 text-primary"></i>Tipos de Canción</h1>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Volver al Himnario
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
     </a>
 </div>
 
@@ -43,11 +43,11 @@ ob_start();
 
     <div class="col-md-8">
         <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+            <div class="table-responsive hm-table-scroll">
+                <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm">
                     <thead class="table-light">
                         <tr>
-                            <th>Nombre</th>
+                            <th style="min-width: 170px;">Nombre</th>
                             <th class="text-center">Canciones</th>
                             <th>Estado</th>
                             <th class="text-end">Acciones</th>
@@ -62,10 +62,10 @@ ob_start();
                             <?php foreach ($types as $t): ?>
                                 <tr>
                                     <td class="fw-semibold"><?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td class="text-center">
+                                    <td class="text-center text-nowrap">
                                         <span class="badge bg-light text-dark border"><?= (int) $t['total_canciones'] ?></span>
                                     </td>
-                                    <td>
+                                    <td class="text-nowrap">
                                         <?php if ((int) $t['activo'] === 1): ?>
                                             <span class="badge bg-success">Activo</span>
                                         <?php else: ?>

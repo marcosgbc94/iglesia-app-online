@@ -71,6 +71,7 @@ final class UserController extends Controller
             'obs'     => trim((string) ($_POST['obs'] ?? '')),
             'activo'  => isset($_POST['activo']) ? 1 : 0,
         ], Auth::id());
+        $repo->incrementChanges(Auth::id());
 
         Logger::info('Administrador creó nuevo usuario', [
             'nuevo_usuario_id' => $newId,
@@ -134,6 +135,7 @@ final class UserController extends Controller
             'obs'     => trim((string) ($_POST['obs'] ?? '')),
             'activo'  => $activo,
         ], Auth::id());
+        $repo->incrementChanges(Auth::id());
 
         Logger::info('Administrador actualizó usuario', [
             'usuario_editado_id' => $targetId,
@@ -159,6 +161,7 @@ final class UserController extends Controller
 
         $repo = new UserRepository();
         $repo->updatePassword($targetId, password_hash($newPassword, PASSWORD_DEFAULT), Auth::id());
+        $repo->incrementChanges(Auth::id());
 
         Logger::warning('Administrador reseteó contraseña de usuario', [
             'usuario_editado_id' => $targetId,

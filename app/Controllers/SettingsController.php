@@ -9,6 +9,7 @@ use App\Core\Controller;
 use App\Core\Logger;
 use App\Repositories\ParameterRepository;
 use App\Repositories\UserRepository;
+use App\Services\BibleService;
 use Throwable;
 
 final class SettingsController extends Controller
@@ -17,14 +18,22 @@ final class SettingsController extends Controller
     {
         Auth::requireRole(['Administrador']);
 
-        $paramRepo = new ParameterRepository();
-        $userRepo  = new UserRepository();
+        $paramRepo    = new ParameterRepository();
+        $userRepo     = new UserRepository();
+        $bibleService = new BibleService();
+
+        $paramRepo->ensureDefault(
+            'PROYECTOR_SALVAPANTALLAS',
+            'salvapantallas.svg',
+            'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo'
+        );
 
         $this->view('settings/index', [
             'title'      => 'Configuraciones',
             'user'       => Auth::user(),
             'parameters' => $paramRepo->findAll(),
             'users'      => $userRepo->findAll(),
+            'bibles'     => $bibleService->listBibles(),
             'success'    => $this->pullFlash('flash_success'),
             'error'      => $this->pullFlash('flash_error'),
         ]);
@@ -68,10 +77,17 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El tamaño base de fuente debe estar entre 20 y 140 px.';
                 $this->redirect('/configuraciones');
             }
+        } elseif ($clave === 'PROYECTOR_SALVAPANTALLAS') {
+            $valor = basename($valor);
+            if (!preg_match('/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|svg|gif)$/i', $valor)) {
+                $_SESSION['flash_error'] = 'El nombre del salvapantallas debe ser un archivo de imagen válido (ej: salvapantallas.jpg, fondo.png o salvapantallas.svg).';
+                $this->redirect('/configuraciones');
+            }
         }
 
         try {
             $repo->updateValue($paramId, $valor, Auth::id());
+            (new UserRepository())->incrementChanges(Auth::id());
 
             Logger::info('Parámetro actualizado', [
                 'id_parametro' => $paramId,

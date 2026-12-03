@@ -62,6 +62,10 @@ final class BackupService
             'SELECT COUNT(*) FROM autor WHERE activo = 1 AND vigencia = 1'
         )->fetchColumn();
 
+        $totalUsers = (int) $this->db->query(
+            'SELECT COUNT(*) FROM usuario WHERE activo = 1 AND vigencia = 1'
+        )->fetchColumn();
+
         // Conteo por tipo de canción (Alabanza, Coro, Himno, Mix, etc.)
         $byType = $this->db->query(
             'SELECT tc.id, tc.nombre, COUNT(c.id) AS total
@@ -74,12 +78,15 @@ final class BackupService
 
         $alabanzasCount = 0;
         $corosCount     = 0;
+        $himnosCount    = 0;
         foreach ($byType as $row) {
             $name = mb_strtolower(trim((string) $row['nombre']), 'UTF-8');
             if ($name === 'alabanza' || $name === 'alabanzas') {
                 $alabanzasCount = (int) $row['total'];
             } elseif ($name === 'coro' || $name === 'coros') {
                 $corosCount = (int) $row['total'];
+            } elseif ($name === 'himno' || $name === 'himnos') {
+                $himnosCount = (int) $row['total'];
             }
         }
 
@@ -114,7 +121,7 @@ final class BackupService
                  INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
                  WHERE c.activo = 1 AND c.vigencia = 1
                  ORDER BY c.vistas DESC, c.titulo ASC
-                 LIMIT 8'
+                 LIMIT 10'
             )->fetchAll();
         } catch (Throwable) {
             $viewsAvailable = false;
@@ -133,8 +140,10 @@ final class BackupService
         return [
             'total_songs'     => $totalSongs,
             'total_authors'   => $totalAuthors,
+            'total_users'     => $totalUsers,
             'alabanzas_count' => $alabanzasCount,
             'coros_count'     => $corosCount,
+            'himnos_count'    => $himnosCount,
             'total_views'     => $totalViews,
             'views_available' => $viewsAvailable,
             'by_type'         => $byType,

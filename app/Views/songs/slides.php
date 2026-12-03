@@ -1,8 +1,11 @@
 <?php
 $scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$isAdmin    = \App\Core\Auth::hasRole(['Administrador']);
-$canEdit    = \App\Core\Auth::hasRole(['Administrador', 'Editor']) && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin);
+$isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
+$currentUserId = \App\Core\Auth::id();
+$isOwner       = $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
+$isDeletedSong = (int) ($song['vigencia'] ?? 1) === 0 || (int) ($song['activo'] ?? 1) === 0;
+$canEdit       = !$isDeletedSong && \App\Core\Auth::hasRole(['Administrador', 'Editor']) && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin || $isOwner);
 $config     = $projectorConfig ?? [
     'bg_color'   => '#0f172a',
     'text_color' => '#f8fafc',
@@ -21,9 +24,10 @@ $songMeta = [
 ];
 
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-$slidesJson   = json_encode($slides, $jsonFlags);
-$configJson   = json_encode($config, $jsonFlags);
-$songMetaJson = json_encode($songMeta, $jsonFlags);
+$slidesJson       = json_encode($slides, $jsonFlags);
+$configJson       = json_encode($config, $jsonFlags);
+$songMetaJson     = json_encode($songMeta, $jsonFlags);
+$praiseExportJson = json_encode($praiseExport ?? ['praise' => []], $jsonFlags);
 ob_start();
 ?>
 
@@ -41,19 +45,22 @@ ob_start();
             <?php if ($isMix): ?>
                 <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6">MIX</span>
             <?php endif; ?>
+            <?php if ($isDeletedSong): ?>
+                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fs-6">Eliminada</span>
+            <?php endif; ?>
         </h1>
     </div>
 
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" id="btnOpenProjector" class="btn btn-dark btn-sm"
-                title="Abrir ventana limpia sincronizada para pantalla externa o proyector">
-            <i class="bi bi-display me-1"></i>Pantalla Externa
-        </button>
-        <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" target="himnario_biblia_tab"
-           class="btn btn-outline-primary btn-sm"
-           title="Abrir Biblia en otra pestaña sin perder esta canción">
-            <i class="bi bi-book me-1"></i>Biblia
-        </a>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <?php if ($isDeletedSong && $isAdmin): ?>
+            <form action="<?= htmlspecialchars($baseUrl . '/songs/restore/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0"
+                  onsubmit="return confirm('¿Restablecer esta canción al himnario activo?');">
+                <?= \App\Core\Csrf::field() ?>
+                <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                </button>
+            </form>
+        <?php endif; ?>
         <?php if ($canEdit): ?>
             <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
                class="btn btn-primary btn-sm">
@@ -61,17 +68,36 @@ ob_start();
             </a>
         <?php endif; ?>
         <?php if ($isAdmin): ?>
-            <button type="button" id="btnCopyJs" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-clipboard-check me-1"></i>Copiar JS
-            </button>
-            <a href="<?= htmlspecialchars($baseUrl . '/songs/export-js/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
-               class="btn btn-success btn-sm">
-                <i class="bi bi-filetype-js me-1"></i>Descargar .js
-            </a>
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Más opciones" aria-label="Más opciones">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li>
+                        <button type="button" id="btnCopyJs" class="dropdown-item">
+                            <i class="bi bi-clipboard-check me-2 text-secondary"></i>Copiar JS
+                        </button>
+                    </li>
+                    <li>
+                        <a href="<?= htmlspecialchars($baseUrl . '/songs/export-js/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+                           class="dropdown-item">
+                            <i class="bi bi-filetype-js me-2 text-success"></i>Descargar .js
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#songAuditModal">
+                            <i class="bi bi-shield-check me-2 text-primary"></i>Información de auditoría
+                        </button>
+                    </li>
+                </ul>
+            </div>
         <?php endif; ?>
-        <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
-           class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Volver
+        <a href="<?= htmlspecialchars($baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs'), ENT_QUOTES, 'UTF-8') ?>"
+           class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
+            <i class="bi bi-arrow-left"></i>
         </a>
     </div>
 </div>
@@ -80,12 +106,14 @@ ob_start();
 <div class="row g-3 g-lg-4 hm-projector-layout">
     <!-- Columna izquierda: listado vertical de diapositivas -->
     <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
-        <div class="card h-100">
-            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+        <div class="card h-100 d-flex flex-column">
+            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center flex-shrink-0">
                 <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
                 <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + 2 ?></span>
             </div>
-            <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
+            <div class="hm-slides-sidebar-wrap">
+                <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
+            </div>
         </div>
     </div>
 
@@ -182,6 +210,101 @@ ob_start();
     </div>
 </div>
 
+<?php if ($isAdmin): ?>
+<?php
+$formatAuditDate = static function (?string $rawDate): string {
+    $raw = trim((string) $rawDate);
+    if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
+        return '—';
+    }
+    $ts = strtotime($raw);
+    if ($ts === false) {
+        return $raw;
+    }
+    return strlen($raw) > 10 ? date('d/m/Y H:i', $ts) : date('d/m/Y', $ts);
+};
+$creatorName  = trim((string) ($song['creado_por_nombre'] ?? ''));
+$creatorUser  = trim((string) ($song['creado_por_usuario'] ?? ''));
+$creatorLabel = $creatorName !== ''
+    ? ($creatorUser !== '' ? "{$creatorName} (@{$creatorUser})" : $creatorName)
+    : ($creatorUser !== '' ? "@{$creatorUser}" : 'Sistema / No registrado');
+
+$modifierName  = trim((string) ($song['modificado_por_nombre'] ?? ''));
+$modifierUser  = trim((string) ($song['modificado_por_usuario'] ?? ''));
+$hasModified   = !empty($song['fecha_mod']) || $modifierUser !== '' || $modifierName !== '';
+$modifierLabel = $modifierName !== ''
+    ? ($modifierUser !== '' ? "{$modifierName} (@{$modifierUser})" : $modifierName)
+    : ($modifierUser !== '' ? "@{$modifierUser}" : 'No registrado');
+?>
+<div class="modal fade" id="songAuditModal" tabindex="-1" aria-labelledby="songAuditModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="songAuditModalLabel">
+                    <i class="bi bi-shield-check me-2 text-primary"></i>Auditoría de la Canción
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="fw-semibold small"><?= htmlspecialchars($song['titulo'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary ms-auto">v<?= (int) ($song['version'] ?? 1) ?></span>
+                </div>
+
+                <div class="list-group list-group-flush small border rounded-3">
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <span class="text-muted"><i class="bi bi-person-plus me-1"></i>Creado por</span>
+                        <span class="fw-semibold text-end"><?= htmlspecialchars($creatorLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <span class="text-muted"><i class="bi bi-calendar-plus me-1"></i>Fecha de creación</span>
+                        <span class="fw-semibold text-end"><?= htmlspecialchars($formatAuditDate($song['fecha_cre'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <span class="text-muted"><i class="bi bi-pencil-square me-1"></i>Última modificación</span>
+                        <?php if ($hasModified): ?>
+                            <span class="fw-semibold text-end">
+                                <?= htmlspecialchars($modifierLabel, ENT_QUOTES, 'UTF-8') ?><br>
+                                <span class="text-muted fw-normal"><?= htmlspecialchars($formatAuditDate($song['fecha_mod'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
+                            </span>
+                        <?php else: ?>
+                            <span class="text-muted fst-italic text-end">Sin modificaciones</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if (array_key_exists('vistas', $song)): ?>
+                        <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                            <span class="text-muted"><i class="bi bi-eye me-1"></i>Vistas registradas</span>
+                            <span class="fw-semibold"><?= number_format((int) ($song['vistas'] ?? 0)) ?></span>
+                        </div>
+                    <?php endif; ?>
+                    <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted"><i class="bi bi-lock me-1"></i>Permisos para Editores</span>
+                        <span class="d-flex gap-1">
+                            <span class="badge <?= (int) ($song['editable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
+                                <?= (int) ($song['editable'] ?? 0) === 1 ? 'Editable' : 'Bloq. edición' ?>
+                            </span>
+                            <span class="badge <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
+                                <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'Eliminable' : 'Bloq. eliminación' ?>
+                            </span>
+                        </span>
+                    </div>
+                    <?php if (!empty($song['obs'])): ?>
+                        <div class="list-group-item">
+                            <div class="text-muted mb-1"><i class="bi bi-chat-left-text me-1"></i>Observaciones</div>
+                            <div class="text-dark"><?= htmlspecialchars((string) $song['obs'], ENT_QUOTES, 'UTF-8') ?></div>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 (() => {
     const STORAGE_KEY        = 'himnario_projector_prefs';
@@ -195,6 +318,7 @@ ob_start();
     const diapositivas   = <?= $slidesJson ?>;
     const defaultConfig  = <?= $configJson ?>;
     const songMeta       = <?= $songMetaJson ?>;
+    const praiseExport   = <?= $praiseExportJson ?>;
 
     const syncChannel = (typeof BroadcastChannel !== 'undefined')
         ? new BroadcastChannel(CHANNEL_NAME)
@@ -317,7 +441,7 @@ ob_start();
     function isExternalProjectorOpen() {
         try {
             const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
-            return ts > 0 && (Date.now() - ts) < 8000;
+            return ts > 0 && (Date.now() - ts) < 65000;
         } catch {
             return false;
         }
@@ -349,7 +473,7 @@ ob_start();
 
         const subLabel = item.kind === 'intro'
             ? 'Portada inicial'
-            : (item.kind === 'outro' ? 'Fin' : ((item.seccion || '').trim() || `Diapositiva ${item.slide}`));
+            : (item.kind === 'outro' ? 'Fin' : ((item.seccion || '').trim() || `Diapositiva ${currentIndex + 1}`));
 
         const payload = {
             type: 'SLIDE_STATE',
@@ -377,10 +501,23 @@ ob_start();
             },
         };
 
+        try {
+            localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload));
+        } catch {
+            try {
+                const compact = { ...payload };
+                delete compact.slides_list;
+                localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(compact));
+            } catch {}
+        }
+        try { syncChannel?.postMessage(payload); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                externalWindow.postMessage(payload, window.location.origin);
+            }
+        } catch {}
         syncLiveHighlight(payload);
         window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
-        try { syncChannel?.postMessage(payload); } catch {}
-        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload)); } catch {}
     }
 
     function applyColors() {
@@ -423,6 +560,7 @@ ob_start();
         thumbsList.innerHTML = '';
 
         stageSlides.forEach((item, idx) => {
+            const slideNum = idx + 1;
             const card = document.createElement('button');
             card.type = 'button';
             card.className = `hm-slide-item text-start w-100 ${idx === currentIndex ? 'active' : ''}`;
@@ -431,7 +569,7 @@ ob_start();
             if (item.kind === 'intro') {
                 card.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                        <span class="fw-bold small text-primary"><i class="bi bi-play-circle me-1"></i>Inicio · Portada</span>
+                        <span class="fw-bold small text-primary">#${slideNum} · <i class="bi bi-play-circle me-1"></i>Inicio · Portada</span>
                         ${item.tono ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(item.tono)}</span>` : ''}
                     </div>
                     <div class="small fw-semibold text-dark text-truncate">${escapeHtml(item.titulo)}</div>
@@ -440,7 +578,7 @@ ob_start();
             } else if (item.kind === 'outro') {
                 card.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center gap-1">
-                        <span class="fw-bold small text-secondary"><i class="bi bi-stop-circle me-1"></i>Final</span>
+                        <span class="fw-bold small text-secondary">#${slideNum} · <i class="bi bi-stop-circle me-1"></i>Final</span>
                         <span class="badge rounded-pill text-bg-light border">FIN</span>
                     </div>
                 `;
@@ -448,7 +586,7 @@ ob_start();
                 const sectionLabel = (item.seccion || '').trim();
                 card.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                        <span class="fw-bold small text-primary">#${escapeHtml(item.slide)}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
+                        <span class="fw-bold small text-primary">#${slideNum}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
                     </div>
                     ${item.mix_titulo ? `<div class="small fw-semibold text-dark text-truncate mb-1">${escapeHtml(item.titulo)}</div>` : ''}
                     <div class="hm-slide-preview">${escapeHtml(item.texto)}</div>
@@ -577,6 +715,8 @@ ob_start();
                 broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'CLEAR_SCREEN') {
+                syncLiveHighlight(null);
             } else if (event.data.type === 'PROJECTOR_STATUS') {
                 try {
                     const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
@@ -587,6 +727,7 @@ ob_start();
     }
 
     window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:clear-screen', () => syncLiveHighlight(null));
     window.addEventListener('himnario:projector-status', () => {
         try {
             const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
@@ -594,7 +735,11 @@ ob_start();
         } catch { syncLiveHighlight(null); }
     });
     window.addEventListener('storage', (event) => {
-        if (event.key === LIVE_STATE_KEY && event.newValue) {
+        if (event.key === LIVE_STATE_KEY) {
+            if (!event.newValue) {
+                syncLiveHighlight(null);
+                return;
+            }
             try { handleIncomingLiveState(JSON.parse(event.newValue)); } catch {}
         } else if (event.key === PROJECTOR_OPEN_KEY) {
             try {
@@ -684,13 +829,27 @@ ob_start();
     }
 
     document.getElementById('btnCopyJs')?.addEventListener('click', async () => {
-        const code = 'const diapositivas = ' + JSON.stringify(diapositivas, null, 2) + ';';
+        const code = 'window.data = ' + JSON.stringify(praiseExport, null, 4) + ';';
         await navigator.clipboard.writeText(code);
         const btn = document.getElementById('btnCopyJs');
         const original = btn.innerHTML;
         btn.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
         setTimeout(() => btn.innerHTML = original, 1800);
     });
+
+    function clearExternalScreenIfThisSongLive() {
+        let isThisSongLive = false;
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+            isThisSongLive = Boolean(saved && saved.source === 'song' && saved.uid_prefix === `song:${SONG_ID}`);
+        } catch {}
+        if (!isThisSongLive) return;
+        try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
+        try { syncChannel?.postMessage({ type: 'CLEAR_SCREEN', timestamp: Date.now() }); } catch {}
+    }
+
+    window.addEventListener('beforeunload', clearExternalScreenIfThisSongLive);
+    window.addEventListener('pagehide', clearExternalScreenIfThisSongLive);
 
     applyColors();
     renderThumbs();

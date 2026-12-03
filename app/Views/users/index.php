@@ -19,12 +19,12 @@ ob_start();
 <?php endif; ?>
 
 <div class="card shadow-sm border-0">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+    <div class="table-responsive hm-table-scroll">
+        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
             <thead class="table-light">
                 <tr>
                     <th>Usuario</th>
-                    <th>Nombre Completo</th>
+                    <th style="min-width: 170px;">Nombre Completo</th>
                     <th>Rol</th>
                     <th>Estado</th>
                     <th class="text-end">Acciones</th>
@@ -34,17 +34,17 @@ ob_start();
                 <?php foreach ($users as $u): ?>
                     <?php $fullName = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? '')); ?>
                     <tr>
-                        <td class="fw-semibold"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
+                        <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
                         <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
-                        <td><span class="badge bg-secondary"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span></td>
-                        <td>
+                        <td class="text-nowrap"><span class="badge bg-secondary"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                        <td class="text-nowrap">
                             <?php if ((int) $u['activo'] === 1): ?>
                                 <span class="badge bg-success">Activo</span>
                             <?php else: ?>
                                 <span class="badge bg-danger">Inactivo</span>
                             <?php endif; ?>
                         </td>
-                        <td class="text-end">
+                        <td class="text-end text-nowrap">
                             <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
                                class="btn btn-outline-primary btn-sm">
                                 <i class="bi bi-pencil-square me-1"></i>Editar
