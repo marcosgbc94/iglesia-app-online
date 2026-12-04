@@ -39,7 +39,7 @@ final class Logger
         $logDir  = $baseDir . '/storage/logs';
 
         if (!is_dir($logDir)) {
-            mkdir($logDir, 0755, true);
+            @mkdir($logDir, 0755, true);
         }
 
         $date     = date('Y-m-d');
@@ -54,6 +54,6 @@ final class Logger
 
         $line = sprintf("[%s] [%s] %s%s%s", $time, $level, $message, $contextStr, PHP_EOL);
 
-        file_put_contents($filePath, $line, FILE_APPEND | LOCK_EX);
+        @file_put_contents($filePath, $line, FILE_APPEND | LOCK_EX);
     }
 }

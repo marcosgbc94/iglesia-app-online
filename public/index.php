@@ -2,7 +2,45 @@
 
 declare(strict_types=1);
 
+date_default_timezone_set('America/Santiago');
+
+// Leer entorno desde config/database.php sin exponer errores en producción
+$appEnv = 'production';
+$dbConfigFile = dirname(__DIR__) . '/config/database.php';
+if (is_file($dbConfigFile)) {
+    $loadedConfig = require $dbConfigFile;
+    if (is_array($loadedConfig) && !empty($loadedConfig['APP_ENV'])) {
+        $appEnv = strtolower(trim((string) $loadedConfig['APP_ENV']));
+    }
+}
+$isDevEnv = in_array($appEnv, ['local', 'dev', 'development'], true);
+
+ini_set('display_errors', $isDevEnv ? '1' : '0');
+ini_set('display_startup_errors', $isDevEnv ? '1' : '0');
+ini_set('log_errors', '1');
+error_reporting($isDevEnv ? E_ALL : (E_ALL & ~E_DEPRECATED & ~E_STRICT));
+
+// Cabeceras de seguridad de respaldo (útil en Nginx o hostings sin mod_headers)
+header_remove('X-Powered-By');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+
+// Configuración segura de cookies de sesión
 if (session_status() === PHP_SESSION_NONE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
+
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
@@ -25,6 +63,26 @@ spl_autoload_register(static function (string $class): void {
 use App\Core\Csrf;
 use App\Core\Logger;
 use App\Core\Router;
+
+set_exception_handler(static function (Throwable $e) use ($isDevEnv): void {
+    Logger::error('Excepción no controlada', [
+        'message' => $e->getMessage(),
+        'file'    => $e->getFile(),
+        'line'    => $e->getLine(),
+        'uri'     => $_SERVER['REQUEST_URI'] ?? '/',
+    ]);
+
+    http_response_code(500);
+
+    if ($isDevEnv) {
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "Error (modo desarrollo): " . $e->getMessage() . "\n" . $e->getTraceAsString();
+        exit;
+    }
+
+    require dirname(__DIR__) . '/app/Views/errors/500.php';
+    exit;
+});
 
 Csrf::token();
 

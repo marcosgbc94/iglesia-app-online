@@ -1,0 +1,16 @@
+Options -Indexes
+
+# Bloquear acceso directo a directorios internos y archivos sensibles si el hosting apunta a la raíz
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquear archivos ocultos (.env, .git, .htaccess, .DS_Store, etc.)
+    RewriteRule (^|/)\. - [F,L]
+
+    # Bloquear acceso web directo a carpetas privadas de la aplicación
+    RewriteRule ^(app|config|storage|docs)(/|$) - [F,L]
+
+    # Redirigir todo el tráfico restante hacia public/
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
