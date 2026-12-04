@@ -49,6 +49,14 @@ final class Database
                     $options
                 );
             } catch (PDOException $e) {
+                Logger::error('Error de conexión a BD', [
+                    'pdo_error' => $e->getMessage(),
+                    'host'      => $config['DB_HOST'] ?? '127.0.0.1',
+                    'port'      => $config['DB_PORT'] ?? '3306',
+                    'database'  => $config['DB_NAME'] ?? '',
+                    'user'      => $config['DB_USER'] ?? '',
+                ]);
+
                 if (($config['APP_ENV'] ?? 'production') === 'local') {
                     throw new RuntimeException('Error de conexión a BD: ' . $e->getMessage(), (int) $e->getCode(), $e);
                 }

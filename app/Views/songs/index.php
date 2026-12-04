@@ -188,21 +188,21 @@ ob_start();
     <?php endif; ?>
 
         <div class="table-responsive hm-table-scroll">
-            <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-wide" id="songsTable">
+            <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-wide hm-songs-table" id="songsTable">
                 <thead>
                     <tr>
                         <?php if ($showBulkCol): ?>
-                            <th style="width: 42px;" class="text-center">
+                            <th style="width: 42px;" class="text-center d-none d-md-table-cell">
                                 <input class="form-check-input" type="checkbox" id="selectAllVisible" title="Seleccionar visibles">
                             </th>
                         <?php endif; ?>
-                        <th style="width: 88px;">Código</th>
-                        <th style="min-width: 210px;">Título</th>
-                        <th style="width: 68px;" class="text-center">Pág.</th>
-                        <th style="width: 68px;" class="text-center">N°</th>
-                        <th style="width: 84px;">Tono</th>
-                        <th style="width: 110px;">Tipo</th>
-                        <th style="min-width: 150px;">Autor(es)</th>
+                        <th style="width: 88px;" class="d-none d-md-table-cell">Código</th>
+                        <th class="hm-col-title">Canción</th>
+                        <th style="width: 68px;" class="text-center d-none d-md-table-cell">Pág.</th>
+                        <th style="width: 68px;" class="text-center d-none d-md-table-cell">N°</th>
+                        <th style="width: 84px;" class="d-none d-md-table-cell">Tono</th>
+                        <th style="width: 110px;" class="d-none d-md-table-cell">Tipo</th>
+                        <th style="min-width: 150px;" class="d-none d-md-table-cell">Autor(es)</th>
                         <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -224,14 +224,14 @@ ob_start();
                                 data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
                                 data-is-favorite="<?= $isFav ? '1' : '0' ?>">
                                 <?php if ($showBulkCol): ?>
-                                    <td class="text-center">
+                                    <td class="text-center d-none d-md-table-cell">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
                                     </td>
                                 <?php endif; ?>
-                                <td class="text-nowrap">
+                                <td class="text-nowrap d-none d-md-table-cell">
                                     <span class="hm-code-badge"><?= htmlspecialchars($s['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
-                                <td>
+                                <td class="hm-col-title">
                                     <div class="fw-semibold">
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
                                            class="hm-song-title-link text-decoration-none"
@@ -240,15 +240,29 @@ ob_start();
                                             <span><?= htmlspecialchars($formatSongTitle((string) $s['titulo']), ENT_QUOTES, 'UTF-8') ?></span>
                                         </a>
                                     </div>
+                                    <div class="d-md-none hm-song-mobile-meta mt-1">
+                                        <span class="hm-code-badge"><?= htmlspecialchars($s['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php if (!empty($s['tono'])): ?>
+                                            <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">
+                                                <?= htmlspecialchars($s['tono'], ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php endif; ?>
+                                        <span class="badge rounded-pill text-bg-light border text-secondary">
+                                            <?= htmlspecialchars($s['tipo_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </span>
+                                        <?php if (!empty($s['autores'])): ?>
+                                            <span class="text-muted text-truncate hm-song-mobile-author"><?= htmlspecialchars($s['autores'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php endif; ?>
+                                    </div>
                                     <div class="hm-lyrics-match-snippet small text-primary-emphasis fst-italic mt-1 d-none"></div>
                                 </td>
-                                <td class="text-center text-nowrap small text-muted">
+                                <td class="text-center text-nowrap small text-muted d-none d-md-table-cell">
                                     <?= !empty($s['pagina']) ? (int) $s['pagina'] : '—' ?>
                                 </td>
-                                <td class="text-center text-nowrap small text-muted">
+                                <td class="text-center text-nowrap small text-muted d-none d-md-table-cell">
                                     <?= !empty($s['numero']) ? (int) $s['numero'] : '—' ?>
                                 </td>
-                                <td class="text-nowrap">
+                                <td class="text-nowrap d-none d-md-table-cell">
                                     <?php if (!empty($s['tono'])): ?>
                                         <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">
                                             <?= htmlspecialchars($s['tono'], ENT_QUOTES, 'UTF-8') ?>
@@ -257,12 +271,12 @@ ob_start();
                                         <span class="text-muted small">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-nowrap">
+                                <td class="text-nowrap d-none d-md-table-cell">
                                     <span class="badge rounded-pill text-bg-light border text-secondary">
                                         <?= htmlspecialchars($s['tipo_nombre'], ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </td>
-                                <td class="small text-muted">
+                                <td class="small text-muted d-none d-md-table-cell">
                                     <?= htmlspecialchars($s['autores'] ?? 'Anónimo / Sin autor', ENT_QUOTES, 'UTF-8') ?>
                                 </td>
                                 <td class="text-end text-nowrap">

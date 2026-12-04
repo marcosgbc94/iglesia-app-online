@@ -690,6 +690,24 @@ ob_start();
         }
     }
 
+    function scrollPreviewCardInsideGrid(card) {
+        if (!liveSlidesGrid || !card) return;
+        const cardTop = card.offsetTop;
+        const cardBottom = cardTop + card.offsetHeight;
+        const viewTop = liveSlidesGrid.scrollTop;
+        const viewBottom = viewTop + liveSlidesGrid.clientHeight;
+
+        if (cardTop < viewTop) {
+            liveSlidesGrid.scrollTo({ top: Math.max(0, cardTop - 8), behavior: 'smooth' });
+        } else if (cardBottom > viewBottom) {
+            liveSlidesGrid.scrollTo({ top: cardBottom - liveSlidesGrid.clientHeight + 8, behavior: 'smooth' });
+        }
+    }
+
+    function isDesktopPreviewLayout() {
+        return window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
+    }
+
     function selectPreviewSlide(targetIdx) {
         const total = currentPreviewBlocks.length;
         if (total === 0) return;
@@ -697,15 +715,17 @@ ob_start();
         const block = currentPreviewBlocks[safeIdx];
         if (!block) return;
 
-        lyricsTextarea.focus();
-        lyricsTextarea.setSelectionRange(block.start, block.end);
-        updateLineLimitFeedback(false);
+        if (isDesktopPreviewLayout()) {
+            lyricsTextarea.focus();
+            lyricsTextarea.setSelectionRange(block.start, block.end);
+            updateLineLimitFeedback(false);
+        }
 
         liveSlidesGrid?.querySelectorAll('.hm-preview-slide-card').forEach((card, idx) => {
             const isActive = idx === safeIdx;
             card.classList.toggle('is-active', isActive);
             if (isActive) {
-                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                scrollPreviewCardInsideGrid(card);
             }
         });
         lastActivePreviewIdx = safeIdx;
@@ -719,11 +739,12 @@ ob_start();
         currentPreviewBlocks.forEach((b, idx) => {
             if (pos >= b.start && pos <= b.end) activeIdx = idx;
         });
+        const allowAutoScroll = isDesktopPreviewLayout();
         liveSlidesGrid.querySelectorAll('.hm-preview-slide-card').forEach((card, idx) => {
             const isActive = idx === activeIdx;
             card.classList.toggle('is-active', isActive);
-            if (isActive && activeIdx !== lastActivePreviewIdx) {
-                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (allowAutoScroll && isActive && activeIdx !== lastActivePreviewIdx) {
+                scrollPreviewCardInsideGrid(card);
             }
         });
         lastActivePreviewIdx = activeIdx;

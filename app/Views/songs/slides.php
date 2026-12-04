@@ -175,7 +175,7 @@ ob_start();
                     <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
                         <i class="bi bi-plus-lg"></i>
                     </button>
-                    <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
+                    <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
                         <i class="bi bi-display"></i>
                     </button>
                     <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
@@ -873,6 +873,24 @@ $modifierLabel = $modifierName !== ''
             document.getElementById('btnFullscreen')?.click();
         }
     });
+
+    // Navegación por gestos táctiles (deslizar izquierda/derecha en el visor en móvil)
+    let touchStartX = 0;
+    let touchStartY = 0;
+    stageContainer?.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    stageContainer?.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (dx < 0) nextSlide();
+            else prevSlide();
+        }
+    }, { passive: true });
 
     if (typeof ResizeObserver !== 'undefined') {
         const ro = new ResizeObserver(() => fitLyricsToStage());
