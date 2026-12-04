@@ -134,6 +134,7 @@ $router->get('/songs/edit/{id}', 'SongController@edit');
 $router->post('/songs/update/{id}', 'SongController@update');
 $router->post('/songs/delete/{id}', 'SongController@delete');
 $router->post('/songs/restore/{id}', 'SongController@restore');
+$router->post('/songs/favorite/{id}', 'SongController@toggleFavorite');
 $router->get('/songs/slides/{id}', 'SongController@slides');
 $router->get('/songs/export-js/{id}', 'SongController@exportJs');
 $router->get('/proyector', 'SongController@projectorScreen');
@@ -161,6 +162,8 @@ $router->post('/backup/download', 'BackupController@download');
 $router->get('/configuraciones', 'SettingsController@index');
 $router->post('/configuraciones/update/{id}', 'SettingsController@update');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
+
+$router->post('/churches/save', 'ChurchController@save');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

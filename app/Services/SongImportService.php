@@ -251,13 +251,14 @@ final class SongImportService
 
     /**
      * @param array<int, array<string, mixed>> $items
-     * @return array{inserted:int, updated:int, skipped:int, authors_created:int, types_created:int, total_processed:int}
+     * @return array{inserted:int, updated:int, skipped:int, recoded:int, authors_created:int, types_created:int, total_processed:int}
      */
     private function persistSongs(array $items, string $duplicateMode, int $userId): array
     {
         $inserted       = 0;
         $updated        = 0;
         $skipped        = 0;
+        $recoded        = 0;
         $authorsCreated = 0;
         $typesCreated   = 0;
 
@@ -276,10 +277,11 @@ final class SongImportService
         $this->db->beginTransaction();
 
         try {
-            // Cargar mapas en memoria para evitar consultas repetitivas
-            $typeMap  = $this->loadTypeMap();
-            $codeMap  = $this->loadActiveCodeMap();
-            $titleMap = $this->loadActiveTitleMap();
+            // Cargar mapas en memoria: por tipo, por código, por identidad (título normalizado + mix/song) y por título simple
+            $typeMap     = $this->loadTypeMap();
+            $codeMap     = $this->loadActiveCodeMap();
+            $identityMap = $this->loadActiveIdentityMap();
+            $titleMap    = $this->loadActiveTitleMap();
 
             $stmtInsertSong = $this->db->prepare(
                 'INSERT INTO cancion (
@@ -307,15 +309,6 @@ final class SongImportService
                  WHERE id = :id AND vigencia = 1'
             );
 
-            $stmtClearAuthors = $this->db->prepare(
-                'UPDATE autor_cancion SET activo = 0, vigencia = 0, fecha_mod = CURDATE(), usuario_mod = :u
-                 WHERE id_cancion = :id AND vigencia = 1'
-            );
-            $stmtInsertAuthorRel = $this->db->prepare(
-                'INSERT INTO autor_cancion (id_cancion, id_autor, fecha_cre, usuario_cre, activo, vigencia)
-                 VALUES (:id_cancion, :id_autor, CURDATE(), :usuario_cre, 1, 1)'
-            );
-
             $stmtClearMix = $this->db->prepare(
                 'UPDATE cancion_mix SET activo = 0, vigencia = 0, fecha_mod = CURDATE(), usuario_mod = :u
                  WHERE id_cancion_mix = :mix_id AND vigencia = 1'
@@ -326,33 +319,35 @@ final class SongImportService
             );
 
             foreach ($orderedItems as $item) {
-                $rawCode    = (string) $item['code'];
-                $codeKey    = mb_strtolower($rawCode, 'UTF-8');
-                $existingId = $codeMap[$codeKey] ?? null;
+                $rawCode = (string) $item['code'];
+                $codeKey = mb_strtolower($rawCode, 'UTF-8');
+                $typeKey = mb_strtolower($item['type'], 'UTF-8');
+                $isMix   = $typeKey === 'mix';
+
+                // 1. Resolver título limpio y clave de identidad (título sin tildes/signos + mix/song)
+                //    para unificar canciones aunque vengan con códigos distintos desde otro sistema
+                $titulo      = $this->normalizeTitle($item['name']);
+                $identityKey = $this->buildIdentityKey($titulo, $isMix);
+                $existingId  = $identityMap[$identityKey] ?? null;
 
                 if ($existingId !== null && $duplicateMode === 'skip') {
                     $skipped++;
                     continue;
                 }
 
-                // 1. Resolver tipo_cancion
-                $typeKey = mb_strtolower($item['type'], 'UTF-8');
+                // 2. Resolver tipo_cancion
                 if (!isset($typeMap[$typeKey])) {
                     $newTypeName = $this->formatDisplayLabel($item['type']);
                     $typeMap[$typeKey] = $this->createSongType($newTypeName, $userId);
                     $typesCreated++;
                 }
                 $typeId = $typeMap[$typeKey];
-                $isMix  = $typeKey === 'mix';
 
-                // 2. Parsear info (página / número o autor)
+                // 3. Parsear info (solo página / número; autores quedan vacíos)
                 $meta = $this->parseInfoField($item['info'], $isMix);
 
-                // 3. Convertir slides HTML a texto plano seguro con [SECCIÓN] y /slashes/
+                // 4. Convertir slides HTML a texto plano seguro con [SECCIÓN] y /slashes/
                 $contenido = $this->extractLyricsFromBody($item['body']);
-
-                // 4. Resolver título limpio (con capitalización legible si viene todo en minúsculas)
-                $titulo = $this->normalizeTitle($item['name']);
 
                 // 5. Resolver hijos del Mix si desc trae títulos separados por <br />
                 $mixChildIds = [];
@@ -360,9 +355,9 @@ final class SongImportService
                     $descText = (string) preg_replace('/<br\s*\/?>/i', "\n", $item['desc']);
                     $descText = html_entity_decode(strip_tags($descText), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                     foreach (explode("\n", $descText) as $rawChildTitle) {
-                        $childKey = mb_strtolower(trim($rawChildTitle), 'UTF-8');
-                        if ($childKey !== '' && isset($titleMap[$childKey])) {
-                            $mixChildIds[] = $titleMap[$childKey];
+                        $childNorm = $this->normalizeComparableText($rawChildTitle);
+                        if ($childNorm !== '' && isset($titleMap[$childNorm])) {
+                            $mixChildIds[] = $titleMap[$childNorm];
                         }
                     }
                 }
@@ -376,7 +371,7 @@ final class SongImportService
                     }
                 }
 
-                // 7. Insertar o actualizar canción
+                // 7. Insertar o actualizar canción unificada
                 if ($existingId !== null) {
                     $stmtUpdateSong->execute([
                         'id_tipo_cancion' => $typeId,
@@ -391,9 +386,18 @@ final class SongImportService
                     $songId = $existingId;
                     $updated++;
                 } else {
+                    // Si es canción nueva pero su código ya lo ocupa otra canción distinta en la BD,
+                    // le asignamos el siguiente código libre de su letra para no chocar ni pisar nada
+                    $finalCode = $rawCode;
+                    if (isset($codeMap[$codeKey])) {
+                        $finalCode = $this->generateNextFreeCode($titulo, $codeMap);
+                        $codeKey   = mb_strtolower($finalCode, 'UTF-8');
+                        $recoded++;
+                    }
+
                     $stmtInsertSong->execute([
                         'id_tipo_cancion' => $typeId,
-                        'codigo'          => $rawCode,
+                        'codigo'          => $finalCode,
                         'titulo'          => $titulo,
                         'pagina'          => $meta['pagina'],
                         'numero'          => $meta['numero'],
@@ -406,15 +410,16 @@ final class SongImportService
                     ]);
                     $songId = (int) $this->db->lastInsertId();
                     $codeMap[$codeKey] = $songId;
+                    $identityMap[$identityKey] = $songId;
                     $inserted++;
                 }
 
-                $titleKey = mb_strtolower($titulo, 'UTF-8');
-                if (!$isMix && !isset($titleMap[$titleKey])) {
-                    $titleMap[$titleKey] = $songId;
+                $normTitle = $this->normalizeComparableText($titulo);
+                if (!$isMix && $normTitle !== '' && !isset($titleMap[$normTitle])) {
+                    $titleMap[$normTitle] = $songId;
                 }
 
-                // 9. Asociar canciones hijas si es Mix y se encontraron coincidencias
+                // 8. Asociar canciones hijas si es Mix y se encontraron coincidencias
                 if ($isMix && !empty($mixChildIds)) {
                     $stmtClearMix->execute(['u' => $userId, 'mix_id' => $songId]);
                     $orden = 1;
@@ -443,6 +448,7 @@ final class SongImportService
                 'inserted'        => $inserted,
                 'updated'         => $updated,
                 'skipped'         => $skipped,
+                'recoded'         => $recoded,
                 'authors_created' => $authorsCreated,
                 'types_created'   => $typesCreated,
             ]);
@@ -451,6 +457,7 @@ final class SongImportService
                 'inserted'        => $inserted,
                 'updated'         => $updated,
                 'skipped'         => $skipped,
+                'recoded'         => $recoded,
                 'authors_created' => $authorsCreated,
                 'types_created'   => $typesCreated,
                 'total_processed' => count($orderedItems),
@@ -558,14 +565,7 @@ final class SongImportService
     private function normalizeTitle(string $raw): string
     {
         $clean = trim(html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        if ($clean === '') {
-            return '';
-        }
-        // Si viene completamente en minúsculas, capitalizar la primera letra para verse bien en el Himnario
-        if ($clean === mb_strtolower($clean, 'UTF-8')) {
-            return mb_strtoupper(mb_substr($clean, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($clean, 1, null, 'UTF-8');
-        }
-        return $clean;
+        return $clean === '' ? '' : \App\Core\TextFormat::songTitle($clean);
     }
 
     private function formatDisplayLabel(string $raw): string
@@ -623,6 +623,27 @@ final class SongImportService
     }
 
     /** @return array<string, int> */
+    /** @return array<string, int> */
+    private function loadActiveIdentityMap(): array
+    {
+        $rows = $this->db->query(
+            'SELECT c.id, c.titulo, tc.nombre AS tipo_nombre
+             FROM cancion c
+             INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+             WHERE c.vigencia = 1 AND c.activo = 1'
+        )->fetchAll();
+        $map = [];
+        foreach ($rows as $row) {
+            $isMix = mb_strtolower(trim((string) $row['tipo_nombre']), 'UTF-8') === 'mix';
+            $key   = $this->buildIdentityKey((string) $row['titulo'], $isMix);
+            if (!isset($map[$key])) {
+                $map[$key] = (int) $row['id'];
+            }
+        }
+        return $map;
+    }
+
+    /** @return array<string, int> */
     private function loadActiveTitleMap(): array
     {
         $rows = $this->db->query(
@@ -633,9 +654,57 @@ final class SongImportService
         )->fetchAll();
         $map = [];
         foreach ($rows as $row) {
-            $map[mb_strtolower(trim((string) $row['titulo']), 'UTF-8')] = (int) $row['id'];
+            $norm = $this->normalizeComparableText((string) $row['titulo']);
+            if ($norm !== '' && !isset($map[$norm])) {
+                $map[$norm] = (int) $row['id'];
+            }
         }
         return $map;
+    }
+
+    private function buildIdentityKey(string $title, bool $isMix): string
+    {
+        return $this->normalizeComparableText($title) . '|' . ($isMix ? 'mix' : 'song');
+    }
+
+    private function normalizeComparableText(string $text): string
+    {
+        $lower = mb_strtolower(trim($text), 'UTF-8');
+        $noAccents = strtr($lower, [
+            'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a',
+            'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+            'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+            'ñ' => 'n',
+        ]);
+        $clean = (string) preg_replace('/[^a-z0-9\s]+/', ' ', $noAccents);
+        return trim((string) preg_replace('/\s+/', ' ', $clean));
+    }
+
+    /** @param array<string, int> $codeMap */
+    private function generateNextFreeCode(string $title, array $codeMap): string
+    {
+        $norm = $this->normalizeComparableText($title);
+        $letter = preg_match('/([a-z])/', $norm, $m) ? strtoupper($m[1]) : 'X';
+        $maxNum = 0;
+        $prefixLower = strtolower($letter);
+
+        foreach (array_keys($codeMap) as $existingCode) {
+            if (str_starts_with($existingCode, $prefixLower)) {
+                $numPart = substr($existingCode, 1);
+                if ($numPart !== '' && ctype_digit($numPart)) {
+                    $maxNum = max($maxNum, (int) $numPart);
+                }
+            }
+        }
+
+        do {
+            $maxNum++;
+            $candidate = $letter . str_pad((string) $maxNum, 4, '0', STR_PAD_LEFT);
+        } while (isset($codeMap[strtolower($candidate)]));
+
+        return $candidate;
     }
 
     private function createSongType(string $name, int $userId): int

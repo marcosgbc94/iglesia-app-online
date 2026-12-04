@@ -198,7 +198,7 @@ ob_start();
                                         <span class="hm-code-badge"><?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $item['id'], ENT_QUOTES, 'UTF-8') ?>"
                                            class="text-decoration-none text-dark fw-semibold text-truncate">
-                                            <?= htmlspecialchars($item['titulo'], ENT_QUOTES, 'UTF-8') ?>
+                                            <?= htmlspecialchars(\App\Core\TextFormat::songTitle((string) $item['titulo']), ENT_QUOTES, 'UTF-8') ?>
                                         </a>
                                     </div>
                                     <span class="badge rounded-pill text-bg-light border text-nowrap">
@@ -268,7 +268,7 @@ ob_start();
                                     <td>
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $rs['id'], ENT_QUOTES, 'UTF-8') ?>"
                                            class="text-decoration-none text-dark fw-semibold small">
-                                            <?= htmlspecialchars($rs['titulo'], ENT_QUOTES, 'UTF-8') ?>
+                                            <?= htmlspecialchars(\App\Core\TextFormat::songTitle((string) $rs['titulo']), ENT_QUOTES, 'UTF-8') ?>
                                         </a>
                                     </td>
                                     <td class="text-end text-nowrap">

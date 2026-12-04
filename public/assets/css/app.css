@@ -213,6 +213,7 @@ body {
     white-space: nowrap;
 }
 
+.table > tbody th,
 .table > tbody td {
     padding: 0.75rem 0.85rem;
     border-bottom-color: #f1f5f9;
@@ -249,13 +250,30 @@ body {
 }
 
 .hm-song-title-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     color: var(--hm-ink);
     transition: color 0.14s ease;
+}
+
+.hm-song-title-icon {
+    font-size: 0.92em;
+    color: var(--hm-primary);
+    opacity: 0.65;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
 .hm-song-title-link:hover {
     color: var(--hm-primary) !important;
     text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+
+.hm-song-title-link:hover .hm-song-title-icon {
+    opacity: 1;
+    transform: translateX(1px);
 }
 
 .hm-advanced-search-box {
@@ -845,6 +863,70 @@ body {
     background-color: #f8fafc;
 }
 
+/* Botones e indicadores de Favoritos */
+.hm-letter-btn.hm-letter-fav {
+    padding: 0 0.72rem;
+    color: #be123c;
+    border-color: #fecdd3;
+    background-color: #fff1f2;
+}
+
+.hm-letter-btn.hm-letter-fav:hover:not(:disabled) {
+    background-color: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
+.hm-letter-btn.hm-letter-fav.active {
+    background-color: #e11d48;
+    border-color: #e11d48;
+    color: #ffffff;
+}
+
+.hm-fav-btn {
+    color: var(--hm-muted);
+    border-color: var(--hm-border);
+    background-color: transparent;
+    transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+}
+
+.hm-fav-btn:hover,
+.hm-fav-btn.is-favorite {
+    color: #e11d48;
+    border-color: #fda4af;
+    background-color: #fff1f2;
+}
+
+.hm-fav-btn.is-favorite:hover {
+    color: #be123c;
+    border-color: #fb7185;
+    background-color: #ffe4e6;
+}
+
+.hm-fav-toggle-btn {
+    color: var(--hm-muted);
+    border-color: var(--hm-border);
+    background-color: var(--hm-surface);
+}
+
+.hm-fav-toggle-btn:hover {
+    color: #e11d48;
+    border-color: #fda4af;
+    background-color: #fff1f2;
+}
+
+.hm-fav-toggle-btn.is-favorite {
+    color: #ffffff;
+    border-color: #e11d48;
+    background-color: #e11d48;
+}
+
+.hm-fav-toggle-btn.is-favorite:hover {
+    color: #ffffff;
+    border-color: #be123c;
+    background-color: #be123c;
+}
+
 /* Tarjetas y gráficos de Estadísticas */
 .hm-kpi-icon {
     width: 44px;
@@ -1044,6 +1126,7 @@ body.has-live-dock {
     border-bottom-color: var(--hm-border);
 }
 
+[data-bs-theme="dark"] .table > tbody th,
 [data-bs-theme="dark"] .table > tbody td {
     border-bottom-color: #1e293b;
 }
@@ -1135,6 +1218,49 @@ body.has-live-dock {
 
 [data-bs-theme="dark"] .hm-letter-btn:disabled {
     background-color: #0f172a;
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-fav {
+    color: #fda4af;
+    border-color: rgba(244, 63, 94, 0.38);
+    background-color: rgba(225, 29, 72, 0.14);
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-fav:hover:not(:disabled) {
+    background-color: rgba(225, 29, 72, 0.24);
+    border-color: rgba(244, 63, 94, 0.55);
+    color: #fecdd3;
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-fav.active {
+    background-color: #e11d48;
+    border-color: #e11d48;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .hm-fav-btn:hover,
+[data-bs-theme="dark"] .hm-fav-btn.is-favorite {
+    color: #fb7185;
+    border-color: rgba(244, 63, 94, 0.45);
+    background-color: rgba(225, 29, 72, 0.16);
+}
+
+[data-bs-theme="dark"] .hm-fav-toggle-btn {
+    background-color: #111827;
+    border-color: #334155;
+    color: var(--hm-muted);
+}
+
+[data-bs-theme="dark"] .hm-fav-toggle-btn:hover {
+    color: #fb7185;
+    border-color: rgba(244, 63, 94, 0.45);
+    background-color: rgba(225, 29, 72, 0.16);
+}
+
+[data-bs-theme="dark"] .hm-fav-toggle-btn.is-favorite {
+    color: #ffffff;
+    border-color: #e11d48;
+    background-color: #e11d48;
 }
 
 [data-bs-theme="dark"] .hm-instance-pill {
@@ -1290,6 +1416,7 @@ body.has-live-dock {
     }
 
     .hm-list-table > thead th,
+    .hm-list-table > tbody th,
     .hm-list-table > tbody td {
         padding: 0.6rem 0.65rem;
     }

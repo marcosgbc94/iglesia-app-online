@@ -18,6 +18,7 @@ final class BackupService
     private const TABLES = [
         'rol',
         'usuario',
+        'iglesia',
         'parametro',
         'biblia',
         'tipo_cancion',
@@ -26,6 +27,7 @@ final class BackupService
         'cancion',
         'autor_cancion',
         'cancion_mix',
+        'cancion_favorito',
     ];
 
     public function __construct()
@@ -157,7 +159,7 @@ final class BackupService
     {
         $tablesToExport = $includeUsers
             ? self::TABLES
-            : ['parametro', 'biblia', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
+            : ['iglesia', 'parametro', 'biblia', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
 
         $lines = [];
         $lines[] = '-- ==========================================================';

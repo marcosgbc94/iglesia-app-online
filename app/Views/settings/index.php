@@ -165,11 +165,14 @@ ob_start();
                     </div>
 
                     <div class="mb-3">
-                        <label for="duplicate_mode" class="form-label small fw-semibold">Si el código ya existe en la BD</label>
+                        <label for="duplicate_mode" class="form-label small fw-semibold">Si la canción ya existe (unificación por título)</label>
                         <select class="form-select form-select-sm" id="duplicate_mode" name="duplicate_mode">
                             <option value="skip" selected>Omitir canción existente (recomendado)</option>
-                            <option value="update">Actualizar canción existente</option>
+                            <option value="update">Actualizar canción existente (conservar código actual)</option>
                         </select>
+                        <div class="form-text">
+                            Unifica por título (ignorando tildes, mayúsculas y signos, separando Mix de canciones individuales). Si una canción nueva trae un código ya ocupado por otra distinta, se le asigna automáticamente el siguiente código libre.
+                        </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary btn-sm">
@@ -178,6 +181,46 @@ ob_start();
                 </form>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Sección de Iglesia / Control del Sistema (registro único, solo Administrador) -->
+<div class="card mt-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Control del Sistema</span>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#churchModal">
+            <i class="bi bi-pencil-square me-1"></i><?= !empty($church) ? 'Editar Datos' : 'Configurar Iglesia' ?>
+        </button>
+    </div>
+    <div class="table-responsive hm-table-scroll">
+        <table class="table align-middle mb-0 hm-list-table">
+            <tbody>
+                <?php if (empty($church)): ?>
+                    <tr>
+                        <td class="text-center text-muted py-4">
+                            Aún no has configurado los datos de tu iglesia. Presiona <strong>Configurar Iglesia</strong> para registrarlos.
+                        </td>
+                    </tr>
+                <?php else: ?>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap" style="width: 240px;">Nombre</th>
+                        <td><?= htmlspecialchars((string) $church['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Dirección</th>
+                        <td><?= !empty($church['direccion']) ? htmlspecialchars((string) $church['direccion'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Pastores / Persona a Cargo</th>
+                        <td><?= !empty($church['pastor']) ? htmlspecialchars((string) $church['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Observaciones</th>
+                        <td><?= !empty($church['obs']) ? nl2br(htmlspecialchars((string) $church['obs'], ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 
@@ -310,7 +353,54 @@ ob_start();
     </div>
 </div>
 
+<!-- Modal Datos de la Iglesia (registro único) -->
+<div class="modal fade" id="churchModal" tabindex="-1" aria-labelledby="churchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= htmlspecialchars($baseUrl . '/churches/save', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="modal-content">
+            <?= \App\Core\Csrf::field() ?>
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="churchModalLabel">
+                    <i class="bi bi-building me-2 text-primary"></i>Datos de la Iglesia
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="church_nombre" class="form-label small fw-semibold">Nombre de la Iglesia *</label>
+                    <input type="text" class="form-control" id="church_nombre" name="nombre" maxlength="160" required
+                           placeholder="Ej: Iglesia Evangélica Central"
+                           value="<?= htmlspecialchars((string) ($church['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="mb-3">
+                    <label for="church_direccion" class="form-label small fw-semibold">Dirección</label>
+                    <input type="text" class="form-control" id="church_direccion" name="direccion" maxlength="200"
+                           placeholder="Ej: Av. Principal #123, La Serena"
+                           value="<?= htmlspecialchars((string) ($church['direccion'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="mb-3">
+                    <label for="church_pastor" class="form-label small fw-semibold">Pastores o Persona a Cargo</label>
+                    <input type="text" class="form-control" id="church_pastor" name="pastor" maxlength="160"
+                           placeholder="Ej: Pastor Juan Pérez"
+                           value="<?= htmlspecialchars((string) ($church['pastor'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="mb-0">
+                    <label for="church_obs" class="form-label small fw-semibold">Observaciones</label>
+                    <textarea class="form-control" id="church_obs" name="obs" rows="3" maxlength="200"
+                              placeholder="Notas adicionales, horarios o contacto..."><?= htmlspecialchars((string) ($church['obs'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-save me-1"></i>Guardar Datos
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+
 document.querySelectorAll('.param-color-picker').forEach(picker => {
     const textInput = picker.parentElement?.querySelector('.param-color-text');
     if (!textInput) return;

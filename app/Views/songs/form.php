@@ -55,42 +55,7 @@ foreach ($groupedAuthors as &$authorsInGroup) {
 }
 unset($authorsInGroup);
 
-// Formatear títulos con mayúscula inicial respetando conectores cortos en español
-$minorWords = [
-    'y', 'e', 'o', 'u', 'ni', 'a', 'al', 'de', 'del', 'el', 'la', 'las', 'los', 'lo',
-    'en', 'con', 'sin', 'por', 'para', 'un', 'una', 'unos', 'unas', 'que', 'se',
-];
-$formatSongTitle = static function (string $rawTitle) use ($minorWords): string {
-    $trimmed = trim($rawTitle);
-    if ($trimmed === '') {
-        return '';
-    }
-    $tokens = preg_split('/(\s+)/u', $trimmed, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$trimmed];
-    $wordIdx = 0;
-    $out = '';
-    foreach ($tokens as $tok) {
-        if ($tok === '' || preg_match('/^\s+$/u', $tok)) {
-            $out .= $tok;
-            continue;
-        }
-        if (preg_match('/^([¡¿(\[\{"“‘\x27]*)(.+)$/u', $tok, $m)) {
-            $lead = $m[1];
-            $core = $m[2];
-        } else {
-            $lead = '';
-            $core = $tok;
-        }
-        $lower = mb_strtolower($core, 'UTF-8');
-        $cleanWord = trim($lower, ",.;:!?)]}\"”’'");
-        if ($wordIdx > 0 && in_array($cleanWord, $minorWords, true)) {
-            $out .= $lead . $lower;
-        } else {
-            $out .= $lead . mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
-        }
-        $wordIdx++;
-    }
-    return $out;
-};
+$formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
 
 // Preparar canciones hijas iniciales si la canción es un Mix en modo edición
 $initialMix = [];
@@ -114,9 +79,22 @@ ob_start();
         <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Canción (v' . (int) $song['version'] . ')' : 'Nueva Canción' ?>
     </h1>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
-        <i class="bi bi-arrow-left"></i>
-    </a>
+    <div class="d-flex align-items-center gap-2">
+        <?php if ($isEdit): ?>
+            <button type="button"
+                    id="btnToggleSongFavorite"
+                    class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
+                    data-song-id="<?= (int) $song['id'] ?>"
+                    aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>"
+                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
+                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?> me-1"></i>
+                <span class="hm-fav-label"><?= !empty($isFavorite) ? 'Favorita' : 'Favorito' ?></span>
+            </button>
+        <?php endif; ?>
+        <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+    </div>
 </div>
 
 <?php if (!empty($error)): ?>
@@ -139,7 +117,7 @@ ob_start();
                     <label for="titulo" class="form-label small fw-semibold">Título *</label>
                     <input type="text" class="form-control" id="titulo" name="titulo"
                            maxlength="200" required placeholder="Ej: ¡Cuán grande es Él!"
-                           value="<?= htmlspecialchars($song['titulo'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                           value="<?= htmlspecialchars($isEdit ? $formatSongTitle((string) ($song['titulo'] ?? '')) : '', ENT_QUOTES, 'UTF-8') ?>">
                 </div>
             </div>
 
@@ -1136,7 +1114,44 @@ ob_start();
 
     // 7. Creación rápida de autor vía modal sin perder el formulario actual
     const QUICK_AUTHOR_URL = <?= json_encode($baseUrl . '/authors/quick-store', $jsonFlags) ?>;
+    const FAVORITE_URL     = <?= json_encode($isEdit ? ($baseUrl . '/songs/favorite/' . (int) $song['id']) : '', $jsonFlags) ?>;
     const CSRF_TOKEN       = <?= json_encode(\App\Core\Csrf::token(), $jsonFlags) ?>;
+
+    // 7a. Botón de favorito en pantalla de edición (guardado inmediato sin perder cambios del formulario)
+    const btnToggleSongFavorite = document.getElementById('btnToggleSongFavorite');
+    btnToggleSongFavorite?.addEventListener('click', async () => {
+        if (!FAVORITE_URL || btnToggleSongFavorite.disabled) return;
+        btnToggleSongFavorite.disabled = true;
+        try {
+            const formData = new FormData();
+            formData.append('_token', CSRF_TOKEN);
+
+            const res = await fetch(FAVORITE_URL, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) return;
+
+            const isFav = Boolean(data.is_favorite);
+            btnToggleSongFavorite.classList.toggle('is-favorite', isFav);
+            btnToggleSongFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+            btnToggleSongFavorite.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+            const icon = btnToggleSongFavorite.querySelector('i');
+            if (icon) {
+                icon.className = isFav ? 'bi bi-heart-fill me-1' : 'bi bi-heart me-1';
+            }
+            const label = btnToggleSongFavorite.querySelector('.hm-fav-label');
+            if (label) {
+                label.textContent = isFav ? 'Favorita' : 'Favorito';
+            }
+        } catch {
+            // Ignorar error transitorio de red
+        } finally {
+            btnToggleSongFavorite.disabled = false;
+        }
+    });
     const quickAuthorModal = document.getElementById('quickAuthorModal');
     const quickAuthorForm  = document.getElementById('quickAuthorForm');
     const quickAuthorName  = document.getElementById('quickAuthorName');

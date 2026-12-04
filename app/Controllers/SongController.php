@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Controller;
+use App\Core\TextFormat;
 use App\Services\SongService;
 use RuntimeException;
 
@@ -19,11 +20,13 @@ final class SongController extends Controller
         $isAdmin      = Auth::hasRole(['Administrador']);
         $showDeleted  = $isAdmin && (($_GET['eliminadas'] ?? '') === '1');
         $deletedCount = $isAdmin ? $service->countDeletedSongs() : 0;
+        $favoriteIds  = $showDeleted ? [] : $service->getUserFavoriteSongIds((int) Auth::id());
 
         $this->view('songs/index', [
             'title'        => $showDeleted ? 'Canciones Eliminadas' : 'Himnario',
             'user'         => Auth::user(),
             'songs'        => $showDeleted ? $service->listDeletedSongs() : $service->listSongs(),
+            'favoriteIds'  => $favoriteIds,
             'showDeleted'  => $showDeleted,
             'deletedCount' => $deletedCount,
             'success'      => $this->pullFlash('flash_success'),
@@ -62,6 +65,7 @@ final class SongController extends Controller
             'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
             'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
             'projectorConfig'     => $service->getProjectorConfig(),
+            'isFavorite'          => false,
             'error'               => $this->pullFlash('flash_error'),
         ]);
     }
@@ -88,9 +92,10 @@ final class SongController extends Controller
         $songId = (int) $id;
 
         try {
-            $service  = new SongService();
-            $song     = $service->getSongForEdit($songId);
-            $catalogs = $service->getFormCatalogs($songId);
+            $service    = new SongService();
+            $song       = $service->getSongForEdit($songId);
+            $catalogs   = $service->getFormCatalogs($songId);
+            $isFavorite = $service->isFavorite((int) Auth::id(), $songId);
 
             $this->view('songs/form', [
                 'title'               => 'Editar Canción',
@@ -103,6 +108,7 @@ final class SongController extends Controller
                 'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
                 'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
                 'projectorConfig'     => $service->getProjectorConfig(),
+                'isFavorite'          => $isFavorite,
                 'error'               => $this->pullFlash('flash_error'),
             ]);
         } catch (RuntimeException $e) {
@@ -154,13 +160,40 @@ final class SongController extends Controller
             $service = new SongService();
             $song    = $service->restoreSong($songId, Auth::id());
 
-            $_SESSION['flash_success'] = 'Canción "' . $song['titulo'] . '" restablecida correctamente.';
+            $_SESSION['flash_success'] = 'Canción "' . TextFormat::songTitle((string) $song['titulo']) . '" restablecida correctamente.';
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
         }
 
         $redirectTo = (($_POST['redirect'] ?? '') === 'deleted') ? '/songs?eliminadas=1' : '/songs';
         $this->redirect($redirectTo);
+    }
+
+    public function toggleFavorite(string $id): void
+    {
+        Auth::requireLogin();
+        header('Content-Type: application/json; charset=utf-8');
+
+        $songId = (int) $id;
+        $userId = (int) Auth::id();
+
+        try {
+            $service = new SongService();
+            $result  = $service->toggleFavorite($songId, $userId);
+
+            echo json_encode([
+                'ok'          => true,
+                'song_id'     => $result['song_id'],
+                'is_favorite' => $result['is_favorite'],
+            ], JSON_UNESCAPED_UNICODE);
+        } catch (RuntimeException $e) {
+            http_response_code(404);
+            echo json_encode([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
     }
 
     public function slides(string $id): void
@@ -174,11 +207,12 @@ final class SongController extends Controller
             $service->registerView($songId);
 
             $this->view('songs/slides', [
-                'title'           => 'Diapositivas: ' . $payload['song']['titulo'],
+                'title'           => 'Diapositivas: ' . TextFormat::songTitle((string) $payload['song']['titulo']),
                 'user'            => Auth::user(),
                 'song'            => $payload['song'],
                 'isMix'           => $payload['is_mix'],
                 'slides'          => $payload['slides'],
+                'isFavorite'      => $service->isFavorite((int) Auth::id(), $songId),
                 'praiseExport'    => $service->buildWindowDataExport([$songId], false),
                 'projectorConfig' => $service->getProjectorConfig(),
             ]);

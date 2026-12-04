@@ -12,41 +12,7 @@ $config     = $projectorConfig ?? [
     'font_size'  => 68,
 ];
 
-$minorWords = [
-    'y', 'e', 'o', 'u', 'ni', 'a', 'al', 'de', 'del', 'el', 'la', 'las', 'los', 'lo',
-    'en', 'con', 'sin', 'por', 'para', 'un', 'una', 'unos', 'unas', 'que', 'se',
-];
-$formatSongTitle = static function (string $rawTitle) use ($minorWords): string {
-    $trimmed = trim($rawTitle);
-    if ($trimmed === '') {
-        return '';
-    }
-    $tokens = preg_split('/(\s+)/u', $trimmed, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$trimmed];
-    $wordIdx = 0;
-    $out = '';
-    foreach ($tokens as $tok) {
-        if ($tok === '' || preg_match('/^\s+$/u', $tok)) {
-            $out .= $tok;
-            continue;
-        }
-        if (preg_match('/^([¡¿(\[\{"“‘\x27]*)(.+)$/u', $tok, $m)) {
-            $lead = $m[1];
-            $core = $m[2];
-        } else {
-            $lead = '';
-            $core = $tok;
-        }
-        $lower = mb_strtolower($core, 'UTF-8');
-        $cleanWord = trim($lower, ",.;:!?)]}\"”’'");
-        if ($wordIdx > 0 && in_array($cleanWord, $minorWords, true)) {
-            $out .= $lead . $lower;
-        } else {
-            $out .= $lead . mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
-        }
-        $wordIdx++;
-    }
-    return $out;
-};
+$formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
 
 $formattedTitle = $formatSongTitle((string) ($song['titulo'] ?? ''));
 $formattedSlides = array_map(static function (array $s) use ($formatSongTitle): array {
@@ -99,6 +65,16 @@ ob_start();
     </div>
 
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <?php if (!$isDeletedSong): ?>
+            <button type="button"
+                    id="btnToggleSlideFavorite"
+                    class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
+                    aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>"
+                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
+                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?> me-1"></i>
+                <span class="hm-fav-label"><?= !empty($isFavorite) ? 'Favorita' : 'Favorito' ?></span>
+            </button>
+        <?php endif; ?>
         <?php if ($isDeletedSong && $isAdmin): ?>
             <form action="<?= htmlspecialchars($baseUrl . '/songs/restore/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0"
                   onsubmit="return confirm('¿Restablecer esta canción al himnario activo?');">
@@ -924,6 +900,44 @@ $modifierLabel = $modifierName !== ''
         try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
         try { syncChannel?.postMessage({ type: 'CLEAR_SCREEN', timestamp: Date.now() }); } catch {}
     }
+
+    const FAVORITE_URL           = <?= json_encode($baseUrl . '/songs/favorite/' . (int) $song['id'], $jsonFlags) ?>;
+    const CSRF_TOKEN             = <?= json_encode(\App\Core\Csrf::token(), $jsonFlags) ?>;
+    const btnToggleSlideFavorite = document.getElementById('btnToggleSlideFavorite');
+
+    btnToggleSlideFavorite?.addEventListener('click', async () => {
+        if (btnToggleSlideFavorite.disabled) return;
+        btnToggleSlideFavorite.disabled = true;
+        try {
+            const formData = new FormData();
+            formData.append('_token', CSRF_TOKEN);
+
+            const res = await fetch(FAVORITE_URL, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) return;
+
+            const isFav = Boolean(data.is_favorite);
+            btnToggleSlideFavorite.classList.toggle('is-favorite', isFav);
+            btnToggleSlideFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+            btnToggleSlideFavorite.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+            const icon = btnToggleSlideFavorite.querySelector('i');
+            if (icon) {
+                icon.className = isFav ? 'bi bi-heart-fill me-1' : 'bi bi-heart me-1';
+            }
+            const label = btnToggleSlideFavorite.querySelector('.hm-fav-label');
+            if (label) {
+                label.textContent = isFav ? 'Favorita' : 'Favorito';
+            }
+        } catch {
+            // Ignorar error transitorio de red
+        } finally {
+            btnToggleSlideFavorite.disabled = false;
+        }
+    });
 
     window.addEventListener('beforeunload', clearExternalScreenIfThisSongLive);
     window.addEventListener('pagehide', clearExternalScreenIfThisSongLive);

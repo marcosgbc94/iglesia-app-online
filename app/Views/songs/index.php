@@ -5,8 +5,15 @@ $canEdit       = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
 $currentUserId = \App\Core\Auth::id();
 $showDeleted   = !empty($showDeleted) && $isAdmin;
-$deletedCount  = (int) ($deletedCount ?? 0);
-$showBulkCol   = $isAdmin && !$showDeleted;
+$deletedCount   = (int) ($deletedCount ?? 0);
+$showBulkCol    = $isAdmin && !$showDeleted;
+$favoriteMap    = array_flip(array_map('intval', $favoriteIds ?? []));
+$favoritesCount = 0;
+foreach ($songs as $songCheck) {
+    if (isset($favoriteMap[(int) ($songCheck['id'] ?? 0)])) {
+        $favoritesCount++;
+    }
+}
 
 $alphabet = range('A', 'Z');
 $letterCounts = [];
@@ -17,42 +24,7 @@ foreach ($songs as $songItem) {
     }
 }
 
-$minorWords = [
-    'y', 'e', 'o', 'u', 'ni', 'a', 'al', 'de', 'del', 'el', 'la', 'las', 'los', 'lo',
-    'en', 'con', 'sin', 'por', 'para', 'un', 'una', 'unos', 'unas', 'que', 'se',
-];
-$formatSongTitle = static function (string $rawTitle) use ($minorWords): string {
-    $trimmed = trim($rawTitle);
-    if ($trimmed === '') {
-        return '';
-    }
-    $tokens = preg_split('/(\s+)/u', $trimmed, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$trimmed];
-    $wordIdx = 0;
-    $out = '';
-    foreach ($tokens as $tok) {
-        if ($tok === '' || preg_match('/^\s+$/u', $tok)) {
-            $out .= $tok;
-            continue;
-        }
-        // Separar signos iniciales (¡, ¿, (, ", “) de la palabra real
-        if (preg_match('/^([¡¿(\[\{"“‘\x27]*)(.+)$/u', $tok, $m)) {
-            $lead = $m[1];
-            $core = $m[2];
-        } else {
-            $lead = '';
-            $core = $tok;
-        }
-        $lower = mb_strtolower($core, 'UTF-8');
-        $cleanWord = trim($lower, ",.;:!?)]}\"”’'");
-        if ($wordIdx > 0 && in_array($cleanWord, $minorWords, true)) {
-            $out .= $lead . $lower;
-        } else {
-            $out .= $lead . mb_strtoupper(mb_substr($lower, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($lower, 1, null, 'UTF-8');
-        }
-        $wordIdx++;
-    }
-    return $out;
-};
+$formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
 ob_start();
 ?>
 
@@ -180,9 +152,18 @@ ob_start();
             <p id="advancedSearchStatus" class="small text-muted mt-2 mb-0 d-none"></p>
         </div>
 
-        <!-- Filtro rápido por letra inicial del código -->
-        <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código">
+        <!-- Filtro rápido por letra inicial del código y favoritos -->
+        <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código o favoritos">
             <button type="button" class="hm-letter-btn hm-letter-all active" data-letter="">Todas</button>
+            <?php if (!$showDeleted): ?>
+                <button type="button"
+                        id="btnFilterFavorites"
+                        class="hm-letter-btn hm-letter-fav"
+                        title="Mostrar solo mis canciones favoritas"
+                        aria-pressed="false">
+                    <i class="bi bi-heart-fill me-1"></i>Favoritos <span id="favoritesFilterCount" class="ms-1 opacity-75">(<?= $favoritesCount ?>)</span>
+                </button>
+            <?php endif; ?>
             <?php foreach ($alphabet as $letter): ?>
                 <?php
                 $count = $letterCounts[$letter] ?? 0;
@@ -234,10 +215,14 @@ ob_start();
                         </tr>
                     <?php else: ?>
                         <?php foreach ($songs as $s): ?>
-                            <?php $codeLetter = strtoupper(substr(trim((string) ($s['codigo'] ?? '')), 0, 1)); ?>
+                            <?php
+                            $codeLetter = strtoupper(substr(trim((string) ($s['codigo'] ?? '')), 0, 1));
+                            $isFav      = !$showDeleted && isset($favoriteMap[(int) $s['id']]);
+                            ?>
                             <tr class="song-row"
                                 data-song-id="<?= (int) $s['id'] ?>"
-                                data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>">
+                                data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
+                                data-is-favorite="<?= $isFav ? '1' : '0' ?>">
                                 <?php if ($showBulkCol): ?>
                                     <td class="text-center">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
@@ -249,8 +234,10 @@ ob_start();
                                 <td>
                                     <div class="fw-semibold">
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                           class="hm-song-title-link text-decoration-none">
-                                            <?= htmlspecialchars($formatSongTitle((string) $s['titulo']), ENT_QUOTES, 'UTF-8') ?>
+                                           class="hm-song-title-link text-decoration-none"
+                                           title="Abrir presentación">
+                                            <i class="bi bi-easel hm-song-title-icon" aria-hidden="true"></i>
+                                            <span><?= htmlspecialchars($formatSongTitle((string) $s['titulo']), ENT_QUOTES, 'UTF-8') ?></span>
                                         </a>
                                     </div>
                                     <div class="hm-lyrics-match-snippet small text-primary-emphasis fst-italic mt-1 d-none"></div>
@@ -280,10 +267,15 @@ ob_start();
                                 </td>
                                 <td class="text-end text-nowrap">
                                     <div class="d-inline-flex gap-1">
-                                        <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                           class="btn btn-outline-success btn-sm" title="Ver diapositivas">
-                                            <i class="bi bi-easel"></i>
-                                        </a>
+                                        <?php if (!$showDeleted): ?>
+                                            <button type="button"
+                                                    class="btn btn-sm hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
+                                                    data-fav-song-id="<?= (int) $s['id'] ?>"
+                                                    aria-pressed="<?= $isFav ? 'true' : 'false' ?>"
+                                                    title="<?= $isFav ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
+                                                <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
+                                            </button>
+                                        <?php endif; ?>
 
                                         <?php if ($showDeleted && $isAdmin): ?>
                                             <button type="submit"
@@ -374,29 +366,34 @@ ob_start();
 
 <script>
 (() => {
-    const PAGE_SIZE_KEY     = 'himnario_songs_page_size';
-    const SEARCH_LYRICS_URL = <?= json_encode($baseUrl . '/songs/search-lyrics', JSON_UNESCAPED_SLASHES) ?>;
-    const searchInput       = document.getElementById('songSearch');
-    const btnToggleAdv      = document.getElementById('btnToggleAdvancedSearch');
-    const advPanel          = document.getElementById('advancedSearchPanel');
-    const advInput          = document.getElementById('advancedLyricsInput');
-    const btnRunAdv         = document.getElementById('btnRunAdvancedSearch');
-    const btnClearAdv       = document.getElementById('btnClearAdvancedSearch');
-    const advStatus         = document.getElementById('advancedSearchStatus');
-    const selectAllCheckbox = document.getElementById('selectAllVisible');
-    const btnExportSelected = document.getElementById('btnExportSelected');
-    const selectedCountSpan = document.getElementById('selectedCount');
-    const visibleSongsCount = document.getElementById('visibleSongsCount');
-    const noResultsRow      = document.getElementById('noResultsRow');
-    const paginationFooter  = document.getElementById('songsPaginationFooter');
-    const paginationInfo    = document.getElementById('paginationInfo');
-    const paginationList    = document.getElementById('songsPagination');
-    const pageSizeSelect    = document.getElementById('pageSizeSelect');
-    const songRows          = Array.from(document.querySelectorAll('#songsTable tbody tr.song-row'));
-    const songCheckboxes    = Array.from(document.querySelectorAll('.song-checkbox'));
-    const letterButtons     = Array.from(document.querySelectorAll('.hm-letter-btn'));
+    const PAGE_SIZE_KEY        = 'himnario_songs_page_size';
+    const SEARCH_LYRICS_URL    = <?= json_encode($baseUrl . '/songs/search-lyrics', JSON_UNESCAPED_SLASHES) ?>;
+    const FAVORITE_URL_BASE    = <?= json_encode($baseUrl . '/songs/favorite/', JSON_UNESCAPED_SLASHES) ?>;
+    const CSRF_TOKEN           = <?= json_encode(\App\Core\Csrf::token(), JSON_UNESCAPED_SLASHES) ?>;
+    const searchInput          = document.getElementById('songSearch');
+    const btnToggleAdv         = document.getElementById('btnToggleAdvancedSearch');
+    const advPanel             = document.getElementById('advancedSearchPanel');
+    const advInput             = document.getElementById('advancedLyricsInput');
+    const btnRunAdv            = document.getElementById('btnRunAdvancedSearch');
+    const btnClearAdv          = document.getElementById('btnClearAdvancedSearch');
+    const advStatus            = document.getElementById('advancedSearchStatus');
+    const selectAllCheckbox    = document.getElementById('selectAllVisible');
+    const btnExportSelected    = document.getElementById('btnExportSelected');
+    const selectedCountSpan    = document.getElementById('selectedCount');
+    const visibleSongsCount    = document.getElementById('visibleSongsCount');
+    const noResultsRow         = document.getElementById('noResultsRow');
+    const paginationFooter     = document.getElementById('songsPaginationFooter');
+    const paginationInfo       = document.getElementById('paginationInfo');
+    const paginationList       = document.getElementById('songsPagination');
+    const pageSizeSelect       = document.getElementById('pageSizeSelect');
+    const btnFilterFavorites   = document.getElementById('btnFilterFavorites');
+    const favoritesFilterCount = document.getElementById('favoritesFilterCount');
+    const songRows             = Array.from(document.querySelectorAll('#songsTable tbody tr.song-row'));
+    const songCheckboxes       = Array.from(document.querySelectorAll('.song-checkbox'));
+    const letterButtons        = Array.from(document.querySelectorAll('.hm-letter-btn[data-letter]'));
 
     let activeLetter       = '';
+    let onlyFavorites      = false;
     let currentPage        = 1;
     let pageSize           = 20;
     let filteredRows       = [...songRows];
@@ -523,16 +520,39 @@ ob_start();
         renderPaginationControls(totalItems, totalPages);
     }
 
+    function syncFilterButtonsUI() {
+        letterButtons.forEach(b => {
+            const bLetter = b.dataset.letter || '';
+            if (bLetter === '') {
+                b.classList.toggle('active', activeLetter === '' && !onlyFavorites);
+            } else {
+                b.classList.toggle('active', bLetter === activeLetter);
+            }
+        });
+        if (btnFilterFavorites) {
+            btnFilterFavorites.classList.toggle('active', onlyFavorites);
+            btnFilterFavorites.setAttribute('aria-pressed', onlyFavorites ? 'true' : 'false');
+        }
+    }
+
+    function updateFavoritesCountBadge() {
+        if (!favoritesFilterCount) return;
+        const totalFavs = songRows.filter(row => row.dataset.isFavorite === '1').length;
+        favoritesFilterCount.textContent = `(${totalFavs})`;
+    }
+
     function applyFilters() {
         const term = (searchInput?.value || '').toLowerCase().trim();
 
         filteredRows = songRows.filter(row => {
             const songId        = row.dataset.songId || '';
             const rowLetter     = (row.dataset.codeLetter || '').toUpperCase();
+            const isFavorite    = row.dataset.isFavorite === '1';
             const matchesLetter = activeLetter === '' || rowLetter === activeLetter;
+            const matchesFav    = !onlyFavorites || isFavorite;
             const matchesText   = term === '' || row.textContent.toLowerCase().includes(term);
             const matchesAdv    = advancedMatchedIds === null || advancedMatchedIds.has(songId);
-            return matchesLetter && matchesText && matchesAdv;
+            return matchesLetter && matchesFav && matchesText && matchesAdv;
         });
 
         currentPage = 1;
@@ -623,14 +643,67 @@ ob_start();
     letterButtons.forEach(btn => {
         btn.addEventListener('click', () => {
             const letter = btn.dataset.letter || '';
-            activeLetter = (activeLetter === letter && letter !== '') ? '' : letter;
+            onlyFavorites = false;
+            if (letter === '') {
+                activeLetter = '';
+            } else {
+                activeLetter = (activeLetter === letter) ? '' : letter;
+            }
 
-            letterButtons.forEach(b => {
-                const bLetter = b.dataset.letter || '';
-                b.classList.toggle('active', bLetter === activeLetter);
-            });
-
+            syncFilterButtonsUI();
             applyFilters();
+        });
+    });
+
+    btnFilterFavorites?.addEventListener('click', () => {
+        onlyFavorites = !onlyFavorites;
+        if (onlyFavorites) {
+            activeLetter = '';
+        }
+        syncFilterButtonsUI();
+        applyFilters();
+    });
+
+    document.querySelectorAll('.hm-fav-btn[data-fav-song-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const songId = btn.dataset.favSongId || '';
+            if (!songId || btn.disabled) return;
+
+            btn.disabled = true;
+            try {
+                const formData = new FormData();
+                formData.append('_token', CSRF_TOKEN);
+
+                const res = await fetch(`${FAVORITE_URL_BASE}${encodeURIComponent(songId)}`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                    body: formData,
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) return;
+
+                const isFav = Boolean(data.is_favorite);
+                const row   = btn.closest('tr.song-row');
+                if (row) {
+                    row.dataset.isFavorite = isFav ? '1' : '0';
+                }
+                btn.classList.toggle('is-favorite', isFav);
+                btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+                btn.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+                const icon = btn.querySelector('i');
+                if (icon) {
+                    icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
+                }
+
+                updateFavoritesCountBadge();
+                if (onlyFavorites) {
+                    applyFilters();
+                }
+            } catch {
+                // Ignorar error transitorio de red
+            } finally {
+                btn.disabled = false;
+            }
         });
     });
 

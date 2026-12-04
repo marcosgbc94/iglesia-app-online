@@ -10,6 +10,7 @@ use App\Core\Logger;
 use App\Repositories\ParameterRepository;
 use App\Repositories\UserRepository;
 use App\Services\BibleService;
+use App\Services\ChurchService;
 use App\Services\SongImportService;
 use RuntimeException;
 use Throwable;
@@ -20,9 +21,10 @@ final class SettingsController extends Controller
     {
         Auth::requireRole(['Administrador']);
 
-        $paramRepo    = new ParameterRepository();
-        $userRepo     = new UserRepository();
-        $bibleService = new BibleService();
+        $paramRepo     = new ParameterRepository();
+        $userRepo      = new UserRepository();
+        $bibleService  = new BibleService();
+        $churchService = new ChurchService();
 
         $paramRepo->ensureDefault(
             'PROYECTOR_SALVAPANTALLAS',
@@ -36,6 +38,7 @@ final class SettingsController extends Controller
             'parameters' => $paramRepo->findAll(),
             'users'      => $userRepo->findAll(),
             'bibles'     => $bibleService->listBibles(),
+            'church'     => $churchService->getChurch(),
             'success'    => $this->pullFlash('flash_success'),
             'error'      => $this->pullFlash('flash_error'),
         ]);
@@ -126,6 +129,9 @@ final class SettingsController extends Controller
                 $stats['updated'] . ' ' . ($stats['updated'] === 1 ? 'actualizada' : 'actualizadas'),
                 $stats['skipped'] . ' ' . ($stats['skipped'] === 1 ? 'omitida' : 'omitidas'),
             ];
+            if (!empty($stats['recoded'])) {
+                $parts[] = $stats['recoded'] . ' ' . ($stats['recoded'] === 1 ? 'recodificada por conflicto' : 'recodificadas por conflicto');
+            }
             if ($stats['authors_created'] > 0) {
                 $parts[] = $stats['authors_created'] . ' ' . ($stats['authors_created'] === 1 ? 'autor nuevo' : 'autores nuevos');
             }

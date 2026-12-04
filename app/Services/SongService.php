@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\Auth;
 use App\Core\Logger;
+use App\Repositories\FavoriteRepository;
 use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
 use App\Repositories\UserRepository;
@@ -17,11 +18,47 @@ final class SongService
 
     private SongRepository $repo;
     private ParameterRepository $paramRepo;
+    private FavoriteRepository $favoriteRepo;
 
     public function __construct()
     {
-        $this->repo      = new SongRepository();
-        $this->paramRepo = new ParameterRepository();
+        $this->repo         = new SongRepository();
+        $this->paramRepo    = new ParameterRepository();
+        $this->favoriteRepo = new FavoriteRepository();
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getUserFavoriteSongIds(int $userId): array
+    {
+        return $this->favoriteRepo->findFavoriteSongIdsByUser($userId);
+    }
+
+    public function isFavorite(int $userId, int $songId): bool
+    {
+        return $this->favoriteRepo->isFavorite($userId, $songId);
+    }
+
+    public function toggleFavorite(int $songId, int $userId): array
+    {
+        $song = $this->repo->findById($songId);
+        if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
+            throw new RuntimeException('La canción solicitada no existe.');
+        }
+
+        $isFavorite = $this->favoriteRepo->toggle($userId, $songId);
+
+        Logger::info('Favorito de canción actualizado', [
+            'id_cancion' => $songId,
+            'usuario_id' => $userId,
+            'favorito'   => $isFavorite,
+        ]);
+
+        return [
+            'song_id'     => $songId,
+            'is_favorite' => $isFavorite,
+        ];
     }
 
     public function listSongs(): array
