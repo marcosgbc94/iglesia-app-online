@@ -127,9 +127,14 @@ ob_start();
                             <select class="form-select" id="id_tipo_cancion" name="id_tipo_cancion" required>
                                 <option value="">Seleccione...</option>
                                 <?php foreach ($types ?? [] as $type): ?>
-                                    <?php $isMixOption = mb_strtolower(trim($type['nombre']), 'UTF-8') === 'mix'; ?>
+                                    <?php
+                                    $typeNameLower = mb_strtolower(trim($type['nombre']), 'UTF-8');
+                                    $isMixOption   = $typeNameLower === 'mix';
+                                    $isNoteOption  = in_array($typeNameLower, ['nota', 'notas'], true);
+                                    ?>
                                     <option value="<?= (int) $type['id'] ?>"
                                             data-is-mix="<?= $isMixOption ? '1' : '0' ?>"
+                                            data-is-note="<?= $isNoteOption ? '1' : '0' ?>"
                                         <?= ((int) ($song['id_tipo_cancion'] ?? 0) === (int) $type['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($type['nombre'], ENT_QUOTES, 'UTF-8') ?>
                                     </option>
@@ -154,6 +159,81 @@ ob_start();
                     </div>
                 </div>
                 <div class="card-body">
+                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para canciones -->
+                    <div class="accordion hm-format-guide" id="lyricsGuideAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="lyricsGuideHeading">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#lyricsGuideBody" aria-expanded="false" aria-controls="lyricsGuideBody">
+                                    <i class="bi bi-lightbulb-fill me-2"></i>Cómo escribir correctamente las diapositivas
+                                </button>
+                            </h2>
+                            <div id="lyricsGuideBody" class="accordion-collapse collapse" aria-labelledby="lyricsGuideHeading" data-bs-parent="#lyricsGuideAccordion">
+                                <div class="accordion-body">
+                                    <div class="row g-3 align-items-center">
+                                        <div class="col-md-7">
+                                            <ol class="hm-format-guide-list">
+                                                <li><strong>No pegues toda la canción junta:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear una nueva diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por diapositiva.</li>
+                                                <li><strong>Títulos siempre entre corchetes:</strong> escribe <code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code> o <code>[PRE-CORO]</code> en la primera línea de la diapositiva (o usa el botón <strong>Marcar como título <code>[ ]</code></strong>).</li>
+                                                <li><strong>Repeticiones y revisión:</strong> rodea frases repetidas con <code>/ /</code> y <strong>revisa la Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
+                                            </ol>
+                                        </div>
+                                        <div class="col-md-5">
+                                            <div class="hm-format-example">
+                                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
+                                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo correcto:
+                                                </div>
+                                                <div><span class="hm-format-example-tag">[VERSO 1]</span></div>
+                                                <div>Señor mi Dios, al contemplar los cielos</div>
+                                                <div>El firmamento y las estrellas mil</div>
+                                                <div><span class="hm-format-example-blank">↵ Línea vacía = nueva diapositiva</span></div>
+                                                <div><span class="hm-format-example-tag">[CORO]</span></div>
+                                                <div><span class="hm-format-example-tag">/</span>Mi corazón entona la canción<span class="hm-format-example-tag">/</span></div>
+                                                <div>¡Cuán grande es Él!</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para Notas -->
+                    <div class="accordion hm-format-guide d-none" id="noteGuideAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="noteGuideHeading">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#noteGuideBody" aria-expanded="false" aria-controls="noteGuideBody">
+                                    <i class="bi bi-sticky-fill me-2"></i>Cómo escribir correctamente una Nota
+                                </button>
+                            </h2>
+                            <div id="noteGuideBody" class="accordion-collapse collapse" aria-labelledby="noteGuideHeading" data-bs-parent="#noteGuideAccordion">
+                                <div class="accordion-body">
+                                    <div class="row g-3 align-items-center">
+                                        <div class="col-md-7">
+                                            <ol class="hm-format-guide-list">
+                                                <li><strong>Solo muestra su contenido:</strong> al proyectar una Nota <strong>no se agrega portada inicial ni diapositiva de FIN</strong>; se proyecta directamente el texto que escribas.</li>
+                                                <li><strong>Divide mensajes largos:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear otra diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por pantalla para que se lea claro.</li>
+                                                <li><strong>Encabezado opcional y revisión:</strong> puedes destacar un título arriba entre corchetes (ej. <code>[AVISO]</code>, <code>[RECORDATORIO]</code>) y <strong>revisa la Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
+                                            </ol>
+                                        </div>
+                                        <div class="col-md-5">
+                                            <div class="hm-format-example">
+                                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
+                                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo de Nota:
+                                                </div>
+                                                <div><span class="hm-format-example-tag">[AVISO]</span></div>
+                                                <div>Reunión de oración este miércoles</div>
+                                                <div>a las 20:00 hrs en el templo.</div>
+                                                <div><span class="hm-format-example-blank">↵ Línea vacía = otra pantalla</span></div>
+                                                <div><span class="hm-format-example-tag">[RECORDATORIO]</span></div>
+                                                <div>Traer Biblia y cuaderno de notas.</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <label for="contenido" class="form-label small fw-semibold mb-0">Contenido (Estrofas / Coros) *</label>
                         <div class="hm-editor-toolbar d-flex flex-wrap gap-2" role="toolbar" aria-label="Herramientas de formato">
@@ -169,7 +249,7 @@ ob_start();
                     </div>
                     <textarea class="form-control font-monospace" id="contenido" name="contenido"
                               rows="16"
-                              placeholder="Escribe la primera estrofa aquí...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo es el Señor/"><?= htmlspecialchars($song['contenido'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                              placeholder="[VERSO 1]&#10;Escribe aquí la primera estrofa&#10;en 2 a 6 líneas...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo es el Señor/"><?= htmlspecialchars($song['contenido'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
 
                     <?php if ($maxChars > 0): ?>
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 small">
@@ -183,9 +263,7 @@ ob_start();
                         <div id="lineLimitWarning" class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-none" role="alert"></div>
                     <?php endif; ?>
 
-                    <div class="form-text">
-                        Usa <strong>Marcar como título</strong> para poner <code>[corchetes]</code> o presiona <strong>Repetir</strong> una o más veces para agregar <code>/slashes/</code> por lado (<code>/texto/</code>, <code>//texto//</code>).
-                    </div>
+                    <div id="structureWarning" class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-none" role="alert"></div>
                 </div>
             </div>
 
@@ -205,9 +283,26 @@ ob_start();
                     </div>
                 </div>
                 <div class="card-body">
-                    <p class="small text-muted mb-3">
-                        Agrega <strong>alabanzas existentes</strong> (puedes editar su letra solo para este Mix sin modificar la original) o crea una <strong>alabanza no existente</strong> propia del Mix. Puedes seguir agregando y reordenando todas las que necesites.
-                    </p>
+                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para armar un Mix -->
+                    <div class="accordion hm-format-guide" id="mixGuideAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="mixGuideHeading">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mixGuideBody" aria-expanded="false" aria-controls="mixGuideBody">
+                                    <i class="bi bi-lightbulb-fill me-2"></i>Cómo armar y formatear un Mix correctamente
+                                </button>
+                            </h2>
+                            <div id="mixGuideBody" class="accordion-collapse collapse" aria-labelledby="mixGuideHeading" data-bs-parent="#mixGuideAccordion">
+                                <div class="accordion-body">
+                                    <ol class="hm-format-guide-list">
+                                        <li><strong>Alabanzas existentes:</strong> busca por título, código o letra y presiona <strong>Agregar existente</strong>. Puedes adaptar o acortar su letra dentro del Mix <strong>sin modificar la canción original</strong> del himnario.</li>
+                                        <li><strong>Alabanzas no existentes:</strong> presiona <strong>Agregar alabanza no existente</strong> para incluir una canción que solo vivirá dentro de este Mix.</li>
+                                        <li><strong>Formato de diapositivas en cada alabanza:</strong> deja <strong>una línea vacía</strong> (<kbd>Enter</kbd> dos veces) para separar diapositivas (ideal <strong>2 a 6 líneas</strong> por diapositiva), pon los títulos entre corchetes (<code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code>) y usa <code>/ /</code> para repeticiones.</li>
+                                        <li><strong>Orden y revisión:</strong> ordena las alabanzas con las flechas <strong>↑ / ↓</strong> y revisa todas las diapositivas en la <strong>Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
+                                    </ol>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- Controles para agregar alabanza existente o nueva -->
                     <div class="border rounded-3 p-3 bg-light bg-opacity-50 mb-4">
@@ -482,6 +577,7 @@ ob_start();
     const currentLineCounter   = document.getElementById('currentLineCounter');
     const lineLimitWarning     = document.getElementById('lineLimitWarning');
     const lineLimitStatus      = document.getElementById('lineLimitStatus');
+    const structureWarning     = document.getElementById('structureWarning');
     const SONG_CONTENT_URL_BASE = <?= json_encode($baseUrl . '/songs/content/', $jsonFlags) ?>;
     const mixBuilderCard        = document.getElementById('mixBuilderCard');
     const mixSongSearch         = document.getElementById('mixSongSearch');
@@ -569,6 +665,70 @@ ob_start();
                 lineLimitStatus?.classList.add('d-none');
             }
         }
+    }
+
+    // 2b. Alertas inteligentes de estructura: slides muy largas y títulos sin [corchetes]
+    const unbracketedTitleRegex = /^(coro|pre[- ]?coro|estrofa|verso|puente|intro|introducci[oó]n|final|outro|interludio|tag|coda|refr[aá]n|bis|solo)(\s*\d+|\s*[IVX]+)?\s*:?$/i;
+
+    function updateStructureFeedback() {
+        if (!lyricsTextarea || !structureWarning) return;
+        const raw = lyricsTextarea.value || '';
+        if (raw.trim() === '') {
+            structureWarning.classList.add('d-none');
+            structureWarning.innerHTML = '';
+            return;
+        }
+
+        const issues = [];
+        const blocks = parseLyricsIntoSlideBlocks(raw);
+        const longSlides = [];
+        blocks.forEach((b, idx) => {
+            if (b.lines.length > 6) {
+                longSlides.push(`Diapositiva #${idx + 1} (${b.lines.length} líneas)`);
+            }
+        });
+        if (longSlides.length > 0) {
+            issues.push(
+                `<div><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Texto muy largo en una sola diapositiva:</strong> ${escapeHtml(longSlides.join(', '))}. Presiona <strong>Enter dos veces</strong> entre cada estrofa para dividirla en varias diapositivas (ideal 2 a 6 líneas).</div>`
+            );
+        }
+
+        const unbracketed = [];
+        raw.replace(/\r\n?/g, '\n').split('\n').forEach((line, idx) => {
+            const trimmed = line.trim();
+            if (trimmed !== '' && !isTitleLineText(trimmed) && unbracketedTitleRegex.test(trimmed)) {
+                unbracketed.push({ lineNum: idx + 1, text: trimmed });
+            }
+        });
+        if (unbracketed.length > 0) {
+            const sample = unbracketed.slice(0, 4).map(u => `Línea ${u.lineNum} (<code>${escapeHtml(u.text)}</code>)`).join(', ');
+            issues.push(
+                `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Posibles títulos sin corchetes:</strong> ${sample}. Escríbelos como <code>[CORO]</code> o <code>[VERSO 1]</code> para que destaquen en el proyector.</span><button type="button" id="btnAutoFixTitles" class="btn btn-warning btn-sm py-0 px-2 fw-semibold text-nowrap"><i class="bi bi-magic me-1"></i>Corregir títulos [ ]</button></div>`
+            );
+        }
+
+        if (issues.length > 0) {
+            structureWarning.innerHTML = `<div class="d-flex flex-column gap-2">${issues.join('')}</div>`;
+            structureWarning.classList.remove('d-none');
+            document.getElementById('btnAutoFixTitles')?.addEventListener('click', autoFixUnbracketedTitles);
+        } else {
+            structureWarning.classList.add('d-none');
+            structureWarning.innerHTML = '';
+        }
+    }
+
+    function autoFixUnbracketedTitles() {
+        if (!lyricsTextarea) return;
+        const fixed = lyricsTextarea.value.replace(/\r\n?/g, '\n').split('\n').map(line => {
+            const trimmed = line.trim();
+            if (trimmed !== '' && !isTitleLineText(trimmed) && unbracketedTitleRegex.test(trimmed)) {
+                const clean = trimmed.replace(/:+$/, '').trim().toUpperCase();
+                return `[${clean}]`;
+            }
+            return line;
+        }).join('\n');
+        lyricsTextarea.value = fixed;
+        handleLyricsUpdate(false);
     }
 
     // 3. Herramientas de formato: [TÍTULO] (toggle) y /repetición/ (acumulativo)
@@ -994,6 +1154,7 @@ ob_start();
     function handleLyricsUpdate(enforceLimit = false) {
         const hitLimit = enforceLimit ? enforceLineLengthOnInput() : false;
         updateLineLimitFeedback(hitLimit);
+        updateStructureFeedback();
         renderLiveSlidesPreview(false);
     }
 
@@ -1012,14 +1173,23 @@ ob_start();
     window.addEventListener('resize', () => renderLiveSlidesPreview(true));
     handleLyricsUpdate();
 
-    // 4. Mostrar/ocultar Letra vs Canciones del Mix según Tipo de Canción
+    // 4. Mostrar/ocultar Letra vs Canciones del Mix (y guía de Nota) según Tipo de Canción
+    const lyricsGuideAccordion = document.getElementById('lyricsGuideAccordion');
+    const noteGuideAccordion   = document.getElementById('noteGuideAccordion');
+
     function isMixSelected() {
         const opt = typeSelect?.options[typeSelect.selectedIndex];
         return opt?.dataset.isMix === '1';
     }
 
+    function isNoteSelected() {
+        const opt = typeSelect?.options[typeSelect.selectedIndex];
+        return opt?.dataset.isNote === '1';
+    }
+
     function syncTypeMode() {
-        const mixMode = isMixSelected();
+        const mixMode  = isMixSelected();
+        const noteMode = isNoteSelected();
 
         if (mixMode) {
             lyricsCard.classList.add('d-none');
@@ -1029,6 +1199,8 @@ ob_start();
             lyricsCard.classList.remove('d-none');
             lyricsTextarea.required = true;
             mixBuilderCard.classList.add('d-none');
+            lyricsGuideAccordion?.classList.toggle('d-none', noteMode);
+            noteGuideAccordion?.classList.toggle('d-none', !noteMode);
         }
 
         liveSlidesCol?.classList.remove('d-none');
