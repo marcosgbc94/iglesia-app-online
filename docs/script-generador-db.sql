@@ -177,7 +177,9 @@ CREATE TABLE `autor_cancion` (
 CREATE TABLE `cancion_mix` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `id_cancion_mix` INT NOT NULL,
-  `id_cancion` INT NOT NULL,
+  `id_cancion` INT DEFAULT NULL,
+  `titulo_custom` VARCHAR(200) DEFAULT NULL,
+  `contenido_custom` TEXT DEFAULT NULL,
   `orden` INT NOT NULL DEFAULT 0,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
@@ -191,7 +193,7 @@ CREATE TABLE `cancion_mix` (
   KEY `fk_mix_u_cre` (`usuario_cre`),
   KEY `fk_mix_u_mod` (`usuario_mod`),
   CONSTRAINT `fk_mix_cancion_mix` FOREIGN KEY (`id_cancion_mix`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_mix_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_mix_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_mix_u_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_mix_u_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

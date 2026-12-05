@@ -688,11 +688,18 @@ $modifierLabel = $modifierName !== ''
         if (btnPrev) btnPrev.disabled = currentIndex === 0;
         if (btnNext) btnNext.disabled = currentIndex === stageSlides.length - 1;
 
+        const isDesktop = window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
         document.querySelectorAll('.hm-slide-item').forEach((el, idx) => {
             const isActive = idx === currentIndex;
             el.classList.toggle('active', isActive);
-            if (isActive) {
-                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            if (isActive && isDesktop && thumbsList) {
+                const top    = el.offsetTop;
+                const bottom = top + el.offsetHeight;
+                if (top < thumbsList.scrollTop) {
+                    thumbsList.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+                } else if (bottom > thumbsList.scrollTop + thumbsList.clientHeight) {
+                    thumbsList.scrollTo({ top: bottom - thumbsList.clientHeight + 8, behavior: 'smooth' });
+                }
             }
         });
 

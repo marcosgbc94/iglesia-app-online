@@ -231,10 +231,6 @@ final class SongService
         $idTono    = ($idTonoRaw !== '' && (int) $idTonoRaw > 0) ? (int) $idTonoRaw : null;
         $contenido = trim((string) ($input['contenido'] ?? ''));
         $tipoId    = (int) ($input['id_tipo_cancion'] ?? 0);
-        $mixIds    = is_array($input['mix_songs'] ?? null)
-            ? array_values(array_filter(array_map('intval', $input['mix_songs']), static fn(int $id): bool => $id > 0))
-            : [];
-
         if ($titulo === '') {
             throw new RuntimeException('El título de la canción es obligatorio.');
         }
@@ -249,10 +245,12 @@ final class SongService
         }
 
         $isMixType = mb_strtolower(trim($typeName), 'UTF-8') === 'mix';
+        $mixItems  = [];
 
         if ($isMixType) {
-            if (empty($mixIds)) {
-                throw new RuntimeException('Debes seleccionar al menos una canción para el Mix.');
+            $mixItems = $this->parseMixItemsFromInput($input);
+            if (empty($mixItems)) {
+                throw new RuntimeException('Debes agregar al menos una alabanza para el Mix.');
             }
             $contenido = '';
         } else {
@@ -260,7 +258,6 @@ final class SongService
                 throw new RuntimeException('El contenido / letra de la canción no puede estar vacío.');
             }
             $this->validateLineLengths($contenido);
-            $mixIds = [];
         }
 
         // El código se genera automáticamente al crear y se conserva al editar
@@ -301,7 +298,76 @@ final class SongService
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
             ],
             'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
-            'mix_song_ids' => $mixIds,
+            'mix_song_ids' => $mixItems,
+        ];
+    }
+
+    private function parseMixItemsFromInput(array $input): array
+    {
+        $items = [];
+
+        if (is_array($input['mix_item_content'] ?? null) || is_array($input['mix_item_title'] ?? null) || is_array($input['mix_item_song_id'] ?? null)) {
+            $songIds  = is_array($input['mix_item_song_id'] ?? null) ? $input['mix_item_song_id'] : [];
+            $titles   = is_array($input['mix_item_title'] ?? null) ? $input['mix_item_title'] : [];
+            $contents = is_array($input['mix_item_content'] ?? null) ? $input['mix_item_content'] : [];
+            $count    = max(count($songIds), count($titles), count($contents));
+
+            for ($i = 0; $i < $count; $i++) {
+                $rawSongId = isset($songIds[$i]) ? (int) $songIds[$i] : 0;
+                $songId    = $rawSongId > 0 ? $rawSongId : null;
+                $itemTitle = trim((string) ($titles[$i] ?? ''));
+                $itemText  = trim((string) ($contents[$i] ?? ''));
+                $pos       = $i + 1;
+
+                if ($songId === null && $itemTitle === '') {
+                    throw new RuntimeException("La alabanza #{$pos} del Mix debe tener un nombre.");
+                }
+                if ($itemText === '') {
+                    $label = $itemTitle !== '' ? "\"{$itemTitle}\"" : "#{$pos}";
+                    throw new RuntimeException("La letra de la alabanza {$label} en el Mix no puede estar vacía.");
+                }
+                $this->validateLineLengths($itemText);
+
+                $items[] = [
+                    'id_cancion'       => $songId,
+                    'titulo_custom'    => $itemTitle !== '' ? mb_substr($itemTitle, 0, 200, 'UTF-8') : null,
+                    'contenido_custom' => $itemText,
+                ];
+            }
+
+            return $items;
+        }
+
+        // Compatibilidad con envíos simples heredados (mix_songs[])
+        if (is_array($input['mix_songs'] ?? null)) {
+            foreach ($input['mix_songs'] as $rawId) {
+                $id = (int) $rawId;
+                if ($id > 0) {
+                    $items[] = [
+                        'id_cancion'       => $id,
+                        'titulo_custom'    => null,
+                        'contenido_custom' => null,
+                    ];
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    public function getSongContentForMix(int $songId): array
+    {
+        $song = $this->repo->findById($songId);
+        if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
+            throw new RuntimeException('La alabanza seleccionada no existe.');
+        }
+
+        return [
+            'id'        => (int) $song['id'],
+            'codigo'    => (string) ($song['codigo'] ?? ''),
+            'titulo'    => (string) ($song['titulo'] ?? ''),
+            'tono'      => (string) ($song['tono'] ?? ''),
+            'contenido' => (string) ($song['contenido'] ?? ''),
         ];
     }
 
@@ -352,7 +418,7 @@ final class SongService
                 foreach ($blocks as $blockIndex => $block) {
                     $slides[] = [
                         'slide'        => $slideIndex++,
-                        'codigo'       => $child['codigo'],
+                        'codigo'       => trim((string) ($child['codigo'] ?? '')) !== '' ? $child['codigo'] : $song['codigo'],
                         'titulo'       => $child['titulo'],
                         'tono'         => $child['tono'],
                         'autores'      => $child['autores'] ?? '',

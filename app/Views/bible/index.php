@@ -827,11 +827,20 @@ ob_start();
         if (btnPrev) btnPrev.disabled = inst.currentVerseIndex === 0;
         if (btnNext) btnNext.disabled = inst.currentVerseIndex === inst.verses.length - 1;
 
+        const isDesktop = window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
         document.querySelectorAll('#chapterSlidesList .hm-slide-item').forEach((el, idx) => {
             const isActive = idx === inst.currentVerseIndex;
             el.classList.toggle('is-active-tmp', false);
             el.classList.toggle('active', isActive);
-            if (isActive) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            if (isActive && isDesktop && chapterSlidesList) {
+                const top    = el.offsetTop;
+                const bottom = top + el.offsetHeight;
+                if (top < chapterSlidesList.scrollTop) {
+                    chapterSlidesList.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+                } else if (bottom > chapterSlidesList.scrollTop + chapterSlidesList.clientHeight) {
+                    chapterSlidesList.scrollTo({ top: bottom - chapterSlidesList.clientHeight + 8, behavior: 'smooth' });
+                }
+            }
         });
 
         applyVerseFontSize();

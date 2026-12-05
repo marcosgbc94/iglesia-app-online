@@ -10,11 +10,36 @@ use Throwable;
 
 final class SongRepository
 {
+    private static bool $mixColumnsEnsured = false;
     private PDO $db;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
+        $this->ensureMixColumns();
+    }
+
+    private function ensureMixColumns(): void
+    {
+        if (self::$mixColumnsEnsured) {
+            return;
+        }
+
+        try {
+            $col = $this->db->query("SHOW COLUMNS FROM cancion_mix LIKE 'contenido_custom'")->fetch();
+            if ($col === false) {
+                $this->db->exec(
+                    'ALTER TABLE `cancion_mix`
+                     MODIFY COLUMN `id_cancion` INT DEFAULT NULL,
+                     ADD COLUMN `titulo_custom` VARCHAR(200) DEFAULT NULL AFTER `id_cancion`,
+                     ADD COLUMN `contenido_custom` TEXT DEFAULT NULL AFTER `titulo_custom`'
+                );
+            }
+        } catch (Throwable) {
+            // Si la tabla aún no existe o ya tiene la estructura, continuar sin interrumpir
+        }
+
+        self::$mixColumnsEnsured = true;
     }
 
     public function findAllActive(): array
@@ -352,14 +377,16 @@ final class SongRepository
             $results[(int) $row['id']] = (string) ($row['contenido'] ?? '');
         }
 
-        // Mixes que contengan alguna canción hija cuya letra coincida
-        $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id, child.contenido
+        // Mixes que contengan alguna canción hija (existente o personalizada) cuya letra coincida
+        $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id,
+                          COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") AS contenido
                    FROM cancion_mix cm
                    INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1
-                   INNER JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
+                   LEFT JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
                    WHERE cm.vigencia = 1
                      AND cm.activo = 1
-                     AND child.contenido LIKE :term';
+                     AND (cm.id_cancion IS NULL OR child.id IS NOT NULL)
+                     AND COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") LIKE :term';
 
         $stmtMix = $this->db->prepare($sqlMix);
         $stmtMix->execute(['term' => $like]);
@@ -401,22 +428,25 @@ final class SongRepository
     public function findMixChildren(int $mixSongId): array
     {
         $sql = 'SELECT 
-                    c.id,
-                    c.codigo,
-                    c.titulo,
+                    cm.id AS mix_item_id,
+                    cm.id_cancion,
+                    COALESCE(c.id, 0) AS id,
+                    COALESCE(c.codigo, "") AS codigo,
+                    COALESCE(NULLIF(TRIM(cm.titulo_custom), ""), c.titulo, "") AS titulo,
                     t.nombre AS tono,
-                    c.contenido,
+                    COALESCE(NULLIF(cm.contenido_custom, ""), c.contenido, "") AS contenido,
                     cm.orden,
                     GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
                 FROM cancion_mix cm
-                INNER JOIN cancion c ON c.id = cm.id_cancion AND c.vigencia = 1 AND c.activo = 1
+                LEFT JOIN cancion c ON c.id = cm.id_cancion AND c.vigencia = 1 AND c.activo = 1
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
                 WHERE cm.id_cancion_mix = :mix_id
-                AND cm.vigencia = 1
-                AND cm.activo = 1
-                GROUP BY c.id, cm.id, cm.orden
+                  AND cm.vigencia = 1
+                  AND cm.activo = 1
+                  AND (cm.id_cancion IS NULL OR c.id IS NOT NULL)
+                GROUP BY cm.id, cm.id_cancion, cm.titulo_custom, cm.contenido_custom, cm.orden, c.id, c.codigo, c.titulo, c.contenido, t.nombre
                 ORDER BY cm.orden ASC, cm.id ASC';
 
         $stmt = $this->db->prepare($sql);
@@ -449,7 +479,7 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    private function syncMixChildren(int $mixSongId, array $childSongIds, int $userId): void
+    private function syncMixChildren(int $mixSongId, array $mixItems, int $userId): void
     {
         // Baja lógica de las asociaciones anteriores
         $stmtClear = $this->db->prepare(
@@ -459,30 +489,47 @@ final class SongRepository
         );
         $stmtClear->execute(['u' => $userId, 'mix_id' => $mixSongId]);
 
-        if (empty($childSongIds)) {
+        if (empty($mixItems)) {
             return;
         }
 
         $stmtInsert = $this->db->prepare(
             'INSERT INTO cancion_mix (
-                id_cancion_mix, id_cancion, orden, fecha_cre, usuario_cre, activo, vigencia
+                id_cancion_mix, id_cancion, titulo_custom, contenido_custom, orden, fecha_cre, usuario_cre, activo, vigencia
             ) VALUES (
-                :id_cancion_mix, :id_cancion, :orden, CURDATE(), :usuario_cre, 1, 1
+                :id_cancion_mix, :id_cancion, :titulo_custom, :contenido_custom, :orden, CURDATE(), :usuario_cre, 1, 1
             )'
         );
 
         $order = 1;
-        foreach ($childSongIds as $childId) {
-            $childId = (int) $childId;
-            // Evitar que una canción se contenga a sí misma
-            if ($childId > 0 && $childId !== $mixSongId) {
-                $stmtInsert->execute([
-                    'id_cancion_mix' => $mixSongId,
-                    'id_cancion'     => $childId,
-                    'orden'          => $order++,
-                    'usuario_cre'    => $userId,
-                ]);
+        foreach ($mixItems as $item) {
+            // Compatibilidad si viene un entero simple o un arreglo estructurado
+            if (is_array($item)) {
+                $childId       = isset($item['id_cancion']) && (int) $item['id_cancion'] > 0 ? (int) $item['id_cancion'] : null;
+                $tituloCustom  = isset($item['titulo_custom']) && trim((string) $item['titulo_custom']) !== '' ? trim((string) $item['titulo_custom']) : null;
+                $contentCustom = isset($item['contenido_custom']) && trim((string) $item['contenido_custom']) !== '' ? (string) $item['contenido_custom'] : null;
+            } else {
+                $childId       = (int) $item > 0 ? (int) $item : null;
+                $tituloCustom  = null;
+                $contentCustom = null;
             }
+
+            // Evitar que un mix se contenga a sí mismo o guardar entradas completamente vacías
+            if ($childId !== null && $childId === $mixSongId) {
+                continue;
+            }
+            if ($childId === null && ($tituloCustom === null || $contentCustom === null)) {
+                continue;
+            }
+
+            $stmtInsert->execute([
+                'id_cancion_mix'   => $mixSongId,
+                'id_cancion'       => $childId,
+                'titulo_custom'    => $tituloCustom,
+                'contenido_custom' => $contentCustom,
+                'orden'            => $order++,
+                'usuario_cre'      => $userId,
+            ]);
         }
     }
 

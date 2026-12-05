@@ -128,6 +128,7 @@ $router->post('/users/reset-password/{id}', 'UserController@resetPassword');
 
 $router->get('/songs', 'SongController@index');
 $router->get('/songs/search-lyrics', 'SongController@searchLyrics');
+$router->get('/songs/content/{id}', 'SongController@contentJson');
 $router->get('/songs/create', 'SongController@create');
 $router->post('/songs/store', 'SongController@store');
 $router->get('/songs/edit/{id}', 'SongController@edit');

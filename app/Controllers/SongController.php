@@ -47,6 +47,30 @@ final class SongController extends Controller
         exit;
     }
 
+    public function contentJson(string $id): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+        header('Content-Type: application/json; charset=utf-8');
+
+        try {
+            $service = new SongService();
+            $song    = $service->getSongContentForMix((int) $id);
+            $song['titulo'] = TextFormat::songTitle($song['titulo']);
+
+            echo json_encode([
+                'ok'   => true,
+                'song' => $song,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (RuntimeException $e) {
+            http_response_code(404);
+            echo json_encode([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
     public function create(): void
     {
         Auth::requireRole(['Administrador', 'Editor']);

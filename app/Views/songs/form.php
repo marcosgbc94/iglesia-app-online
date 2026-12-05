@@ -62,10 +62,11 @@ $initialMix = [];
 if (!empty($song['mix_children'])) {
     foreach ($song['mix_children'] as $child) {
         $initialMix[] = [
-            'id'     => (int) $child['id'],
-            'codigo' => $child['codigo'],
-            'titulo' => $formatSongTitle((string) $child['titulo']),
-            'tono'   => $child['tono'] ?? '',
+            'id'        => !empty($child['id_cancion']) ? (int) $child['id_cancion'] : 0,
+            'codigo'    => (string) ($child['codigo'] ?? ''),
+            'titulo'    => $formatSongTitle((string) ($child['titulo'] ?? '')),
+            'tono'      => (string) ($child['tono'] ?? ''),
+            'contenido' => (string) ($child['contenido'] ?? ''),
         ];
     }
 }
@@ -114,10 +115,28 @@ ob_start();
                     <i class="bi bi-music-note-beamed me-2 text-primary"></i>Identificación de la Canción
                 </div>
                 <div class="card-body">
-                    <label for="titulo" class="form-label small fw-semibold">Título *</label>
-                    <input type="text" class="form-control" id="titulo" name="titulo"
-                           maxlength="200" required placeholder="Ej: ¡Cuán grande es Él!"
-                           value="<?= htmlspecialchars($isEdit ? $formatSongTitle((string) ($song['titulo'] ?? '')) : '', ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label for="titulo" class="form-label small fw-semibold">Título *</label>
+                            <input type="text" class="form-control" id="titulo" name="titulo"
+                                   maxlength="200" required placeholder="Ej: ¡Cuán grande es Él!"
+                                   value="<?= htmlspecialchars($isEdit ? $formatSongTitle((string) ($song['titulo'] ?? '')) : '', ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="id_tipo_cancion" class="form-label small fw-semibold">Tipo de Canción *</label>
+                            <select class="form-select" id="id_tipo_cancion" name="id_tipo_cancion" required>
+                                <option value="">Seleccione...</option>
+                                <?php foreach ($types ?? [] as $type): ?>
+                                    <?php $isMixOption = mb_strtolower(trim($type['nombre']), 'UTF-8') === 'mix'; ?>
+                                    <option value="<?= (int) $type['id'] ?>"
+                                            data-is-mix="<?= $isMixOption ? '1' : '0' ?>"
+                                        <?= ((int) ($song['id_tipo_cancion'] ?? 0) === (int) $type['id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($type['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -173,47 +192,67 @@ ob_start();
             <!-- Tarjeta: Constructor de Mix (visible SOLO cuando el tipo seleccionado es Mix) -->
             <div id="mixBuilderCard" class="card mt-4 d-none">
                 <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span><i class="bi bi-collection-play me-2 text-warning"></i>Canciones del Mix</span>
-                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                        <span id="mixCountBadge">0</span> seleccionadas
-                    </span>
+                    <span><i class="bi bi-collection-play me-2 text-warning"></i>Alabanzas del Mix</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <?php if ($maxChars > 0): ?>
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-medium">
+                                Máx. <?= $maxChars ?> caracteres/línea
+                            </span>
+                        <?php endif; ?>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                            <span id="mixCountBadge">0</span> alabanzas
+                        </span>
+                    </div>
                 </div>
                 <div class="card-body">
                     <p class="small text-muted mb-3">
-                        Selecciona las alabanzas existentes que forman este <strong>Mix</strong> y arrástralas (o usa las flechas) para definir el orden de proyección.
+                        Agrega <strong>alabanzas existentes</strong> (puedes editar su letra solo para este Mix sin modificar la original) o crea una <strong>alabanza no existente</strong> propia del Mix. Puedes seguir agregando y reordenando todas las que necesites.
                     </p>
 
-                    <!-- Selector agrupado por letra inicial (A-Z) -->
-                    <div class="mb-3">
-                        <label for="mixSongSelector" class="form-label small fw-semibold">Agregar alabanza existente</label>
-                        <div class="d-flex flex-column flex-sm-row gap-2">
-                            <select id="mixSongSelector" class="form-select form-select-sm">
-                                <option value="">Selecciona una alabanza...</option>
-                                <?php foreach ($groupedSongs as $letter => $songsInGroup): ?>
-                                    <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php foreach ($songsInGroup as $item): ?>
-                                            <?php $displayTitle = $formatSongTitle((string) $item['titulo']); ?>
-                                            <option value="<?= (int) $item['id'] ?>"
-                                                    data-codigo="<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-titulo="<?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>"
-                                                    data-tono="<?= htmlspecialchars($item['tono'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                                [<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>]
-                                                <?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>
-                                                <?= !empty($item['tono']) ? ' (' . htmlspecialchars($item['tono'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
-                                            </option>
+                    <!-- Controles para agregar alabanza existente o nueva -->
+                    <div class="border rounded-3 p-3 bg-light bg-opacity-50 mb-4">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-12 col-lg-8">
+                                <label for="mixSongSelector" class="form-label small fw-semibold mb-1">Agregar alabanza existente</label>
+                                <div class="d-flex flex-column flex-sm-row gap-2">
+                                    <div class="input-group input-group-sm flex-shrink-0" style="max-width: 210px;">
+                                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="search" id="mixSongSearch" class="form-control" placeholder="Buscar..." autocomplete="off" aria-label="Buscar alabanza existente">
+                                    </div>
+                                    <select id="mixSongSelector" class="form-select form-select-sm">
+                                        <option value="">Selecciona una alabanza...</option>
+                                        <?php foreach ($groupedSongs as $letter => $songsInGroup): ?>
+                                            <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?php foreach ($songsInGroup as $item): ?>
+                                                    <?php $displayTitle = $formatSongTitle((string) $item['titulo']); ?>
+                                                    <option value="<?= (int) $item['id'] ?>"
+                                                            data-codigo="<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-titulo="<?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-tono="<?= htmlspecialchars($item['tono'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                                        [<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>]
+                                                        <?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>
+                                                        <?= !empty($item['tono']) ? ' (' . htmlspecialchars($item['tono'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </optgroup>
                                         <?php endforeach; ?>
-                                    </optgroup>
-                                <?php endforeach; ?>
-                            </select>
-                            <button type="button" id="btnAddMixSong" class="btn btn-warning btn-sm text-nowrap">
-                                <i class="bi bi-plus-lg me-1"></i>Agregar al Mix
-                            </button>
+                                    </select>
+                                    <button type="button" id="btnAddMixSong" class="btn btn-warning btn-sm text-nowrap">
+                                        <i class="bi bi-plus-lg me-1"></i>Agregar existente
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-12 col-lg-4 d-grid">
+                                <button type="button" id="btnAddCustomMixSong" class="btn btn-outline-primary btn-sm text-nowrap">
+                                    <i class="bi bi-file-earmark-plus me-1"></i>Agregar alabanza no existente
+                                </button>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Lista ordenada del Mix -->
-                    <label class="form-label small fw-semibold">Orden de proyección del Mix</label>
-                    <ul id="mixList" class="list-group list-group-flush border rounded"></ul>
+                    <!-- Lista editable y reordenable de alabanzas del Mix -->
+                    <label class="form-label small fw-semibold mb-2">Contenido y orden de proyección del Mix</label>
+                    <div id="mixList" class="d-flex flex-column gap-3"></div>
                 </div>
             </div>
         </div>
@@ -253,21 +292,7 @@ ob_start();
                         <!-- Izquierda: Metadatos, Himnario, Observaciones y Permisos -->
                         <div class="col-lg-6">
                             <div class="row g-3 mb-3">
-                                <div class="col-sm-6">
-                                    <label for="id_tipo_cancion" class="form-label small fw-semibold">Tipo de Canción *</label>
-                                    <select class="form-select" id="id_tipo_cancion" name="id_tipo_cancion" required>
-                                        <option value="">Seleccione...</option>
-                                        <?php foreach ($types ?? [] as $type): ?>
-                                            <?php $isMixOption = mb_strtolower(trim($type['nombre']), 'UTF-8') === 'mix'; ?>
-                                            <option value="<?= (int) $type['id'] ?>"
-                                                    data-is-mix="<?= $isMixOption ? '1' : '0' ?>"
-                                                <?= ((int) ($song['id_tipo_cancion'] ?? 0) === (int) $type['id']) ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars($type['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                                <div class="col-sm-6">
+                                <div class="col-sm-4">
                                     <label for="id_tono" class="form-label small fw-semibold">Tono de la Canción</label>
                                     <select class="form-select" id="id_tono" name="id_tono">
                                         <option value="">Sin especificar</option>
@@ -279,10 +304,7 @@ ob_start();
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
-                            </div>
-
-                            <div class="row g-3 mb-3">
-                                <div class="col-6">
+                                <div class="col-6 col-sm-4">
                                     <label for="pagina" class="form-label small fw-semibold">
                                         Página
                                         <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
@@ -293,7 +315,7 @@ ob_start();
                                            min="0" step="1" inputmode="numeric"
                                            value="<?= htmlspecialchars((string) ($song['pagina'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 </div>
-                                <div class="col-6">
+                                <div class="col-6 col-sm-4">
                                     <label for="numero" class="form-label small fw-semibold">
                                         Número Himnario
                                         <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
@@ -452,11 +474,14 @@ ob_start();
     const currentLineCounter   = document.getElementById('currentLineCounter');
     const lineLimitWarning     = document.getElementById('lineLimitWarning');
     const lineLimitStatus      = document.getElementById('lineLimitStatus');
-    const mixBuilderCard       = document.getElementById('mixBuilderCard');
-    const mixSelector        = document.getElementById('mixSongSelector');
-    const btnAddMixSong      = document.getElementById('btnAddMixSong');
-    const mixList            = document.getElementById('mixList');
-    const mixCountBadge      = document.getElementById('mixCountBadge');
+    const SONG_CONTENT_URL_BASE = <?= json_encode($baseUrl . '/songs/content/', $jsonFlags) ?>;
+    const mixBuilderCard        = document.getElementById('mixBuilderCard');
+    const mixSongSearch         = document.getElementById('mixSongSearch');
+    const mixSelector           = document.getElementById('mixSongSelector');
+    const btnAddMixSong         = document.getElementById('btnAddMixSong');
+    const btnAddCustomMixSong   = document.getElementById('btnAddCustomMixSong');
+    const mixList               = document.getElementById('mixList');
+    const mixCountBadge         = document.getElementById('mixCountBadge');
 
     const authorChecklist    = document.getElementById('authorChecklist');
     const authorSearch       = document.getElementById('authorSearch');
@@ -716,9 +741,18 @@ ob_start();
         if (!block) return;
 
         if (isDesktopPreviewLayout()) {
-            lyricsTextarea.focus();
-            lyricsTextarea.setSelectionRange(block.start, block.end);
-            updateLineLimitFeedback(false);
+            if (block.isMixSlide) {
+                const mixCard = mixList?.querySelector(`.hm-mix-card[data-index="${block.mixItemIndex}"]`);
+                const mixTa   = mixCard?.querySelector('.mix-item-content-input');
+                if (mixTa) {
+                    mixTa.focus();
+                    mixTa.setSelectionRange(block.start, block.end);
+                }
+            } else {
+                lyricsTextarea.focus();
+                lyricsTextarea.setSelectionRange(block.start, block.end);
+                updateLineLimitFeedback(false);
+            }
         }
 
         liveSlidesGrid?.querySelectorAll('.hm-preview-slide-card').forEach((card, idx) => {
@@ -733,7 +767,12 @@ ob_start();
     }
 
     function highlightActivePreviewSlide() {
-        if (!lyricsTextarea || !liveSlidesGrid) return;
+        if (!liveSlidesGrid) return;
+        if (isMixSelected()) {
+            updatePreviewNavButtons(lastActivePreviewIdx);
+            return;
+        }
+        if (!lyricsTextarea) return;
         const pos = lyricsTextarea.selectionStart || 0;
         let activeIdx = -1;
         currentPreviewBlocks.forEach((b, idx) => {
@@ -751,15 +790,38 @@ ob_start();
         updatePreviewNavButtons(activeIdx);
     }
 
+    function buildMixPreviewBlocks() {
+        const allBlocks = [];
+        mixItems.forEach((item, mixIdx) => {
+            const songTitle = String(item.titulo || '').trim() || `Alabanza #${mixIdx + 1}`;
+            const parsed    = parseLyricsIntoSlideBlocks(item.contenido || '');
+            parsed.forEach(b => {
+                allBlocks.push({
+                    ...b,
+                    isMixSlide: true,
+                    mixItemIndex: mixIdx,
+                    songTitle,
+                });
+            });
+        });
+        return allBlocks;
+    }
+
     function renderLiveSlidesPreview(force = false) {
-        if (!lyricsTextarea || !liveSlidesGrid) return;
-        const raw = lyricsTextarea.value;
-        if (!force && raw === lastRenderedLyrics) {
+        if (!liveSlidesGrid) return;
+        const mixMode = isMixSelected();
+        const signature = mixMode
+            ? 'MIX::' + JSON.stringify(mixItems.map(i => [i.titulo || '', i.contenido || '']))
+            : 'SONG::' + (lyricsTextarea?.value || '');
+
+        if (!force && signature === lastRenderedLyrics) {
             highlightActivePreviewSlide();
             return;
         }
-        lastRenderedLyrics = raw;
-        currentPreviewBlocks = parseLyricsIntoSlideBlocks(raw);
+        lastRenderedLyrics   = signature;
+        currentPreviewBlocks = mixMode
+            ? buildMixPreviewBlocks()
+            : parseLyricsIntoSlideBlocks(lyricsTextarea?.value || '');
 
         const styleCfg = getPreviewStyleConfig();
         const accent   = computePreviewAccent(styleCfg.bg);
@@ -779,8 +841,11 @@ ob_start();
             liveSlidesGrid.innerHTML = `
                 <div class="text-center text-muted small py-4 w-100">
                     <i class="bi bi-easel2 d-block fs-4 mb-1 opacity-50"></i>
-                    Escribe la letra arriba y separa cada diapositiva con una línea vacía para ver cómo quedará en pantalla.
+                    ${mixMode
+                        ? 'Agrega alabanzas al Mix y escribe sus letras para previsualizar todas las diapositivas en orden.'
+                        : 'Escribe la letra arriba y separa cada diapositiva con una línea vacía para ver cómo quedará en pantalla.'}
                 </div>`;
+            updatePreviewNavButtons(-1);
             return;
         }
 
@@ -796,13 +861,13 @@ ob_start();
             const isFirst = idx === 0;
             const isLast  = idx === currentPreviewBlocks.length - 1;
 
-            card.innerHTML = `
-                <div class="hm-preview-stage" style="background-color: ${escapeHtml(styleCfg.bg)}; color: ${escapeHtml(styleCfg.text)}; --stage-accent: ${escapeHtml(accent)};">
-                    <div class="hm-preview-lyrics">${headingHtml}<div>${formatPreviewLyricsHtml(block.text)}</div></div>
-                </div>
-                <div class="hm-preview-meta">
-                    <span class="fw-semibold text-truncate">#${idx + 1}${block.section ? ' · ' + escapeHtml(block.section) : ''} <span class="text-muted fw-normal">(${block.lines.length} ${block.lines.length === 1 ? 'línea' : 'líneas'})</span></span>
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            const metaLabel = block.isMixSlide
+                ? `#${idx + 1} · ${escapeHtml(block.songTitle)}${block.section ? ' · ' + escapeHtml(block.section) : ''}`
+                : `#${idx + 1}${block.section ? ' · ' + escapeHtml(block.section) : ''} <span class="text-muted fw-normal">(${block.lines.length} ${block.lines.length === 1 ? 'línea' : 'líneas'})</span>`;
+
+            const reorderControls = block.isMixSlide
+                ? ''
+                : `<div class="d-flex align-items-center gap-2 flex-shrink-0">
                         <div class="btn-group btn-group-sm" role="group" aria-label="Reordenar diapositiva">
                             <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-slide-up" ${isFirst ? 'disabled' : ''} title="Subir diapositiva" aria-label="Subir">
                                 <i class="bi bi-arrow-up"></i>
@@ -811,24 +876,38 @@ ob_start();
                                 <i class="bi bi-arrow-down"></i>
                             </button>
                         </div>
-                    </div>
+                    </div>`;
+
+            card.innerHTML = `
+                <div class="hm-preview-stage" style="background-color: ${escapeHtml(styleCfg.bg)}; color: ${escapeHtml(styleCfg.text)}; --stage-accent: ${escapeHtml(accent)};">
+                    <div class="hm-preview-lyrics">${headingHtml}<div>${formatPreviewLyricsHtml(block.text)}</div></div>
+                </div>
+                <div class="hm-preview-meta">
+                    <span class="fw-semibold text-truncate">${metaLabel}</span>
+                    ${reorderControls}
                 </div>
             `;
 
-            card.querySelector('.btn-slide-up')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                movePreviewSlide(idx, -1);
-            });
-            card.querySelector('.btn-slide-down')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                movePreviewSlide(idx, 1);
-            });
+            if (!block.isMixSlide) {
+                card.querySelector('.btn-slide-up')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    movePreviewSlide(idx, -1);
+                });
+                card.querySelector('.btn-slide-down')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    movePreviewSlide(idx, 1);
+                });
+            }
 
             card.addEventListener('click', () => {
-                lyricsTextarea.focus();
-                lyricsTextarea.setSelectionRange(block.start, block.end);
-                updateLineLimitFeedback();
-                highlightActivePreviewSlide();
+                if (block.isMixSlide) {
+                    selectPreviewSlide(idx);
+                } else {
+                    lyricsTextarea.focus();
+                    lyricsTextarea.setSelectionRange(block.start, block.end);
+                    updateLineLimitFeedback();
+                    highlightActivePreviewSlide();
+                }
             });
 
             liveSlidesGrid.appendChild(card);
@@ -936,24 +1015,23 @@ ob_start();
 
         if (mixMode) {
             lyricsCard.classList.add('d-none');
-            liveSlidesCol?.classList.add('d-none');
-            editorMainCol?.classList.remove('col-lg-8');
-            editorMainCol?.classList.add('col-12');
             lyricsTextarea.required = false;
             mixBuilderCard.classList.remove('d-none');
         } else {
             lyricsCard.classList.remove('d-none');
-            liveSlidesCol?.classList.remove('d-none');
-            editorMainCol?.classList.remove('col-12');
-            editorMainCol?.classList.add('col-lg-8');
             lyricsTextarea.required = true;
             mixBuilderCard.classList.add('d-none');
-            renderLiveSlidesPreview(true);
         }
 
-        mixList.querySelectorAll('input[name="mix_songs[]"]').forEach(inp => {
-            inp.disabled = !mixMode;
+        liveSlidesCol?.classList.remove('d-none');
+        editorMainCol?.classList.remove('col-12');
+        editorMainCol?.classList.add('col-lg-8');
+
+        mixList.querySelectorAll('input[name^="mix_item_"], textarea[name^="mix_item_"]').forEach(el => {
+            el.disabled = !mixMode;
         });
+
+        renderLiveSlidesPreview(true);
     }
 
     typeSelect?.addEventListener('change', syncTypeMode);
@@ -1016,118 +1094,331 @@ ob_start();
 
     renderAuthorChips();
 
-    // 6. Constructor de Mix: agregar desde select agrupado y reordenar (drag & drop + flechas)
-    let dragStartIndex = null;
+    // 6. Constructor de Mix: alabanzas existentes (editables solo para el Mix) y no existentes
+    function wrapAnyTextareaSelection(targetTextarea, prefix, suffix, placeholder, uppercase = false, allowToggle = true, onAfter = null) {
+        if (!targetTextarea) return;
+        const start = targetTextarea.selectionStart;
+        const end   = targetTextarea.selectionEnd;
+        const value = targetTextarea.value;
 
-    function renderMixList() {
+        const selected       = value.slice(start, end);
+        const leadingSpaces  = selected.match(/^\s*/)?.[0] ?? '';
+        const trailingSpaces = selected.match(/\s*$/)?.[0] ?? '';
+        const core           = selected.trim();
+
+        let replacement;
+        let selectStart;
+        let selectEnd;
+
+        if (core === '') {
+            replacement = prefix + placeholder + suffix;
+            selectStart = start + prefix.length;
+            selectEnd   = selectStart + placeholder.length;
+        } else if (allowToggle && core.startsWith(prefix) && core.endsWith(suffix) && core.length > prefix.length + suffix.length) {
+            const unwrapped = core.slice(prefix.length, core.length - suffix.length);
+            replacement = leadingSpaces + unwrapped + trailingSpaces;
+            selectStart = start + leadingSpaces.length;
+            selectEnd   = selectStart + unwrapped.length;
+        } else {
+            const formatted = uppercase ? core.toUpperCase() : core;
+            replacement = leadingSpaces + prefix + formatted + suffix + trailingSpaces;
+            selectStart = start + leadingSpaces.length;
+            selectEnd   = selectStart + prefix.length + formatted.length + suffix.length;
+        }
+
+        targetTextarea.value = value.slice(0, start) + replacement + value.slice(end);
+        targetTextarea.focus();
+        targetTextarea.setSelectionRange(selectStart, selectEnd);
+        if (typeof onAfter === 'function') onAfter();
+    }
+
+    function updateMixTextareaLimitInfo(textarea, infoEl) {
+        if (!textarea || !infoEl || maxCharsPerLine <= 0) return;
+        const lines = textarea.value.split('\n');
+        const over = [];
+        lines.forEach((rawLine, i) => {
+            const trimmed = rawLine.trim();
+            if (trimmed === '' || /^\[.+\]$/.test(trimmed)) return;
+            const len = Array.from(trimmed).length;
+            if (len > maxCharsPerLine) over.push(`Línea ${i + 1} (${len}/${maxCharsPerLine})`);
+        });
+        if (over.length > 0) {
+            infoEl.className = 'small text-warning-emphasis mt-1';
+            infoEl.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Exceden ${maxCharsPerLine} caracteres: ${escapeHtml(over.join(', '))}`;
+        } else {
+            infoEl.className = 'small text-muted mt-1';
+            infoEl.textContent = 'Separa cada diapositiva con una línea vacía.';
+        }
+    }
+
+    function renderMixList(focusLastField = null) {
         mixList.innerHTML = '';
         mixCountBadge.textContent = mixItems.length;
         const mixMode = isMixSelected();
 
         if (mixItems.length === 0) {
             mixList.innerHTML = `
-                <li class="list-group-item text-center text-muted small py-3">
-                    Aún no has agregado canciones a este Mix. Elige una arriba y presiona "Agregar al Mix".
-                </li>`;
+                <div class="border rounded-3 text-center text-muted small py-4 px-3">
+                    <i class="bi bi-collection-play d-block fs-4 mb-1 opacity-50"></i>
+                    Aún no has agregado alabanzas a este Mix. Elige una existente arriba o presiona <strong>Agregar alabanza no existente</strong>.
+                </div>`;
             return;
         }
 
         mixItems.forEach((item, index) => {
-            const li = document.createElement('li');
-            li.className = 'list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 hm-mix-item';
-            li.draggable = true;
-            li.dataset.index = String(index);
+            const isExisting = Number(item.id || 0) > 0;
+            const card = document.createElement('div');
+            card.className = 'card border hm-mix-card';
+            card.dataset.index = String(index);
+
+            const originBadge = isExisting
+                ? `<span class="hm-code-badge">${escapeHtml(item.codigo || '')}</span>
+                   <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal">Editable solo para este Mix</span>`
+                : `<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">Alabanza no existente · Solo Mix</span>`;
 
             const tonoBadge = item.tono
-                ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(item.tono)}</span>`
+                ? `<span class="badge rounded-pill text-bg-light border text-secondary">${escapeHtml(item.tono)}</span>`
                 : '';
 
-            li.innerHTML = `
-                <div class="d-flex align-items-center gap-2 min-w-0">
-                    <i class="bi bi-grip-vertical text-muted"></i>
-                    <span class="badge bg-dark rounded-pill">${index + 1}</span>
-                    <span class="hm-code-badge">${escapeHtml(item.codigo)}</span>
-                    <span class="small fw-semibold text-truncate">${escapeHtml(item.titulo)}</span>
-                    ${tonoBadge}
-                    <input type="hidden" name="mix_songs[]" value="${item.id}" ${mixMode ? '' : 'disabled'}>
+            card.innerHTML = `
+                <div class="card-header py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                        <span class="badge bg-dark rounded-pill">#${index + 1}</span>
+                        ${originBadge}
+                        ${tonoBadge}
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary btn-up" ${index === 0 ? 'disabled' : ''} title="Subir alabanza">
+                            <i class="bi bi-arrow-up"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-down" ${index === mixItems.length - 1 ? 'disabled' : ''} title="Bajar alabanza">
+                            <i class="bi bi-arrow-down"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-remove" title="Quitar del Mix">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-outline-secondary btn-up" ${index === 0 ? 'disabled' : ''} title="Subir">
-                        <i class="bi bi-arrow-up"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-down" ${index === mixItems.length - 1 ? 'disabled' : ''} title="Bajar">
-                        <i class="bi bi-arrow-down"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-danger btn-remove" title="Quitar del Mix">
-                        <i class="bi bi-x-lg"></i>
-                    </button>
+                <div class="card-body p-3">
+                    <input type="hidden" name="mix_item_song_id[]" value="${isExisting ? Number(item.id) : ''}" ${mixMode ? '' : 'disabled'}>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold mb-1">Nombre de la alabanza *</label>
+                        <input type="text"
+                               class="form-control form-control-sm mix-item-title-input"
+                               name="mix_item_title[]"
+                               maxlength="200"
+                               required
+                               placeholder="Ej: Alabaré a mi Señor"
+                               value="${escapeHtml(item.titulo || '')}"
+                               ${mixMode ? '' : 'disabled'}>
+                    </div>
+                    <div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <label class="form-label small fw-semibold mb-0">Letra y Estructura de Diapositivas *</label>
+                            <div class="hm-editor-toolbar d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm btn-mix-title" title="Marcar selección como [TÍTULO]">
+                                    <i class="bi bi-type-h2 me-1"></i>Título <code>[ ]</code>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm btn-mix-repeat" title="Envolver selección con / /">
+                                    <i class="bi bi-arrow-repeat me-1"></i>Repetir <code>/ /</code>
+                                </button>
+                            </div>
+                        </div>
+                        <textarea class="form-control font-monospace mix-item-content-input"
+                                  name="mix_item_content[]"
+                                  rows="8"
+                                  required
+                                  placeholder="Escribe la letra de esta alabanza...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo/"
+                                  ${mixMode ? '' : 'disabled'}>${escapeHtml(item.contenido || '')}</textarea>
+                        <div class="mix-item-limit-info small text-muted mt-1">Separa cada diapositiva con una línea vacía.</div>
+                    </div>
                 </div>
             `;
 
-            li.querySelector('.btn-up').addEventListener('click', () => {
+            const titleInput    = card.querySelector('.mix-item-title-input');
+            const contentInput  = card.querySelector('.mix-item-content-input');
+            const limitInfoEl   = card.querySelector('.mix-item-limit-info');
+
+            titleInput.addEventListener('input', () => {
+                mixItems[index].titulo = titleInput.value;
+                renderLiveSlidesPreview(false);
+            });
+
+            contentInput.addEventListener('input', () => {
+                mixItems[index].contenido = contentInput.value;
+                updateMixTextareaLimitInfo(contentInput, limitInfoEl);
+                renderLiveSlidesPreview(false);
+            });
+
+            updateMixTextareaLimitInfo(contentInput, limitInfoEl);
+
+            card.querySelector('.btn-mix-title').addEventListener('click', () => {
+                wrapAnyTextareaSelection(contentInput, '[', ']', 'CORO', true, true, () => {
+                    mixItems[index].contenido = contentInput.value;
+                    updateMixTextareaLimitInfo(contentInput, limitInfoEl);
+                    renderLiveSlidesPreview(false);
+                });
+            });
+
+            card.querySelector('.btn-mix-repeat').addEventListener('click', () => {
+                wrapAnyTextareaSelection(contentInput, '/', '/', 'texto repetido', false, false, () => {
+                    mixItems[index].contenido = contentInput.value;
+                    updateMixTextareaLimitInfo(contentInput, limitInfoEl);
+                    renderLiveSlidesPreview(false);
+                });
+            });
+
+            card.querySelector('.btn-up').addEventListener('click', () => {
                 [mixItems[index - 1], mixItems[index]] = [mixItems[index], mixItems[index - 1]];
                 renderMixList();
             });
 
-            li.querySelector('.btn-down').addEventListener('click', () => {
+            card.querySelector('.btn-down').addEventListener('click', () => {
                 [mixItems[index + 1], mixItems[index]] = [mixItems[index], mixItems[index + 1]];
                 renderMixList();
             });
 
-            li.querySelector('.btn-remove').addEventListener('click', () => {
+            card.querySelector('.btn-remove').addEventListener('click', () => {
                 mixItems.splice(index, 1);
                 renderMixList();
             });
 
-            li.addEventListener('dragstart', () => {
-                dragStartIndex = index;
-                li.classList.add('dragging');
-            });
+            mixList.appendChild(card);
 
-            li.addEventListener('dragend', () => {
-                li.classList.remove('dragging');
-                mixList.querySelectorAll('.hm-mix-item').forEach(el => el.classList.remove('drag-over'));
-            });
-
-            li.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                if (dragStartIndex !== null && dragStartIndex !== index) {
-                    li.classList.add('drag-over');
-                }
-            });
-
-            li.addEventListener('dragleave', () => {
-                li.classList.remove('drag-over');
-            });
-
-            li.addEventListener('drop', (e) => {
-                e.preventDefault();
-                li.classList.remove('drag-over');
-                if (dragStartIndex === null || dragStartIndex === index) return;
-                const [moved] = mixItems.splice(dragStartIndex, 1);
-                mixItems.splice(index, 0, moved);
-                dragStartIndex = null;
-                renderMixList();
-            });
-
-            mixList.appendChild(li);
+            if (index === mixItems.length - 1 && focusLastField) {
+                const targetEl = focusLastField === 'title' ? titleInput : contentInput;
+                setTimeout(() => targetEl?.focus(), 30);
+            }
         });
+
+        renderLiveSlidesPreview(true);
     }
 
-    btnAddMixSong?.addEventListener('click', () => {
+    btnAddMixSong?.addEventListener('click', async () => {
         const option = mixSelector?.options[mixSelector.selectedIndex];
         const id = parseInt(option?.value || '0', 10);
-        if (!id) return;
+        if (!id || btnAddMixSong.disabled) return;
 
-        mixItems.push({
-            id: id,
-            codigo: option.dataset.codigo || '',
-            titulo: option.dataset.titulo || '',
-            tono: option.dataset.tono || ''
+        const originalHtml = btnAddMixSong.innerHTML;
+        btnAddMixSong.disabled = true;
+        btnAddMixSong.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando...';
+
+        try {
+            const res  = await fetch(`${SONG_CONTENT_URL_BASE}${id}`, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (!res.ok || !data.ok || !data.song) {
+                alert(data.error || 'No se pudo cargar la letra de la alabanza seleccionada.');
+                return;
+            }
+
+            mixItems.push({
+                id: Number(data.song.id),
+                codigo: data.song.codigo || option.dataset.codigo || '',
+                titulo: data.song.titulo || option.dataset.titulo || '',
+                tono: data.song.tono || option.dataset.tono || '',
+                contenido: data.song.contenido || '',
+            });
+
+            if (mixSongSearch && mixSongSearch.value.trim() !== '') {
+                mixSongSearch.value = '';
+                filterMixSongSelector('');
+            }
+            mixSelector.value = '';
+            renderMixList('content');
+        } catch {
+            alert('Error de conexión al cargar la alabanza seleccionada.');
+        } finally {
+            btnAddMixSong.disabled = false;
+            btnAddMixSong.innerHTML = originalHtml;
+        }
+    });
+
+    // Mini buscador en vivo para filtrar el select de alabanzas existentes (compatible con Safari/macOS e iOS)
+    const allMixSelectorGroups = mixSelector
+        ? Array.from(mixSelector.querySelectorAll('optgroup')).map(group => ({
+            label: group.label,
+            options: Array.from(group.querySelectorAll('option')).map(opt => ({
+                value: opt.value,
+                text: opt.textContent.trim(),
+                searchNorm: opt.textContent.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+                codigo: opt.dataset.codigo || '',
+                titulo: opt.dataset.titulo || '',
+                tono: opt.dataset.tono || '',
+            })),
+        }))
+        : [];
+
+    function filterMixSongSelector(rawQuery) {
+        if (!mixSelector) return;
+        const normQuery = String(rawQuery || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const prevVal   = mixSelector.value;
+        mixSelector.innerHTML = '';
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = normQuery === '' ? 'Selecciona una alabanza...' : 'Resultados...';
+        mixSelector.appendChild(placeholder);
+
+        let matchCount = 0;
+        let firstMatchVal = '';
+
+        allMixSelectorGroups.forEach(group => {
+            const matching = normQuery === ''
+                ? group.options
+                : group.options.filter(o => o.searchNorm.includes(normQuery));
+
+            if (matching.length === 0) return;
+
+            const optgroup = document.createElement('optgroup');
+            optgroup.label = group.label;
+            matching.forEach(o => {
+                const opt = document.createElement('option');
+                opt.value = o.value;
+                opt.textContent = o.text;
+                opt.dataset.codigo = o.codigo;
+                opt.dataset.titulo = o.titulo;
+                opt.dataset.tono = o.tono;
+                optgroup.appendChild(opt);
+                if (!firstMatchVal) firstMatchVal = o.value;
+                matchCount++;
+            });
+            mixSelector.appendChild(optgroup);
         });
 
-        mixSelector.value = '';
-        renderMixList();
+        if (normQuery !== '' && matchCount === 0) {
+            placeholder.textContent = 'Sin coincidencias...';
+            mixSelector.value = '';
+        } else if (normQuery !== '' && firstMatchVal) {
+            mixSelector.value = firstMatchVal;
+        } else if (prevVal && Array.from(mixSelector.options).some(o => o.value === prevVal)) {
+            mixSelector.value = prevVal;
+        } else {
+            mixSelector.value = '';
+        }
+    }
+
+    mixSongSearch?.addEventListener('input', () => {
+        filterMixSongSelector(mixSongSearch.value);
+    });
+
+    mixSongSearch?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (mixSelector?.value) {
+                btnAddMixSong?.click();
+            }
+        }
+    });
+
+    btnAddCustomMixSong?.addEventListener('click', () => {
+        mixItems.push({
+            id: 0,
+            codigo: '',
+            titulo: '',
+            tono: '',
+            contenido: '',
+        });
+        renderMixList('title');
     });
 
     renderMixList();
