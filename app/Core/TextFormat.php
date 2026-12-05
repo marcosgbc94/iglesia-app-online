@@ -56,4 +56,63 @@ final class TextFormat
 
         return $out;
     }
+
+    /**
+     * Normaliza un texto para búsquedas insensibles a mayúsculas y tildes/diacríticos.
+     */
+    public static function normalizeForSearch(string $text): string
+    {
+        $lower = mb_strtolower(trim($text), 'UTF-8');
+
+        return strtr($lower, [
+            'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a', 'ã' => 'a',
+            'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+            'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o', 'õ' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+            'ñ' => 'n', 'ç' => 'c',
+        ]);
+    }
+
+    /**
+     * Devuelve texto relativo en español ("hace 11 días") y fecha/hora exacta ("05/12/2026 15:00:45").
+     *
+     * @return array{relative: string, exact: string}
+     */
+    public static function relativeTime(?string $rawDateTime): array
+    {
+        $raw = trim((string) $rawDateTime);
+        if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
+            return ['relative' => '', 'exact' => ''];
+        }
+
+        $ts = strtotime($raw);
+        if ($ts === false) {
+            return ['relative' => $raw, 'exact' => $raw];
+        }
+
+        $exact = date('d/m/Y H:i:s', $ts);
+        $diff  = time() - $ts;
+
+        if ($diff < 60) {
+            $relative = 'hace unos segundos';
+        } elseif ($diff < 3600) {
+            $mins     = (int) floor($diff / 60);
+            $relative = $mins === 1 ? 'hace 1 minuto' : "hace {$mins} minutos";
+        } elseif ($diff < 86400) {
+            $hours    = (int) floor($diff / 3600);
+            $relative = $hours === 1 ? 'hace 1 hora' : "hace {$hours} horas";
+        } elseif ($diff < 2592000) {
+            $days     = (int) floor($diff / 86400);
+            $relative = $days === 1 ? 'hace 1 día' : "hace {$days} días";
+        } elseif ($diff < 31536000) {
+            $months   = (int) floor($diff / 2592000);
+            $relative = $months === 1 ? 'hace 1 mes' : "hace {$months} meses";
+        } else {
+            $years    = (int) floor($diff / 31536000);
+            $relative = $years === 1 ? 'hace 1 año' : "hace {$years} años";
+        }
+
+        return ['relative' => $relative, 'exact' => $exact];
+    }
 }

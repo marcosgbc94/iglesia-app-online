@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
 use App\Repositories\UserRepository;
+use App\Services\ChurchService;
 
 final class ProfileController extends Controller
 {
@@ -15,8 +16,9 @@ final class ProfileController extends Controller
     {
         Auth::requireLogin();
 
-        $repo = new UserRepository();
+        $repo    = new UserRepository();
         $profile = $repo->findById(Auth::id());
+        $church  = (new ChurchService())->getChurch();
 
         $success = $_SESSION['flash_success'] ?? null;
         $error   = $_SESSION['flash_error'] ?? null;
@@ -26,6 +28,7 @@ final class ProfileController extends Controller
             'title'   => 'Mi Perfil y Seguridad',
             'user'    => Auth::user(),
             'profile' => $profile,
+            'church'  => $church,
             'success' => $success,
             'error'   => $error,
         ]);
@@ -40,10 +43,27 @@ final class ProfileController extends Controller
         $paterno = trim((string) ($_POST['paterno'] ?? ''));
         $materno = trim((string) ($_POST['materno'] ?? ''));
 
-        $repo = new UserRepository();
-        $repo->updateProfile($userId, $nombres, $paterno, $materno, $userId);
+        $repo     = new UserRepository();
+        $username = null;
 
-        // Actualizar nombre en la sesión activa para reflejarlo en la navbar
+        if (Auth::hasRole(['Administrador'])) {
+            $username = trim((string) ($_POST['usuario'] ?? ''));
+            if ($username === '' || mb_strlen($username) > 32) {
+                $_SESSION['flash_error'] = 'El nombre de usuario es obligatorio (máx. 32 caracteres).';
+                $this->redirect('/profile');
+            }
+            if ($repo->usernameExists($username, $userId)) {
+                $_SESSION['flash_error'] = "El nombre de usuario '{$username}' ya está en uso.";
+                $this->redirect('/profile');
+            }
+        }
+
+        $repo->updateProfile($userId, $nombres, $paterno, $materno, $userId, $username);
+
+        // Actualizar datos en la sesión activa para reflejarlos en la navbar
+        if ($username !== null) {
+            $_SESSION['user']['usuario'] = $username;
+        }
         $_SESSION['user']['nombres'] = $nombres;
         $_SESSION['user']['paterno'] = $paterno;
 

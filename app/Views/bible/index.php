@@ -16,7 +16,7 @@ ob_start();
 
 <div class="hm-page-header">
     <div>
-        <h1 class="hm-page-title"><i class="bi bi-book me-2 text-primary"></i>Biblia</h1>
+        <h1 class="hm-page-title"><img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="26" height="26" class="me-2 align-text-bottom" style="object-fit: contain;">Biblia</h1>
         <p class="text-muted small mb-0">Agrega capítulos desde el versículo deseado, cambia entre instancias abiertas y proyecta en la misma pantalla externa.</p>
     </div>
 

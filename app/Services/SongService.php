@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\Auth;
 use App\Core\Logger;
+use App\Core\TextFormat;
 use App\Repositories\FavoriteRepository;
 use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
@@ -87,6 +88,7 @@ final class SongService
             ];
         }
 
+        $normQuery  = TextFormat::normalizeForSearch($cleanQuery);
         $candidates = $this->repo->searchBySlideContent($cleanQuery);
         $matchedIds = [];
         $snippets   = [];
@@ -95,12 +97,12 @@ final class SongService
             $blocks = $this->splitContentIntoBlocks($rawContent);
             foreach ($blocks as $block) {
                 $slideText = (string) ($block['text'] ?? '');
-                if ($slideText !== '' && mb_stripos($slideText, $cleanQuery, 0, 'UTF-8') !== false) {
+                if ($slideText !== '' && str_contains(TextFormat::normalizeForSearch($slideText), $normQuery)) {
                     $matchedIds[] = (int) $songId;
                     // Extraer la línea donde aparece la coincidencia como vista previa breve
                     $matchedLine = '';
                     foreach ($block['lines'] as $line) {
-                        if (mb_stripos($line, $cleanQuery, 0, 'UTF-8') !== false) {
+                        if (str_contains(TextFormat::normalizeForSearch($line), $normQuery)) {
                             $matchedLine = trim($line);
                             break;
                         }
@@ -672,14 +674,17 @@ final class SongService
             $infoHtml = htmlspecialchars($authors, ENT_NOQUOTES, 'UTF-8');
         }
 
+        $isNoteType = in_array($typeRaw, ['nota', 'notas'], true);
         $body = [];
 
-        // 1. Portada (slide inicial)
-        $introTitleHtml = $this->wrapIntroTitleHtml($name);
-        $introSlide     = '<h4>' . htmlspecialchars($typeRaw, ENT_NOQUOTES, 'UTF-8') . '</h4>'
-            . '<h1>' . $introTitleHtml . '</h1>'
-            . ($infoHtml !== '' ? '<h3>' . $infoHtml . '</h3>' : '');
-        $body[] = ['slide' => $introSlide];
+        // 1. Portada (slide inicial) — omitida para Notas
+        if (!$isNoteType) {
+            $introTitleHtml = $this->wrapIntroTitleHtml($name);
+            $introSlide     = '<h4>' . htmlspecialchars($typeRaw, ENT_NOQUOTES, 'UTF-8') . '</h4>'
+                . '<h1>' . $introTitleHtml . '</h1>'
+                . ($infoHtml !== '' ? '<h3>' . $infoHtml . '</h3>' : '');
+            $body[] = ['slide' => $introSlide];
+        }
 
         // 2. Diapositivas de contenido
         if ($isMix) {
@@ -696,8 +701,10 @@ final class SongService
             }
         }
 
-        // 3. Cierre (slide final)
-        $body[] = ['slide' => '<h1>fin</h1>'];
+        // 3. Cierre (slide final) — omitido para Notas
+        if (!$isNoteType) {
+            $body[] = ['slide' => '<h1>fin</h1>'];
+        }
 
         $rawCreatedAt = trim((string) ($song['fecha_cre'] ?? ''));
         $createdAtTs  = ($rawCreatedAt !== '' && $rawCreatedAt !== '0000-00-00' && $rawCreatedAt !== '0000-00-00 00:00:00')

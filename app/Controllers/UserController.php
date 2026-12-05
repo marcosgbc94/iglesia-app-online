@@ -118,8 +118,19 @@ final class UserController extends Controller
             $this->redirect('/users');
         }
 
-        $idRol  = (int) ($_POST['id_rol'] ?? 0);
-        $activo = isset($_POST['activo']) ? 1 : 0;
+        $username = trim((string) ($_POST['usuario'] ?? ''));
+        $idRol    = (int) ($_POST['id_rol'] ?? 0);
+        $activo   = isset($_POST['activo']) ? 1 : 0;
+
+        if ($username === '' || mb_strlen($username) > 32 || $idRol <= 0) {
+            $_SESSION['flash_error'] = 'El nombre de usuario (máx. 32 caracteres) y el rol son obligatorios.';
+            $this->redirect("/users/edit/{$targetId}");
+        }
+
+        if ($repo->usernameExists($username, $targetId)) {
+            $_SESSION['flash_error'] = "El nombre de usuario '{$username}' ya está en uso.";
+            $this->redirect("/users/edit/{$targetId}");
+        }
 
         // Evitar que el propio administrador se desactive a sí mismo por accidente
         if ($targetId === Auth::id() && $activo === 0) {
@@ -127,18 +138,36 @@ final class UserController extends Controller
             $this->redirect("/users/edit/{$targetId}");
         }
 
+        $nombres = trim((string) ($_POST['nombres'] ?? ''));
+        $paterno = trim((string) ($_POST['paterno'] ?? ''));
+
         $repo->updateByAdmin($targetId, [
             'id_rol'  => $idRol,
-            'nombres' => trim((string) ($_POST['nombres'] ?? '')),
-            'paterno' => trim((string) ($_POST['paterno'] ?? '')),
+            'usuario' => $username,
+            'nombres' => $nombres,
+            'paterno' => $paterno,
             'materno' => trim((string) ($_POST['materno'] ?? '')),
             'obs'     => trim((string) ($_POST['obs'] ?? '')),
             'activo'  => $activo,
         ], Auth::id());
         $repo->incrementChanges(Auth::id());
 
+        // Si el administrador editó su propia cuenta, reflejar los cambios en la sesión activa
+        if ($targetId === Auth::id()) {
+            $updated = $repo->findById($targetId);
+            $_SESSION['user']['usuario'] = $username;
+            $_SESSION['user']['nombres'] = $nombres;
+            $_SESSION['user']['paterno'] = $paterno;
+            if ($updated !== null) {
+                $_SESSION['user']['id_rol']     = (int) $updated['id_rol'];
+                $_SESSION['user']['rol_nombre'] = $updated['rol_nombre'];
+            }
+        }
+
         Logger::info('Administrador actualizó usuario', [
             'usuario_editado_id' => $targetId,
+            'usuario_anterior'   => $targetUser['usuario'],
+            'usuario_nuevo'      => $username,
             'admin_id'           => Auth::id(),
         ]);
 

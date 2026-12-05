@@ -9,16 +9,21 @@ $deletedCount   = (int) ($deletedCount ?? 0);
 $showBulkCol    = $isAdmin && !$showDeleted;
 $favoriteMap    = array_flip(array_map('intval', $favoriteIds ?? []));
 $favoritesCount = 0;
+$notesCount     = 0;
 foreach ($songs as $songCheck) {
     if (isset($favoriteMap[(int) ($songCheck['id'] ?? 0)])) {
         $favoritesCount++;
     }
+    $typeCheck = mb_strtolower(trim((string) ($songCheck['tipo_nombre'] ?? '')), 'UTF-8');
+    if (in_array($typeCheck, ['nota', 'notas'], true)) {
+        $notesCount++;
+    }
 }
 
-$alphabet = range('A', 'Z');
+$alphabet = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'Ñ', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 $letterCounts = [];
 foreach ($songs as $songItem) {
-    $firstChar = strtoupper(substr(trim((string) ($songItem['codigo'] ?? '')), 0, 1));
+    $firstChar = mb_strtoupper(mb_substr(trim((string) ($songItem['codigo'] ?? '')), 0, 1, 'UTF-8'), 'UTF-8');
     if ($firstChar !== '') {
         $letterCounts[$firstChar] = ($letterCounts[$firstChar] ?? 0) + 1;
     }
@@ -34,7 +39,7 @@ ob_start();
             <?php if ($showDeleted): ?>
                 <i class="bi bi-trash3 me-2 text-danger"></i>Canciones Eliminadas
             <?php else: ?>
-                <i class="bi bi-music-note-list me-2 text-primary"></i>Himnario
+                <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="26" height="26" class="me-2 align-text-bottom" style="object-fit: contain;">Himnario
             <?php endif; ?>
         </h1>
         <p class="text-muted small mb-0" id="visibleSongsCount"><?= count($songs) ?> <?= count($songs) === 1 ? 'canción disponible' : 'canciones disponibles' ?></p>
@@ -111,7 +116,7 @@ ob_start();
             <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-grow-1">
                 <div class="input-group input-group-sm" style="max-width: 420px;">
                     <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono o autor...">
+                    <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono o autor/intérprete...">
                 </div>
                 <button type="button" id="btnToggleAdvancedSearch" class="btn btn-outline-primary btn-sm text-nowrap">
                     <i class="bi bi-file-earmark-text me-1"></i>Búsqueda avanzada
@@ -163,20 +168,27 @@ ob_start();
                         aria-pressed="false">
                     <i class="bi bi-heart-fill me-1"></i>Favoritos <span id="favoritesFilterCount" class="ms-1 opacity-75">(<?= $favoritesCount ?>)</span>
                 </button>
+                <button type="button"
+                        id="btnFilterNotes"
+                        class="hm-letter-btn hm-letter-notes"
+                        title="Mostrar solo notas"
+                        aria-pressed="false">
+                    <i class="bi bi-sticky-fill me-1"></i>Notas <span id="notesFilterCount" class="ms-1 opacity-75">(<?= $notesCount ?>)</span>
+                </button>
             <?php endif; ?>
             <?php foreach ($alphabet as $letter): ?>
                 <?php
                 $count = $letterCounts[$letter] ?? 0;
-                $btnTitle = $count > 0
-                    ? "Ver códigos que empiezan con {$letter} ({$count})"
-                    : "Sin canciones con código {$letter}";
+                if ($count === 0) {
+                    continue;
+                }
+                $btnTitle = "Ver códigos que empiezan con {$letter} ({$count})";
                 ?>
                 <button type="button"
                         class="hm-letter-btn"
-                        data-letter="<?= $letter ?>"
-                        <?= $count === 0 ? 'disabled' : '' ?>
+                        data-letter="<?= htmlspecialchars($letter, ENT_QUOTES, 'UTF-8') ?>"
                         title="<?= htmlspecialchars($btnTitle, ENT_QUOTES, 'UTF-8') ?>">
-                    <?= $letter ?>
+                    <?= htmlspecialchars($letter, ENT_QUOTES, 'UTF-8') ?>
                 </button>
             <?php endforeach; ?>
         </div>
@@ -202,7 +214,7 @@ ob_start();
                         <th style="width: 68px;" class="text-center d-none d-md-table-cell">N°</th>
                         <th style="width: 84px;" class="d-none d-md-table-cell">Tono</th>
                         <th style="width: 110px;" class="d-none d-md-table-cell">Tipo</th>
-                        <th style="min-width: 150px;" class="d-none d-md-table-cell">Autor(es)</th>
+                        <th style="min-width: 150px;" class="d-none d-md-table-cell">Autor / Intérprete</th>
                         <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -216,13 +228,15 @@ ob_start();
                     <?php else: ?>
                         <?php foreach ($songs as $s): ?>
                             <?php
-                            $codeLetter = strtoupper(substr(trim((string) ($s['codigo'] ?? '')), 0, 1));
+                            $codeLetter = mb_strtoupper(mb_substr(trim((string) ($s['codigo'] ?? '')), 0, 1, 'UTF-8'), 'UTF-8');
                             $isFav      = !$showDeleted && isset($favoriteMap[(int) $s['id']]);
+                            $isNote     = in_array(mb_strtolower(trim((string) ($s['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
                             ?>
                             <tr class="song-row"
                                 data-song-id="<?= (int) $s['id'] ?>"
                                 data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
-                                data-is-favorite="<?= $isFav ? '1' : '0' ?>">
+                                data-is-favorite="<?= $isFav ? '1' : '0' ?>"
+                                data-is-note="<?= $isNote ? '1' : '0' ?>">
                                 <?php if ($showBulkCol): ?>
                                     <td class="text-center d-none d-md-table-cell">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
@@ -277,7 +291,7 @@ ob_start();
                                     </span>
                                 </td>
                                 <td class="small text-muted d-none d-md-table-cell">
-                                    <?= htmlspecialchars($s['autores'] ?? 'Anónimo / Sin autor', ENT_QUOTES, 'UTF-8') ?>
+                                    <?= htmlspecialchars($s['autores'] ?? 'Sin autor / intérprete', ENT_QUOTES, 'UTF-8') ?>
                                 </td>
                                 <td class="text-end text-nowrap">
                                     <div class="d-inline-flex gap-1">
@@ -402,12 +416,14 @@ ob_start();
     const pageSizeSelect       = document.getElementById('pageSizeSelect');
     const btnFilterFavorites   = document.getElementById('btnFilterFavorites');
     const favoritesFilterCount = document.getElementById('favoritesFilterCount');
+    const btnFilterNotes       = document.getElementById('btnFilterNotes');
     const songRows             = Array.from(document.querySelectorAll('#songsTable tbody tr.song-row'));
     const songCheckboxes       = Array.from(document.querySelectorAll('.song-checkbox'));
     const letterButtons        = Array.from(document.querySelectorAll('.hm-letter-btn[data-letter]'));
 
     let activeLetter       = '';
     let onlyFavorites      = false;
+    let onlyNotes          = false;
     let currentPage        = 1;
     let pageSize           = 20;
     let filteredRows       = [...songRows];
@@ -538,7 +554,7 @@ ob_start();
         letterButtons.forEach(b => {
             const bLetter = b.dataset.letter || '';
             if (bLetter === '') {
-                b.classList.toggle('active', activeLetter === '' && !onlyFavorites);
+                b.classList.toggle('active', activeLetter === '' && !onlyFavorites && !onlyNotes);
             } else {
                 b.classList.toggle('active', bLetter === activeLetter);
             }
@@ -546,6 +562,10 @@ ob_start();
         if (btnFilterFavorites) {
             btnFilterFavorites.classList.toggle('active', onlyFavorites);
             btnFilterFavorites.setAttribute('aria-pressed', onlyFavorites ? 'true' : 'false');
+        }
+        if (btnFilterNotes) {
+            btnFilterNotes.classList.toggle('active', onlyNotes);
+            btnFilterNotes.setAttribute('aria-pressed', onlyNotes ? 'true' : 'false');
         }
     }
 
@@ -555,18 +575,28 @@ ob_start();
         favoritesFilterCount.textContent = `(${totalFavs})`;
     }
 
+    function normalizeSearchText(str) {
+        return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    songRows.forEach(row => {
+        row.dataset.searchNorm = normalizeSearchText(row.textContent);
+    });
+
     function applyFilters() {
-        const term = (searchInput?.value || '').toLowerCase().trim();
+        const term = normalizeSearchText((searchInput?.value || '').trim());
 
         filteredRows = songRows.filter(row => {
             const songId        = row.dataset.songId || '';
             const rowLetter     = (row.dataset.codeLetter || '').toUpperCase();
             const isFavorite    = row.dataset.isFavorite === '1';
+            const isNote        = row.dataset.isNote === '1';
             const matchesLetter = activeLetter === '' || rowLetter === activeLetter;
             const matchesFav    = !onlyFavorites || isFavorite;
-            const matchesText   = term === '' || row.textContent.toLowerCase().includes(term);
+            const matchesNote   = !onlyNotes || isNote;
+            const matchesText   = term === '' || (row.dataset.searchNorm || '').includes(term);
             const matchesAdv    = advancedMatchedIds === null || advancedMatchedIds.has(songId);
-            return matchesLetter && matchesFav && matchesText && matchesAdv;
+            return matchesLetter && matchesFav && matchesNote && matchesText && matchesAdv;
         });
 
         currentPage = 1;
@@ -658,6 +688,7 @@ ob_start();
         btn.addEventListener('click', () => {
             const letter = btn.dataset.letter || '';
             onlyFavorites = false;
+            onlyNotes     = false;
             if (letter === '') {
                 activeLetter = '';
             } else {
@@ -673,6 +704,17 @@ ob_start();
         onlyFavorites = !onlyFavorites;
         if (onlyFavorites) {
             activeLetter = '';
+            onlyNotes    = false;
+        }
+        syncFilterButtonsUI();
+        applyFilters();
+    });
+
+    btnFilterNotes?.addEventListener('click', () => {
+        onlyNotes = !onlyNotes;
+        if (onlyNotes) {
+            activeLetter  = '';
+            onlyFavorites = false;
         }
         syncFilterButtonsUI();
         applyFilters();

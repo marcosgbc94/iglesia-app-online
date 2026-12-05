@@ -25,6 +25,8 @@ $formattedSlides = array_map(static function (array $s) use ($formatSongTitle): 
     return $s;
 }, $slides ?? []);
 
+$isNoteType = in_array(mb_strtolower(trim((string) ($song['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+
 $songMeta = [
     'codigo'      => (string) ($song['codigo'] ?? ''),
     'titulo'      => $formattedTitle,
@@ -34,6 +36,7 @@ $songMeta = [
     'pagina'      => !empty($song['pagina']) ? (int) $song['pagina'] : null,
     'autores'     => (string) ($formattedSlides[0]['autores'] ?? ''),
     'es_mix'      => (bool) ($isMix ?? false),
+    'es_nota'     => $isNoteType,
 ];
 
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -132,7 +135,7 @@ ob_start();
         <div class="card h-100 d-flex flex-column">
             <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center flex-shrink-0">
                 <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
-                <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + 2 ?></span>
+                <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
             </div>
             <div class="hm-slides-sidebar-wrap">
                 <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
@@ -348,26 +351,28 @@ $modifierLabel = $modifierName !== ''
         : null;
     let externalWindow = null;
 
-    // Construir secuencia completa del proyector: Portada (Inicio) + Diapositivas + FIN
-    const stageSlides = [
-        {
-            kind: 'intro',
-            codigo: songMeta.codigo,
-            titulo: songMeta.titulo,
-            tipo: songMeta.tipo_nombre,
-            tono: songMeta.tono,
-            autores: songMeta.autores,
-            numero: songMeta.numero,
-            pagina: songMeta.pagina,
-            es_mix: songMeta.es_mix,
-        },
-        ...diapositivas.map(s => ({ ...s, kind: 'lyric' })),
-        {
-            kind: 'outro',
-            codigo: songMeta.codigo,
-            titulo: songMeta.titulo,
-        },
-    ];
+    // Construir secuencia del proyector: las Notas muestran solo contenido (sin portada ni FIN)
+    const stageSlides = songMeta.es_nota
+        ? diapositivas.map(s => ({ ...s, kind: 'lyric' }))
+        : [
+            {
+                kind: 'intro',
+                codigo: songMeta.codigo,
+                titulo: songMeta.titulo,
+                tipo: songMeta.tipo_nombre,
+                tono: songMeta.tono,
+                autores: songMeta.autores,
+                numero: songMeta.numero,
+                pagina: songMeta.pagina,
+                es_mix: songMeta.es_mix,
+            },
+            ...diapositivas.map(s => ({ ...s, kind: 'lyric' })),
+            {
+                kind: 'outro',
+                codigo: songMeta.codigo,
+                titulo: songMeta.titulo,
+            },
+        ];
 
     function loadPrefs() {
         try {

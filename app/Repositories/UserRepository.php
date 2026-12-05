@@ -66,7 +66,7 @@ final class UserRepository
         $this->ensureActivityColumns();
 
         $sql = 'SELECT u.id, u.usuario, u.nombres, u.paterno, u.materno,
-                    u.activo, u.ingresos, u.cambios, r.nombre AS rol_nombre
+                    u.activo, u.ingresos, u.cambios, u.ultimo_ingreso, r.nombre AS rol_nombre
                 FROM usuario u
                 INNER JOIN rol r ON r.id = u.id_rol
                 WHERE u.vigencia = 1
@@ -82,8 +82,13 @@ final class UserRepository
         }
         $this->ensureActivityColumns();
         try {
-            $stmt = $this->db->prepare('UPDATE usuario SET ingresos = ingresos + 1 WHERE id = :id AND vigencia = 1');
-            $stmt->execute(['id' => $userId]);
+            $stmt = $this->db->prepare(
+                'UPDATE usuario SET ingresos = ingresos + 1, ultimo_ingreso = :ultimo_ingreso WHERE id = :id AND vigencia = 1'
+            );
+            $stmt->execute([
+                'ultimo_ingreso' => date('Y-m-d H:i:s'),
+                'id'             => $userId,
+            ]);
         } catch (\Throwable) {
         }
     }
@@ -116,6 +121,10 @@ final class UserRepository
             if ($hasCambios === false) {
                 $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `cambios` INT NOT NULL DEFAULT 0 AFTER `ingresos`');
             }
+            $hasUltimoIngreso = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'ultimo_ingreso'")->fetch();
+            if ($hasUltimoIngreso === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `ultimo_ingreso` DATETIME DEFAULT NULL AFTER `cambios`');
+            }
         } catch (\Throwable) {
         }
     }
@@ -146,8 +155,29 @@ final class UserRepository
         }
     }
 
-    public function updateProfile(int $id, string $nombres, string $paterno, string $materno, int $modifiedBy): bool
+    public function updateProfile(int $id, string $nombres, string $paterno, string $materno, int $modifiedBy, ?string $username = null): bool
     {
+        if ($username !== null) {
+            $sql = 'UPDATE usuario
+                    SET usuario = :usuario,
+                        nombres = :nombres,
+                        paterno = :paterno,
+                        materno = :materno,
+                        fecha_mod = CURDATE(),
+                        usuario_mod = :usuario_mod
+                    WHERE id = :id AND vigencia = 1';
+
+            $stmt = $this->db->prepare($sql);
+            return $stmt->execute([
+                'usuario'     => $username,
+                'nombres'     => $nombres,
+                'paterno'     => $paterno,
+                'materno'     => $materno,
+                'usuario_mod' => $modifiedBy,
+                'id'          => $id,
+            ]);
+        }
+
         $sql = 'UPDATE usuario
                 SET nombres = :nombres,
                     paterno = :paterno,
@@ -186,6 +216,7 @@ final class UserRepository
     {
         $sql = 'UPDATE usuario
                 SET id_rol = :id_rol,
+                    usuario = :usuario,
                     nombres = :nombres,
                     paterno = :paterno,
                     materno = :materno,
@@ -198,6 +229,7 @@ final class UserRepository
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
             'id_rol'      => $data['id_rol'],
+            'usuario'     => $data['usuario'],
             'nombres'     => $data['nombres'],
             'paterno'     => $data['paterno'],
             'materno'     => $data['materno'],

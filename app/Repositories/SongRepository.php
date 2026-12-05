@@ -362,12 +362,12 @@ final class SongRepository
     {
         $like = '%' . $query . '%';
 
-        // Canciones individuales cuyo contenido coincide
+        // Canciones individuales cuyo contenido coincide (insensible a tildes)
         $sqlDirect = 'SELECT c.id, c.contenido
                       FROM cancion c
                       WHERE c.vigencia = 1
                         AND c.activo = 1
-                        AND c.contenido LIKE :term';
+                        AND c.contenido COLLATE utf8mb4_unicode_ci LIKE :term';
 
         $stmt = $this->db->prepare($sqlDirect);
         $stmt->execute(['term' => $like]);
@@ -386,7 +386,7 @@ final class SongRepository
                    WHERE cm.vigencia = 1
                      AND cm.activo = 1
                      AND (cm.id_cancion IS NULL OR child.id IS NOT NULL)
-                     AND COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") LIKE :term';
+                     AND COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") COLLATE utf8mb4_unicode_ci LIKE :term';
 
         $stmtMix = $this->db->prepare($sqlMix);
         $stmtMix->execute(['term' => $like]);

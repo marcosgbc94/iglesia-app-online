@@ -42,13 +42,14 @@ body {
     width: 34px;
     height: 34px;
     border-radius: 10px;
-    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-    color: #ffffff;
+    background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 1rem;
-    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.28);
+    box-shadow: 0 4px 10px rgba(56, 189, 248, 0.25);
 }
 
 .hm-navbar .nav-link {
@@ -313,13 +314,14 @@ body {
     width: 56px;
     height: 56px;
     border-radius: 16px;
-    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-    color: #ffffff;
+    background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 1.6rem;
-    box-shadow: 0 10px 20px rgba(79, 70, 229, 0.26);
+    box-shadow: 0 10px 20px rgba(56, 189, 248, 0.26);
     margin-bottom: 0.9rem;
 }
 
@@ -883,6 +885,25 @@ body {
     color: #ffffff;
 }
 
+.hm-letter-btn.hm-letter-notes {
+    padding: 0 0.72rem;
+    color: #b45309;
+    border-color: #fde68a;
+    background-color: #fffbeb;
+}
+
+.hm-letter-btn.hm-letter-notes:hover:not(:disabled) {
+    background-color: #fef3c7;
+    border-color: #fcd34d;
+    color: #92400e;
+}
+
+.hm-letter-btn.hm-letter-notes.active {
+    background-color: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+}
+
 .hm-fav-btn {
     color: var(--hm-muted);
     border-color: var(--hm-border);
@@ -1032,6 +1053,28 @@ body.has-live-dock {
     background-color: #34d399;
 }
 
+/* Footer global claro (diferenciado del dock oscuro del visor externo) */
+.hm-footer {
+    background-color: #ffffff;
+    border-top: 1px solid var(--hm-border);
+    color: var(--hm-ink);
+}
+
+.hm-footer-disclaimer {
+    border-top: 1px solid #f1f5f9;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+[data-bs-theme="dark"] .hm-footer {
+    background-color: #162032;
+    border-top-color: #273549;
+}
+
+[data-bs-theme="dark"] .hm-footer-disclaimer {
+    border-top-color: #273549;
+}
+
 /* Botón selector de tema en navbar */
 .hm-theme-btn {
     border-color: var(--hm-border);
@@ -1047,6 +1090,12 @@ body.has-live-dock {
     background-color: #f1f5f9;
     border-color: #cbd5e1;
     color: var(--hm-ink);
+}
+
+.hm-theme-btn.active {
+    background-color: var(--hm-primary-soft);
+    border-color: #c7d2fe;
+    color: var(--hm-primary);
 }
 
 /* Modo oscuro global (Bootstrap 5.3 data-bs-theme="dark") */
@@ -1093,6 +1142,12 @@ body.has-live-dock {
     background-color: #1e293b;
     border-color: #334155;
     color: var(--hm-ink);
+}
+
+[data-bs-theme="dark"] .hm-theme-btn.active {
+    background-color: var(--hm-primary-soft);
+    border-color: rgba(129, 140, 248, 0.45);
+    color: var(--hm-primary);
 }
 
 [data-bs-theme="dark"] .card-header,
@@ -1235,6 +1290,24 @@ body.has-live-dock {
 [data-bs-theme="dark"] .hm-letter-btn.hm-letter-fav.active {
     background-color: #e11d48;
     border-color: #e11d48;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-notes {
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.38);
+    background-color: rgba(217, 119, 6, 0.14);
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-notes:hover:not(:disabled) {
+    background-color: rgba(217, 119, 6, 0.24);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+}
+
+[data-bs-theme="dark"] .hm-letter-btn.hm-letter-notes.active {
+    background-color: #d97706;
+    border-color: #d97706;
     color: #ffffff;
 }
 

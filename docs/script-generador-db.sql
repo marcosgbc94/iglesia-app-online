@@ -39,6 +39,7 @@ CREATE TABLE `usuario` (
   `obs` VARCHAR(200) DEFAULT NULL,
   `ingresos` INT NOT NULL DEFAULT 0,
   `cambios` INT NOT NULL DEFAULT 0,
+  `ultimo_ingreso` DATETIME DEFAULT NULL,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
   `fecha_mod` DATETIME DEFAULT NULL,

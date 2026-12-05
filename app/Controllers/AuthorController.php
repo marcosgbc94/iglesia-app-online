@@ -19,7 +19,7 @@ final class AuthorController extends Controller
         $repo = new AuthorRepository();
 
         $this->view('authors/index', [
-            'title'   => 'Autores',
+            'title'   => 'Autores / Intérpretes',
             'user'    => Auth::user(),
             'authors' => $repo->findAll(),
             'success' => $this->pullFlash('flash_success'),
@@ -35,14 +35,14 @@ final class AuthorController extends Controller
         $active = isset($_POST['activo']) ? 1 : 0;
 
         if ($name === '' || strlen($name) > 128) {
-            $_SESSION['flash_error'] = 'El nombre del autor es obligatorio (máximo 128 caracteres).';
+            $_SESSION['flash_error'] = 'El nombre del autor o intérprete es obligatorio (máximo 128 caracteres).';
             $this->redirect('/authors');
         }
 
         $repo = new AuthorRepository();
 
         if ($repo->nameExists($name)) {
-            $_SESSION['flash_error'] = "El autor '{$name}' ya existe.";
+            $_SESSION['flash_error'] = "El autor o intérprete '{$name}' ya existe.";
             $this->redirect('/authors');
         }
 
@@ -50,7 +50,7 @@ final class AuthorController extends Controller
         (new UserRepository())->incrementChanges(Auth::id());
         Logger::info('Autor creado', ['id_autor' => $id, 'nombre' => $name, 'usuario_id' => Auth::id()]);
 
-        $_SESSION['flash_success'] = "Autor '{$name}' registrado correctamente.";
+        $_SESSION['flash_success'] = "Autor / Intérprete '{$name}' registrado correctamente.";
         $this->redirect('/authors');
     }
 
@@ -65,7 +65,7 @@ final class AuthorController extends Controller
             http_response_code(422);
             echo json_encode([
                 'ok'    => false,
-                'error' => 'El nombre del autor es obligatorio (máximo 128 caracteres).',
+                'error' => 'El nombre del autor o intérprete es obligatorio (máximo 128 caracteres).',
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }
@@ -76,7 +76,7 @@ final class AuthorController extends Controller
             http_response_code(409);
             echo json_encode([
                 'ok'    => false,
-                'error' => "El autor '{$name}' ya existe.",
+                'error' => "El autor o intérprete '{$name}' ya existe.",
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }
@@ -105,19 +105,19 @@ final class AuthorController extends Controller
         $active = isset($_POST['activo']) ? 1 : 0;
 
         if ($name === '' || strlen($name) > 128) {
-            $_SESSION['flash_error'] = 'El nombre del autor es obligatorio (máximo 128 caracteres).';
+            $_SESSION['flash_error'] = 'El nombre del autor o intérprete es obligatorio (máximo 128 caracteres).';
             $this->redirect('/authors');
         }
 
         $repo = new AuthorRepository();
 
         if ($repo->findById($authorId) === null) {
-            $_SESSION['flash_error'] = 'Autor no encontrado.';
+            $_SESSION['flash_error'] = 'Autor o intérprete no encontrado.';
             $this->redirect('/authors');
         }
 
         if ($repo->nameExists($name, $authorId)) {
-            $_SESSION['flash_error'] = "Ya existe otro autor con el nombre '{$name}'.";
+            $_SESSION['flash_error'] = "Ya existe otro autor o intérprete con el nombre '{$name}'.";
             $this->redirect('/authors');
         }
 
@@ -125,7 +125,7 @@ final class AuthorController extends Controller
         (new UserRepository())->incrementChanges(Auth::id());
         Logger::info('Autor actualizado', ['id_autor' => $authorId, 'nombre' => $name, 'usuario_id' => Auth::id()]);
 
-        $_SESSION['flash_success'] = 'Autor actualizado correctamente.';
+        $_SESSION['flash_success'] = 'Autor / Intérprete actualizado correctamente.';
         $this->redirect('/authors');
     }
 
@@ -138,7 +138,7 @@ final class AuthorController extends Controller
         $author = $repo->findById($authorId);
 
         if ($author === null) {
-            $_SESSION['flash_error'] = 'Autor no encontrado.';
+            $_SESSION['flash_error'] = 'Autor o intérprete no encontrado.';
             $this->redirect('/authors');
         }
 
@@ -146,7 +146,7 @@ final class AuthorController extends Controller
         (new UserRepository())->incrementChanges(Auth::id());
         Logger::warning('Autor eliminado (baja lógica)', ['id_autor' => $authorId, 'usuario_id' => Auth::id()]);
 
-        $_SESSION['flash_success'] = 'Autor eliminado correctamente.';
+        $_SESSION['flash_success'] = 'Autor / Intérprete eliminado correctamente.';
         $this->redirect('/authors');
     }
 

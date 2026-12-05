@@ -34,10 +34,10 @@ ob_start();
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label for="usuario" class="form-label small fw-semibold">Usuario (Login) *</label>
-                            <input type="text" class="form-control <?= $isEdit ? 'bg-light' : '' ?>"
+                            <input type="text" class="form-control"
                                    id="usuario" name="usuario" maxlength="32"
                                    value="<?= htmlspecialchars($editUser['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                   <?= $isEdit ? 'disabled' : 'required' ?>>
+                                   required>
                         </div>
 
                         <div class="col-md-6">

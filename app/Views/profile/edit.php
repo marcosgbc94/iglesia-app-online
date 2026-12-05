@@ -26,9 +26,16 @@ ob_start();
             <div class="card-body">
                 <form action="<?= htmlspecialchars($baseUrl . '/profile/update', ENT_QUOTES, 'UTF-8') ?>" method="POST">
                     <?= \App\Core\Csrf::field() ?>
+                    <?php $isAdmin = \App\Core\Auth::hasRole(['Administrador']); ?>
                     <div class="mb-3">
-                        <label class="form-label small text-muted">Usuario (Login)</label>
-                        <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($profile['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>" disabled>
+                        <label for="usuario" class="form-label small <?= $isAdmin ? 'fw-semibold' : 'text-muted' ?>">Usuario (Login)<?= $isAdmin ? ' *' : '' ?></label>
+                        <?php if ($isAdmin): ?>
+                            <input type="text" class="form-control" id="usuario" name="usuario" maxlength="32"
+                                   value="<?= htmlspecialchars($profile['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>" required>
+                        <?php else: ?>
+                            <input type="text" class="form-control bg-light" id="usuario"
+                                   value="<?= htmlspecialchars($profile['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>" disabled>
+                        <?php endif; ?>
                     </div>
                     <div class="mb-3">
                         <label for="nombres" class="form-label small fw-semibold">Nombres</label>
@@ -83,6 +90,44 @@ ob_start();
                 </form>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Tarjeta 3: Datos de la Iglesia (solo lectura) -->
+<div class="card mt-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Información del Sistema</span>
+        <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">Solo lectura</span>
+    </div>
+    <div class="table-responsive hm-table-scroll">
+        <table class="table align-middle mb-0 hm-list-table">
+            <tbody>
+                <?php if (empty($church)): ?>
+                    <tr>
+                        <td class="text-center text-muted py-4">
+                            Aún no se han registrado los datos de la iglesia en el sistema.
+                        </td>
+                    </tr>
+                <?php else: ?>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap" style="width: 240px;">Nombre</th>
+                        <td><?= htmlspecialchars((string) $church['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Dirección</th>
+                        <td><?= !empty($church['direccion']) ? htmlspecialchars((string) $church['direccion'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Pastores / Persona a Cargo</th>
+                        <td><?= !empty($church['pastor']) ? htmlspecialchars((string) $church['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Observaciones</th>
+                        <td><?= !empty($church['obs']) ? nl2br(htmlspecialchars((string) $church['obs'], ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">—</span>' ?></td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 

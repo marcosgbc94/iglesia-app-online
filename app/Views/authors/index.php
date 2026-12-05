@@ -5,7 +5,7 @@ ob_start();
 ?>
 
 <div class="hm-page-header">
-    <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Catálogo de Autores</h1>
+    <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Catálogo de Autores / Intérpretes</h1>
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
         <i class="bi bi-arrow-left"></i>
     </a>
@@ -22,12 +22,12 @@ ob_start();
     <!-- Formulario rápido de creación -->
     <div class="col-md-4">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white fw-semibold">Nuevo Autor</div>
+            <div class="card-header bg-white fw-semibold">Nuevo Autor o Intérprete</div>
             <div class="card-body">
                 <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
                     <?= \App\Core\Csrf::field() ?>
                     <div class="mb-3">
-                        <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Ministerio *</label>
+                        <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
                         <input type="text" class="form-control" id="nombre" name="nombre" maxlength="128" required placeholder="Ej: Marcos Witt">
                     </div>
                     <div class="form-check form-switch mb-3">
@@ -35,7 +35,7 @@ ob_start();
                         <label class="form-check-label small" for="activo">Activo</label>
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="bi bi-plus-lg me-1"></i>Guardar Autor
+                        <i class="bi bi-plus-lg me-1"></i>Guardar Autor / Intérprete
                     </button>
                 </form>
             </div>
@@ -47,12 +47,12 @@ ob_start();
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold">Autores registrados</span>
+                    <span class="fw-semibold">Autores / Intérpretes registrados</span>
                     <span class="badge bg-light text-dark border" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
                 </div>
                 <div class="input-group input-group-sm" style="max-width: 240px;">
                     <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor...">
+                    <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor o intérprete...">
                 </div>
             </div>
             <div class="table-responsive hm-table-scroll hm-authors-table-scroll">
@@ -68,7 +68,7 @@ ob_start();
                     <tbody>
                         <?php if (empty($authors)): ?>
                             <tr>
-                                <td colspan="4" class="text-center text-muted py-4">No hay autores registrados.</td>
+                                <td colspan="4" class="text-center text-muted py-4">No hay autores ni intérpretes registrados.</td>
                             </tr>
                         <?php else: ?>
                             <?php foreach ($authors as $a): ?>
@@ -97,7 +97,7 @@ ob_start();
 
                                         <form action="<?= htmlspecialchars($baseUrl . '/authors/delete/' . $a['id'], ENT_QUOTES, 'UTF-8') ?>"
                                               method="POST" class="d-inline"
-                                              onsubmit="return confirm('¿Eliminar este autor?');">
+                                              onsubmit="return confirm('¿Eliminar este autor o intérprete?');">
                                               <?= \App\Core\Csrf::field() ?>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">
                                                 <i class="bi bi-trash"></i>
@@ -107,7 +107,7 @@ ob_start();
                                 </tr>
                             <?php endforeach; ?>
                             <tr id="authorCatalogNoMatch" class="d-none">
-                                <td colspan="4" class="text-center text-muted py-4">No se encontraron autores con ese criterio.</td>
+                                <td colspan="4" class="text-center text-muted py-4">No se encontraron autores o intérpretes con ese criterio.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
@@ -123,7 +123,7 @@ ob_start();
         <form id="editAuthorForm" method="POST" class="modal-content">
             <?= \App\Core\Csrf::field() ?>
             <div class="modal-header">
-                <h5 class="modal-title h6 fw-bold">Editar Autor</h5>
+                <h5 class="modal-title h6 fw-bold">Editar Autor / Intérprete</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -161,13 +161,15 @@ const authorCatalogSearch  = document.getElementById('authorCatalogSearch');
 const authorCatalogCount   = document.getElementById('authorCatalogCount');
 const authorCatalogNoMatch = document.getElementById('authorCatalogNoMatch');
 
+const normalizeAuthorSearch = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 authorCatalogSearch?.addEventListener('input', (e) => {
-    const term = e.target.value.toLowerCase().trim();
+    const term = normalizeAuthorSearch(e.target.value.trim());
     const rows = document.querySelectorAll('.author-catalog-row');
     let visible = 0;
 
     rows.forEach(row => {
-        const name = (row.cells[0]?.textContent || '').toLowerCase();
+        const name = normalizeAuthorSearch(row.cells[0]?.textContent || '');
         const match = term === '' || name.includes(term);
         row.classList.toggle('d-none', !match);
         if (match) visible++;

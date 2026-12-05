@@ -34,12 +34,14 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     <?php $cssVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/css/app.css') ?: '1'; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css?v=' . $cssVersion, ENT_QUOTES, 'UTF-8') ?>">
 </head>
-<body>
+<body class="min-vh-100 d-flex flex-column">
 
 <nav class="navbar navbar-expand-lg hm-navbar sticky-top mb-4">
     <div class="container">
         <a class="navbar-brand" href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>">
-            <span class="hm-brand-icon"><i class="bi bi-music-note-beamed"></i></span>
+            <span class="hm-brand-icon">
+                <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="22" height="22" style="object-fit: contain;">
+            </span>
             <span>Himnario</span>
         </a>
 
@@ -72,7 +74,12 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
                     <li class="nav-item">
                         <a class="nav-link <?= $isNavActive('/authors') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-mic me-1"></i>Autores
+                            <i class="bi bi-mic me-1"></i>Autores / Intérpretes
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
                         </a>
                     </li>
                 <?php endif; ?>
@@ -83,48 +90,48 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                             <i class="bi bi-tags me-1"></i>Tipos
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link <?= ($isNavActive('/configuraciones') || $isNavActive('/users')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-gear me-1"></i>Configuraciones
-                        </a>
-                    </li>
                 <?php endif; ?>
             </ul>
 
             <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 pt-2 pt-lg-0 mt-2 mt-lg-0">
-                <div class="dropdown">
-                    <button type="button" id="hmThemeDropdownBtn"
-                            class="btn btn-outline-secondary btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1 hm-theme-btn"
-                            data-bs-toggle="dropdown" aria-expanded="false"
-                            title="Cambiar tema (Claro / Oscuro / Sistema)" aria-label="Cambiar tema">
-                        <i id="hmThemeIcon" class="bi bi-circle-half"></i>
-                        <span class="d-lg-none small" id="hmThemeLabel">Tema: Sistema</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="hmThemeDropdownBtn">
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="light">
-                                <span><i class="bi bi-sun-fill me-2 text-warning"></i>Claro</span>
-                                <i class="bi bi-check2 hm-theme-check d-none"></i>
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="dark">
-                                <span><i class="bi bi-moon-stars-fill me-2 text-primary"></i>Oscuro</span>
-                                <i class="bi bi-check2 hm-theme-check d-none"></i>
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="system">
-                                <span><i class="bi bi-circle-half me-2 text-secondary"></i>Sistema</span>
-                                <i class="bi bi-check2 hm-theme-check d-none"></i>
-                            </button>
-                        </li>
-                    </ul>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="dropdown flex-grow-1 flex-lg-grow-0">
+                        <button type="button" id="hmThemeDropdownBtn"
+                                class="btn btn-outline-secondary btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1 hm-theme-btn"
+                                data-bs-toggle="dropdown" aria-expanded="false"
+                                title="Cambiar tema (Claro / Oscuro / Sistema)" aria-label="Cambiar tema">
+                            <i id="hmThemeIcon" class="bi bi-circle-half"></i>
+                            <span class="d-lg-none small" id="hmThemeLabel">Tema: Sistema</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="hmThemeDropdownBtn">
+                            <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="light">
+                                    <span><i class="bi bi-sun-fill me-2 text-warning"></i>Claro</span>
+                                    <i class="bi bi-check2 hm-theme-check d-none"></i>
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="dark">
+                                    <span><i class="bi bi-moon-stars-fill me-2 text-primary"></i>Oscuro</span>
+                                    <i class="bi bi-check2 hm-theme-check d-none"></i>
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="system">
+                                    <span><i class="bi bi-circle-half me-2 text-secondary"></i>Sistema</span>
+                                    <i class="bi bi-check2 hm-theme-check d-none"></i>
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
+                        <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>"
+                           class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= ($isNavActive('/configuraciones') || $isNavActive('/users')) ? 'active' : '' ?>"
+                           title="Configuraciones" aria-label="Configuraciones">
+                            <i class="bi bi-gear"></i>
+                        </a>
+                    <?php endif; ?>
                 </div>
 
                 <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
@@ -148,9 +155,30 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     </div>
 </nav>
 
-<main class="container pb-5">
+<main class="container pb-5 flex-grow-1">
     <?= $content ?? '' ?>
 </main>
+
+<footer class="hm-footer mt-auto">
+    <div class="container py-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+            <div>
+                <div class="small fw-semibold">
+                    <i class="bi bi-music-note-beamed me-1 text-primary"></i>Himnario &middot; Desarrollado por <strong>Marcos Bustos Castillo</strong>
+                </div>
+                <div class="small text-muted mt-1">
+                    &copy; <?= date('Y') ?> Todos los derechos reservados.
+                </div>
+            </div>
+            <button type="button" id="hmFooterScrollTop" class="btn btn-outline-secondary btn-sm text-nowrap" title="Subir al inicio">
+                <i class="bi bi-arrow-up me-1"></i>Subir
+            </button>
+        </div>
+        <p class="hm-footer-disclaimer small text-muted mb-0 mt-3 pt-3">
+            <i class="bi bi-info-circle me-1"></i>Las letras de canciones y textos bíblicos disponibles en esta plataforma son únicamente para uso ministerial, educativo y de adoración congregacional, <strong>no para uso comercial</strong>. Los derechos de autor pertenecen a sus respectivos autores, compositores y editoriales.
+        </p>
+    </div>
+</footer>
 
 <!-- Reproductor inferior Dark (estilo Tidal): estado en vivo de la Pantalla Externa -->
 <div id="hmLiveDock" class="hm-live-dock d-none" role="region" aria-label="Control de pantalla externa en vivo">
@@ -527,6 +555,10 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     });
 
     applyTheme(getSavedMode(), false);
+
+    document.getElementById('hmFooterScrollTop')?.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
 })();
 </script>
 

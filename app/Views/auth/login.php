@@ -34,7 +34,7 @@ $baseUrl   = ($scriptDir !== '/') ? rtrim($scriptDir, '/') : '';
     <div class="card-body">
         <div class="text-center mb-4">
             <div class="hm-login-logo">
-                <i class="bi bi-music-note-beamed"></i>
+                <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="32" height="32" style="object-fit: contain;">
             </div>
             <h1 class="h4 fw-bold text-dark mb-1">Himnario</h1>
             <p class="text-muted small mb-0">Ingresa tus credenciales para continuar</p>

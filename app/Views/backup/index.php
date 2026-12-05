@@ -1,6 +1,7 @@
 <?php
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+$isAdmin   = isset($isAdmin) ? (bool) $isAdmin : \App\Core\Auth::hasRole(['Administrador']);
 
 $stats          = $stats ?? [];
 $totalSongs     = (int) ($stats['total_songs'] ?? 0);
@@ -12,6 +13,7 @@ $byType         = $stats['by_type'] ?? [];
 $byTone         = $stats['by_tone'] ?? [];
 $topViewed      = $stats['top_viewed'] ?? [];
 $recentSongs    = $stats['recent_songs'] ?? [];
+$userActivity   = $stats['user_activity'] ?? [];
 
 // Colores para el gráfico de dona (por tipo de canción)
 $palette = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
@@ -46,7 +48,7 @@ ob_start();
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</h1>
-        <p class="text-muted small mb-0">Resumen general del Himnario, actividad de proyección y estado de las tablas.</p>
+        <p class="text-muted small mb-0"><?= $isAdmin ? 'Resumen general del Himnario, actividad de proyección y estado de las tablas.' : 'Resumen general del Himnario y actividad de proyección.' ?></p>
     </div>
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
         <i class="bi bi-arrow-left"></i>
@@ -76,7 +78,7 @@ ob_start();
                     <i class="bi bi-mic-fill"></i>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-muted small">Total de Autores</div>
+                    <div class="text-muted small">Autores / Intérpretes</div>
                     <div class="h4 fw-bold mb-0"><?= number_format($totalAuthors) ?></div>
                 </div>
             </div>
@@ -286,7 +288,161 @@ ob_start();
     </div>
 </div>
 
-<!-- Fila 4: Estado Actual de las Tablas -->
+<!-- Fila 4: Estadísticas individuales por Usuario -->
+<?php if (!empty($userActivity)): ?>
+<?php
+$currentUserId = \App\Core\Auth::id();
+$defaultUserId = (int) $userActivity[0]['id'];
+if ($currentUserId !== null) {
+    foreach ($userActivity as $uaItem) {
+        if ((int) $uaItem['id'] === $currentUserId) {
+            $defaultUserId = $currentUserId;
+            break;
+        }
+    }
+}
+?>
+<div class="mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-person-lines-fill me-2 text-primary"></i><?= $isAdmin ? 'Estadísticas por Usuario' : 'Mi Actividad' ?>
+        </h2>
+        <?php if ($isAdmin): ?>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label for="userStatsSelect" class="small text-muted text-nowrap mb-0">Ver usuario:</label>
+                <select id="userStatsSelect" class="form-select form-select-sm" style="min-width: 240px; max-width: 360px;" aria-label="Seleccionar usuario">
+                    <?php foreach ($userActivity as $uaOpt): ?>
+                        <option value="<?= (int) $uaOpt['id'] ?>" <?= ((int) $uaOpt['id'] === $defaultUserId) ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($uaOpt['nombre'], ENT_QUOTES, 'UTF-8') ?> (@<?= htmlspecialchars($uaOpt['usuario'], ENT_QUOTES, 'UTF-8') ?>) · <?= htmlspecialchars($uaOpt['rol_nombre'], ENT_QUOTES, 'UTF-8') ?><?= ((int) $uaOpt['activo'] !== 1) ? ' [Inactivo]' : '' ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="badge rounded-pill text-bg-light border text-secondary text-nowrap"><?= count($userActivity) ?> usuarios</span>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div>
+        <?php foreach ($userActivity as $ua): ?>
+            <?php
+            $lastLogin = \App\Core\TextFormat::relativeTime($ua['ultimo_ingreso'] ?? null);
+            $uSongs    = $ua['songs'] ?? [];
+            $isHidden  = $isAdmin && ((int) $ua['id'] !== $defaultUserId);
+            ?>
+            <div class="<?= $isAdmin ? 'hm-user-stat-panel' : '' ?>"
+                 <?= $isAdmin ? 'data-user-id="' . (int) $ua['id'] . '"' : '' ?>
+                 <?= $isHidden ? 'hidden' : '' ?>>
+                <div class="card h-100 d-flex flex-column">
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                            <div class="fw-semibold text-truncate">
+                                <i class="bi bi-person-circle me-1 text-primary"></i><?= htmlspecialchars($ua['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                <span class="small text-muted font-monospace">@<?= htmlspecialchars($ua['usuario'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="badge rounded-pill text-bg-light border text-secondary"><?= htmlspecialchars($ua['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php if ((int) $ua['activo'] === 1): ?>
+                                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Activo</span>
+                                <?php else: ?>
+                                    <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Inactivo</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php if ($isAdmin): ?>
+                            <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . (int) $ua['id'], ENT_QUOTES, 'UTF-8') ?>"
+                               class="btn btn-outline-primary btn-sm text-nowrap">
+                                <i class="bi bi-pencil-square me-1"></i>Editar usuario
+                            </a>
+                        <?php elseif (\App\Core\Auth::id() !== null && (int) $ua['id'] === \App\Core\Auth::id()): ?>
+                            <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
+                               class="btn btn-outline-primary btn-sm text-nowrap">
+                                <i class="bi bi-pencil-square me-1"></i>Editar perfil
+                            </a>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="card-body d-flex flex-column gap-3">
+                        <!-- Métricas resumidas del usuario -->
+                        <div class="row g-2 text-center">
+                            <div class="col-4">
+                                <div class="border rounded-3 p-2 h-100 bg-light bg-opacity-50">
+                                    <div class="text-muted" style="font-size: 0.72rem;">Último ingreso</div>
+                                    <div class="fw-semibold small mt-1">
+                                        <?php if ($lastLogin['relative'] !== ''): ?>
+                                            <span data-bs-toggle="tooltip"
+                                                  data-bs-placement="top"
+                                                  title="<?= htmlspecialchars($lastLogin['exact'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  style="cursor: help; text-decoration: underline dotted;">
+                                                <?= htmlspecialchars($lastLogin['relative'], ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-muted">—</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="border rounded-3 p-2 h-100 bg-light bg-opacity-50">
+                                    <div class="text-muted" style="font-size: 0.72rem;">Cambios</div>
+                                    <div class="fw-bold text-primary mt-1"><?= number_format((int) $ua['cambios']) ?></div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="border rounded-3 p-2 h-100 bg-light bg-opacity-50">
+                                    <div class="text-muted" style="font-size: 0.72rem;">Ingresos</div>
+                                    <div class="fw-bold text-info-emphasis mt-1"><?= number_format((int) $ua['ingresos']) ?></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Listado de canciones creadas y/o editadas -->
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-semibold text-muted">
+                                    <i class="bi bi-music-note-beamed me-1"></i>Canciones creadas / editadas
+                                </span>
+                                <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($uSongs) ?></span>
+                            </div>
+                            <?php if (empty($uSongs)): ?>
+                                <div class="border rounded-3 text-center text-muted small py-3">
+                                    Sin canciones creadas o editadas aún.
+                                </div>
+                            <?php else: ?>
+                                <div class="border rounded-3" style="max-height: 220px; overflow-y: auto;">
+                                    <div class="list-group list-group-flush">
+                                        <?php foreach ($uSongs as $us): ?>
+                                            <div class="list-group-item py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+                                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                                    <span class="hm-code-badge flex-shrink-0"><?= htmlspecialchars($us['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . (int) $us['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                       class="text-decoration-none text-dark fw-semibold small text-truncate">
+                                                        <?= htmlspecialchars(\App\Core\TextFormat::songTitle((string) $us['titulo']), ENT_QUOTES, 'UTF-8') ?>
+                                                    </a>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                                    <?php if (!empty($us['created'])): ?>
+                                                        <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle">Creó</span>
+                                                    <?php endif; ?>
+                                                    <?php if (!empty($us['edited'])): ?>
+                                                        <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">Editó</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($isAdmin): ?>
+<!-- Fila 5: Estado Actual de las Tablas (solo Administrador) -->
 <div class="card">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>
@@ -315,6 +471,28 @@ ob_start();
         </table>
     </div>
 </div>
+<?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+            new bootstrap.Tooltip(el);
+        });
+    }
+
+    const userStatsSelect = document.getElementById('userStatsSelect');
+    if (userStatsSelect) {
+        const panels = document.querySelectorAll('.hm-user-stat-panel');
+        userStatsSelect.addEventListener('change', () => {
+            const selectedId = userStatsSelect.value;
+            panels.forEach(panel => {
+                panel.hidden = panel.getAttribute('data-user-id') !== selectedId;
+            });
+        });
+    }
+});
+</script>
 
 <?php
 $content = ob_get_clean();

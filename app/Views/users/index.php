@@ -26,17 +26,34 @@ ob_start();
                     <th>Usuario</th>
                     <th style="min-width: 170px;">Nombre Completo</th>
                     <th>Rol</th>
+                    <th>Último ingreso</th>
                     <th>Estado</th>
                     <th class="text-end">Acciones</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($users as $u): ?>
-                    <?php $fullName = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? '')); ?>
+                    <?php
+                    $fullName  = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? ''));
+                    $lastLogin = \App\Core\TextFormat::relativeTime($u['ultimo_ingreso'] ?? null);
+                    ?>
                     <tr>
                         <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
                         <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-nowrap"><span class="badge bg-secondary"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                        <td class="text-nowrap small">
+                            <?php if ($lastLogin['relative'] !== ''): ?>
+                                <span class="text-muted"
+                                      data-bs-toggle="tooltip"
+                                      data-bs-placement="top"
+                                      title="<?= htmlspecialchars($lastLogin['exact'], ENT_QUOTES, 'UTF-8') ?>"
+                                      style="cursor: help; text-decoration: underline dotted;">
+                                    <?= htmlspecialchars($lastLogin['relative'], ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            <?php else: ?>
+                                <span class="text-muted">—</span>
+                            <?php endif; ?>
+                        </td>
                         <td class="text-nowrap">
                             <?php if ((int) $u['activo'] === 1): ?>
                                 <span class="badge bg-success">Activo</span>
@@ -56,6 +73,16 @@ ob_start();
         </table>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+            new bootstrap.Tooltip(el);
+        });
+    }
+});
+</script>
 
 <?php
 $content = ob_get_clean();

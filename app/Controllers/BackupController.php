@@ -13,15 +13,17 @@ final class BackupController extends Controller
 {
     public function index(): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireRole(['Administrador', 'Editor']);
 
+        $isAdmin = Auth::hasRole(['Administrador']);
         $service = new BackupService();
 
         $this->view('backup/index', [
-            'title'   => 'Estadísticas y Respaldo',
+            'title'   => $isAdmin ? 'Estadísticas y Respaldo' : 'Estadísticas',
             'user'    => Auth::user(),
-            'stats'   => $service->getDashboardStats(),
-            'summary' => $service->getTablesSummary(),
+            'isAdmin' => $isAdmin,
+            'stats'   => $service->getDashboardStats($isAdmin ? null : Auth::id()),
+            'summary' => $isAdmin ? $service->getTablesSummary() : [],
         ]);
     }
 

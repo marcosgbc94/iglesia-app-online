@@ -254,6 +254,11 @@ ob_start();
                     <label class="form-label small fw-semibold mb-2">Contenido y orden de proyección del Mix</label>
                     <div id="mixList" class="d-flex flex-column gap-3"></div>
                 </div>
+                <div class="card-footer py-2 d-flex justify-content-end">
+                    <button type="button" class="btn btn-outline-secondary btn-sm btn-scroll-top" title="Volver arriba">
+                        <i class="bi bi-arrow-up me-1"></i>Ir arriba
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -354,12 +359,12 @@ ob_start();
                         <div class="col-lg-6">
                             <div class="hm-author-section my-0">
                                 <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
-                                    <label for="authorSearch" class="form-label small fw-semibold mb-0">Autor(es)</label>
+                                    <label for="authorSearch" class="form-label small fw-semibold mb-0">Autor(es) / Intérprete(s)</label>
                                     <div class="d-flex align-items-center gap-2">
                                         <span id="authorCountLabel" class="small text-muted">0 seleccionados</span>
                                         <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.76rem;"
                                                 data-bs-toggle="modal" data-bs-target="#quickAuthorModal"
-                                                title="Agregar un autor nuevo sin salir de esta pantalla">
+                                                title="Agregar un autor o intérprete nuevo sin salir de esta pantalla">
                                             <i class="bi bi-plus-lg me-1"></i>Nuevo
                                         </button>
                                     </div>
@@ -369,12 +374,12 @@ ob_start();
 
                                 <div class="input-group input-group-sm mb-3">
                                     <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                    <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor...">
+                                    <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor o intérprete...">
                                 </div>
 
-                                <div id="authorChecklist" class="hm-author-list" role="group" aria-label="Lista de autores">
+                                <div id="authorChecklist" class="hm-author-list" role="group" aria-label="Lista de autores e intérpretes">
                                     <?php if (empty($groupedAuthors)): ?>
-                                        <div class="text-center text-muted small py-3" id="authorEmptyMsg">No hay autores registrados aún.</div>
+                                        <div class="text-center text-muted small py-3" id="authorEmptyMsg">No hay autores ni intérpretes registrados aún.</div>
                                     <?php else: ?>
                                         <?php foreach ($groupedAuthors as $letter => $authorsInGroup): ?>
                                             <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
@@ -395,19 +400,22 @@ ob_start();
                                         <?php endforeach; ?>
                                     <?php endif; ?>
                                 </div>
-                                <div class="form-text mt-2">Haz clic o toca cada autor para marcarlo o quitarlo fácilmente.</div>
+                                <div class="form-text mt-2">Haz clic o toca cada autor o intérprete para marcarlo o quitarlo fácilmente.</div>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <?php if ($canDelete): ?>
                             <button type="submit" form="deleteSongForm" class="btn btn-outline-danger btn-sm"
                                     onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
                                 <i class="bi bi-trash me-1"></i>Eliminar Canción
                             </button>
                         <?php endif; ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm btn-scroll-top" title="Volver arriba">
+                            <i class="bi bi-arrow-up me-1"></i>Ir arriba
+                        </button>
                     </div>
                     <button type="submit" class="btn btn-primary px-4">
                         <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
@@ -432,13 +440,13 @@ ob_start();
         <form id="quickAuthorForm" class="modal-content">
             <div class="modal-header py-2 px-3">
                 <h5 class="modal-title h6 fw-bold" id="quickAuthorModalLabel">
-                    <i class="bi bi-mic me-2 text-primary"></i>Nuevo Autor
+                    <i class="bi bi-mic me-2 text-primary"></i>Nuevo Autor / Intérprete
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 <div id="quickAuthorError" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
-                <label for="quickAuthorName" class="form-label small fw-semibold">Nombre del Autor / Ministerio *</label>
+                <label for="quickAuthorName" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
                 <input type="text" class="form-control form-control-sm" id="quickAuthorName" name="nombre"
                        maxlength="128" required placeholder="Ej: Marcos Witt">
             </div>
@@ -1052,7 +1060,7 @@ ob_start();
             : `${checkedBoxes.length} seleccionados`;
 
         if (checkedBoxes.length === 0) {
-            authorChips.innerHTML = '<span class="small text-muted">Ningún autor seleccionado</span>';
+            authorChips.innerHTML = '<span class="small text-muted">Ningún autor o intérprete seleccionado</span>';
             return;
         }
 
@@ -1080,11 +1088,12 @@ ob_start();
 
     authorSearch?.addEventListener('input', (e) => {
         if (!authorChecklist) return;
-        const term = e.target.value.toLowerCase().trim();
+        const normalizeText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const term = normalizeText(e.target.value.trim());
         authorChecklist.querySelectorAll('.hm-author-group').forEach(group => {
             let visibleInGroup = 0;
             group.querySelectorAll('.hm-author-option').forEach(opt => {
-                const match = term === '' || opt.textContent.toLowerCase().includes(term);
+                const match = term === '' || normalizeText(opt.textContent).includes(term);
                 opt.classList.toggle('d-none', !match);
                 if (match) visibleInGroup++;
             });
@@ -1333,7 +1342,8 @@ ob_start();
         }
     });
 
-    // Mini buscador en vivo para filtrar el select de alabanzas existentes (compatible con Safari/macOS e iOS)
+    // Mini buscador en vivo por título/código/tono y contenido interno de slides
+    const SEARCH_LYRICS_URL = <?= json_encode($baseUrl . '/songs/search-lyrics', $jsonFlags) ?>;
     const allMixSelectorGroups = mixSelector
         ? Array.from(mixSelector.querySelectorAll('optgroup')).map(group => ({
             label: group.label,
@@ -1348,7 +1358,10 @@ ob_start();
         }))
         : [];
 
-    function filterMixSongSelector(rawQuery) {
+    let mixLyricsSearchTimer = null;
+    let mixLyricsAbortCtrl   = null;
+
+    function filterMixSongSelector(rawQuery, slideMatchIds = null) {
         if (!mixSelector) return;
         const normQuery = String(rawQuery || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const prevVal   = mixSelector.value;
@@ -1365,7 +1378,7 @@ ob_start();
         allMixSelectorGroups.forEach(group => {
             const matching = normQuery === ''
                 ? group.options
-                : group.options.filter(o => o.searchNorm.includes(normQuery));
+                : group.options.filter(o => o.searchNorm.includes(normQuery) || (slideMatchIds && slideMatchIds.has(String(o.value))));
 
             if (matching.length === 0) return;
 
@@ -1374,7 +1387,8 @@ ob_start();
             matching.forEach(o => {
                 const opt = document.createElement('option');
                 opt.value = o.value;
-                opt.textContent = o.text;
+                const matchedOnlyBySlide = normQuery !== '' && !o.searchNorm.includes(normQuery) && slideMatchIds && slideMatchIds.has(String(o.value));
+                opt.textContent = matchedOnlyBySlide ? `${o.text} · (en slide)` : o.text;
                 opt.dataset.codigo = o.codigo;
                 opt.dataset.titulo = o.titulo;
                 opt.dataset.tono = o.tono;
@@ -1398,7 +1412,32 @@ ob_start();
     }
 
     mixSongSearch?.addEventListener('input', () => {
-        filterMixSongSelector(mixSongSearch.value);
+        const q = (mixSongSearch.value || '').trim();
+        filterMixSongSelector(q, null);
+
+        clearTimeout(mixLyricsSearchTimer);
+        if (mixLyricsAbortCtrl) {
+            mixLyricsAbortCtrl.abort();
+            mixLyricsAbortCtrl = null;
+        }
+
+        if (q.length < 2) return;
+
+        mixLyricsSearchTimer = setTimeout(async () => {
+            mixLyricsAbortCtrl = new AbortController();
+            try {
+                const res = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}`, {
+                    headers: { 'Accept': 'application/json' },
+                    signal: mixLyricsAbortCtrl.signal,
+                });
+                const data = await res.json();
+                if ((mixSongSearch.value || '').trim() !== q) return;
+                const ids = Array.isArray(data.ids) ? new Set(data.ids.map(String)) : null;
+                filterMixSongSelector(q, ids);
+            } catch {
+                // Ignorar cancelaciones o errores transitorios
+            }
+        }, 240);
     });
 
     mixSongSearch?.addEventListener('keydown', (e) => {
@@ -1408,6 +1447,12 @@ ob_start();
                 btnAddMixSong?.click();
             }
         }
+    });
+
+    document.querySelectorAll('.btn-scroll-top').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
     });
 
     btnAddCustomMixSong?.addEventListener('click', () => {
