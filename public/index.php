@@ -150,6 +150,13 @@ $router->get('/song-types', 'SongTypeController@index');
 $router->post('/song-types/store', 'SongTypeController@store');
 $router->post('/song-types/update/{id}', 'SongTypeController@update');
 $router->post('/song-types/delete/{id}', 'SongTypeController@delete');
+
+$router->get('/tags', 'TagController@index');
+$router->post('/tags/store', 'TagController@store');
+$router->post('/tags/quick-store', 'TagController@quickStore');
+$router->post('/tags/update/{id}', 'TagController@update');
+$router->post('/tags/delete/{id}', 'TagController@delete');
+
 $router->post('/songs/export-repertoire', 'SongController@exportRepertoire');
 
 $router->get('/biblia', 'BibleController@index');

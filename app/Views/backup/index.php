@@ -7,6 +7,7 @@ $stats          = $stats ?? [];
 $totalSongs     = (int) ($stats['total_songs'] ?? 0);
 $totalAuthors   = (int) ($stats['total_authors'] ?? 0);
 $totalUsers     = (int) ($stats['total_users'] ?? 0);
+$totalTags      = (int) ($stats['total_tags'] ?? 0);
 $totalViews     = (int) ($stats['total_views'] ?? 0);
 $viewsAvailable = (bool) ($stats['views_available'] ?? false);
 $byType         = $stats['by_type'] ?? [];
@@ -56,8 +57,8 @@ ob_start();
 </div>
 
 <!-- Fila 1: Tarjetas KPI principales -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3">
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
+    <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="hm-kpi-icon bg-primary-subtle text-primary">
@@ -71,7 +72,7 @@ ob_start();
         </div>
     </div>
 
-    <div class="col-6 col-lg-3">
+    <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="hm-kpi-icon bg-warning-subtle text-warning-emphasis">
@@ -85,7 +86,7 @@ ob_start();
         </div>
     </div>
 
-    <div class="col-6 col-lg-3">
+    <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="hm-kpi-icon bg-success-subtle text-success">
@@ -99,7 +100,21 @@ ob_start();
         </div>
     </div>
 
-    <div class="col-6 col-lg-3">
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-secondary-subtle text-secondary-emphasis">
+                    <i class="bi bi-hash"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Total de Tags</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($totalTags) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="hm-kpi-icon bg-info-subtle text-info-emphasis">

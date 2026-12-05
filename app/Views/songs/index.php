@@ -116,7 +116,7 @@ ob_start();
             <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-grow-1">
                 <div class="input-group input-group-sm" style="max-width: 420px;">
                     <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono o autor/intérprete...">
+                    <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono, autor o tópico...">
                 </div>
                 <button type="button" id="btnToggleAdvancedSearch" class="btn btn-outline-primary btn-sm text-nowrap">
                     <i class="bi bi-file-earmark-text me-1"></i>Búsqueda avanzada
@@ -268,6 +268,23 @@ ob_start();
                                             <span class="text-muted text-truncate hm-song-mobile-author"><?= htmlspecialchars($s['autores'], ENT_QUOTES, 'UTF-8') ?></span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php if (!empty($s['tags_meta']) || !empty($s['tags'])): ?>
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            <?php
+                                            $tagEntries = !empty($s['tags_meta'])
+                                                ? explode('||', (string) $s['tags_meta'])
+                                                : explode(', ', (string) $s['tags']);
+                                            foreach ($tagEntries as $rawEntry):
+                                                $parts    = explode('::', $rawEntry, 2);
+                                                $tagLabel = trim($parts[0] ?? '');
+                                                $tagColor = $parts[1] ?? 'primary';
+                                                if ($tagLabel === '') continue;
+                                                $tagCls   = \App\Repositories\TagRepository::badgeClasses($tagColor);
+                                            ?>
+                                                <span class="badge rounded-pill <?= $tagCls ?> fw-normal" style="font-size: 0.7rem;">#<?= htmlspecialchars($tagLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="hm-lyrics-match-snippet small text-primary-emphasis fst-italic mt-1 d-none"></div>
                                 </td>
                                 <td class="text-center text-nowrap small text-muted d-none d-md-table-cell">

@@ -63,13 +63,6 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                         <i class="bi bi-music-note-list me-1"></i>Canciones
                     </a>
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link <?= $isNavActive('/biblia') ? 'active' : '' ?>"
-                       href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>"
-                       <?= !$isNavActive('/biblia') ? 'target="himnario_biblia_tab"' : '' ?>>
-                        <i class="bi bi-book me-1"></i>Biblia
-                    </a>
-                </li>
 
                 <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
                     <li class="nav-item">
@@ -78,8 +71,8 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
+                        <a class="nav-link <?= $isNavActive('/tags') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/tags', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-hash me-1"></i>Tags
                         </a>
                     </li>
                 <?php endif; ?>
@@ -88,6 +81,14 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <li class="nav-item">
                         <a class="nav-link <?= $isNavActive('/song-types') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/song-types', ENT_QUOTES, 'UTF-8') ?>">
                             <i class="bi bi-tags me-1"></i>Tipos
+                        </a>
+                    </li>
+                <?php endif; ?>
+
+                <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
+                    <li class="nav-item">
+                        <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
                         </a>
                     </li>
                 <?php endif; ?>
@@ -124,6 +125,13 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                             </li>
                         </ul>
                     </div>
+
+                    <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>"
+                       <?= !$isNavActive('/biblia') ? 'target="himnario_biblia_tab"' : '' ?>
+                       class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= $isNavActive('/biblia') ? 'active' : '' ?>"
+                       title="Biblia" aria-label="Biblia">
+                        <img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="18" height="18" style="object-fit: contain;">
+                    </a>
 
                     <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
                         <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>"

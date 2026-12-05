@@ -147,7 +147,7 @@ final class SongService
             $clean['data']['eliminable'] = 1;
         }
 
-        $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
+        $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
         (new UserRepository())->incrementChanges($userId);
 
         Logger::info('Canción creada', [
@@ -170,7 +170,7 @@ final class SongService
             $clean['data']['eliminable'] = (int) $existing['eliminable'];
         }
 
-        $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId);
+        $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
         (new UserRepository())->incrementChanges($userId);
 
         Logger::info('Canción actualizada', [
@@ -300,6 +300,7 @@ final class SongService
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
             ],
             'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
+            'tag_ids'      => is_array($input['tags'] ?? null) ? $input['tags'] : [],
             'mix_song_ids' => $mixItems,
         ];
     }
@@ -575,6 +576,7 @@ final class SongService
         return [
             'types'               => $this->repo->getActiveTypes(),
             'authors'             => $this->repo->getActiveAuthors(),
+            'tags'                => $this->repo->getActiveTags(),
             'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId),
             'tones'               => $this->repo->getActiveTones(),
             'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter(),

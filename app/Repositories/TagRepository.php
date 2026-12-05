@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories;
+
+use App\Core\Database;
+use PDO;
+use Throwable;
+
+final class TagRepository
+{
+    public const COLORS = [
+        'primary'   => 'Azul',
+        'secondary' => 'Gris',
+        'success'   => 'Verde',
+        'danger'    => 'Rojo',
+        'warning'   => 'Amarillo',
+        'info'      => 'Celeste',
+        'dark'      => 'Neutro',
+    ];
+
+    private static bool $tablesEnsured = false;
+    private PDO $db;
+
+    public function __construct()
+    {
+        $this->db = Database::getConnection();
+        self::ensureTables($this->db);
+    }
+
+    public static function normalizeColor(?string $color): string
+    {
+        $clean = strtolower(trim((string) $color));
+        return array_key_exists($clean, self::COLORS) ? $clean : 'primary';
+    }
+
+    public static function badgeClasses(?string $color): string
+    {
+        $c = self::normalizeColor($color);
+        return "bg-{$c}-subtle text-{$c}-emphasis border border-{$c}-subtle";
+    }
+
+    public static function ensureTables(?PDO $db = null): void
+    {
+        if (self::$tablesEnsured) {
+            return;
+        }
+
+        $pdo = $db ?? Database::getConnection();
+
+        try {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS `tag` (
+                    `id` INT NOT NULL AUTO_INCREMENT,
+                    `nombre` VARCHAR(64) NOT NULL,
+                    `color` VARCHAR(20) NOT NULL DEFAULT \'primary\',
+                    `fecha_cre` DATETIME DEFAULT NULL,
+                    `usuario_cre` INT DEFAULT NULL,
+                    `fecha_mod` DATETIME DEFAULT NULL,
+                    `usuario_mod` INT DEFAULT NULL,
+                    `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+                    `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+                    PRIMARY KEY (`id`),
+                    KEY `fk_tag_usuario_cre` (`usuario_cre`),
+                    KEY `fk_tag_usuario_mod` (`usuario_mod`),
+                    CONSTRAINT `fk_tag_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+                    CONSTRAINT `fk_tag_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+
+            $hasColor = $pdo->query("SHOW COLUMNS FROM `tag` LIKE 'color'")->fetch();
+            if ($hasColor === false) {
+                $pdo->exec("ALTER TABLE `tag` ADD COLUMN `color` VARCHAR(20) NOT NULL DEFAULT 'primary' AFTER `nombre`");
+            }
+
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS `cancion_tag` (
+                    `id` INT NOT NULL AUTO_INCREMENT,
+                    `id_cancion` INT NOT NULL,
+                    `id_tag` INT NOT NULL,
+                    `fecha_cre` DATETIME DEFAULT NULL,
+                    `usuario_cre` INT DEFAULT NULL,
+                    `fecha_mod` DATETIME DEFAULT NULL,
+                    `usuario_mod` INT DEFAULT NULL,
+                    `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+                    `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+                    PRIMARY KEY (`id`),
+                    KEY `fk_cancion_tag_cancion` (`id_cancion`),
+                    KEY `fk_cancion_tag_tag` (`id_tag`),
+                    KEY `fk_cancion_tag_u_cre` (`usuario_cre`),
+                    KEY `fk_cancion_tag_u_mod` (`usuario_mod`),
+                    CONSTRAINT `fk_cancion_tag_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+                    CONSTRAINT `fk_cancion_tag_tag` FOREIGN KEY (`id_tag`) REFERENCES `tag` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+                    CONSTRAINT `fk_cancion_tag_u_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+                    CONSTRAINT `fk_cancion_tag_u_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        } catch (Throwable) {
+            // Si las tablas ya existen o hay permisos restringidos, continuar sin interrumpir
+        }
+
+        self::$tablesEnsured = true;
+    }
+
+    public function findAll(): array
+    {
+        $sql = 'SELECT t.id, t.nombre, t.color, t.activo,
+                    COUNT(DISTINCT c.id) AS total_canciones
+                FROM tag t
+                LEFT JOIN cancion_tag ct ON ct.id_tag = t.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN cancion c ON c.id = ct.id_cancion AND c.vigencia = 1 AND c.activo = 1
+                WHERE t.vigencia = 1
+                GROUP BY t.id, t.nombre, t.color, t.activo
+                ORDER BY t.nombre ASC';
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    public function findActive(): array
+    {
+        $sql = 'SELECT id, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1 ORDER BY nombre ASC';
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    public function findById(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, nombre, color, activo FROM tag WHERE id = :id AND vigencia = 1 LIMIT 1'
+        );
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch();
+
+        return $row !== false ? $row : null;
+    }
+
+    public function nameExists(string $name, ?int $excludeId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM tag WHERE LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
+        $params = ['nombre' => $name];
+
+        if ($excludeId !== null) {
+            $sql .= ' AND id != :id';
+            $params['id'] = $excludeId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function create(string $name, int $active, int $userId, string $color = 'primary'): int
+    {
+        $sql = 'INSERT INTO tag (nombre, color, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            'nombre'      => $name,
+            'color'       => self::normalizeColor($color),
+            'usuario_cre' => $userId,
+            'activo'      => $active,
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function update(int $id, string $name, int $active, int $userId, string $color = 'primary'): void
+    {
+        $sql = 'UPDATE tag
+                SET nombre = :nombre,
+                    color = :color,
+                    activo = :activo,
+                    fecha_mod = CURDATE(),
+                    usuario_mod = :usuario_mod
+                WHERE id = :id AND vigencia = 1';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            'nombre'      => $name,
+            'color'       => self::normalizeColor($color),
+            'activo'      => $active,
+            'usuario_mod' => $userId,
+            'id'          => $id,
+        ]);
+    }
+
+    public function softDelete(int $id, int $userId): void
+    {
+        $sql = 'UPDATE tag
+                SET activo = 0,
+                    vigencia = 0,
+                    fecha_mod = CURDATE(),
+                    usuario_mod = :usuario_mod
+                WHERE id = :id AND vigencia = 1';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            'usuario_mod' => $userId,
+            'id'          => $id,
+        ]);
+    }
+}

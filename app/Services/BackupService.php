@@ -24,9 +24,11 @@ final class BackupService
         'biblia',
         'tipo_cancion',
         'autor',
+        'tag',
         'tono',
         'cancion',
         'autor_cancion',
+        'cancion_tag',
         'cancion_mix',
         'cancion_favorito',
     ];
@@ -68,6 +70,16 @@ final class BackupService
         $totalUsers = (int) $this->db->query(
             'SELECT COUNT(*) FROM usuario WHERE activo = 1 AND vigencia = 1'
         )->fetchColumn();
+
+        $totalTags = 0;
+        try {
+            \App\Repositories\TagRepository::ensureTables($this->db);
+            $totalTags = (int) $this->db->query(
+                'SELECT COUNT(*) FROM tag WHERE activo = 1 AND vigencia = 1'
+            )->fetchColumn();
+        } catch (Throwable) {
+            $totalTags = 0;
+        }
 
         // Conteo por tipo de canción (Alabanza, Coro, Himno, Mix, etc.)
         $byType = $this->db->query(
@@ -146,6 +158,7 @@ final class BackupService
             'total_songs'     => $totalSongs,
             'total_authors'   => $totalAuthors,
             'total_users'     => $totalUsers,
+            'total_tags'      => $totalTags,
             'alabanzas_count' => $alabanzasCount,
             'coros_count'     => $corosCount,
             'himnos_count'    => $himnosCount,
@@ -258,7 +271,7 @@ final class BackupService
     {
         $tablesToExport = $includeUsers
             ? self::TABLES
-            : ['iglesia', 'parametro', 'biblia', 'tipo_cancion', 'autor', 'tono', 'cancion', 'autor_cancion', 'cancion_mix'];
+            : ['iglesia', 'parametro', 'biblia', 'tipo_cancion', 'autor', 'tag', 'tono', 'cancion', 'autor_cancion', 'cancion_tag', 'cancion_mix'];
 
         $lines = [];
         $lines[] = '-- ==========================================================';

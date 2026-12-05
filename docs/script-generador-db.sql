@@ -1,6 +1,8 @@
 -- Configuración inicial
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `cancion_favorito`;
+DROP TABLE IF EXISTS `cancion_tag`;
+DROP TABLE IF EXISTS `tag`;
 DROP TABLE IF EXISTS `iglesia`;
 DROP TABLE IF EXISTS `cancion_mix`;
 DROP TABLE IF EXISTS `autor_cancion`;
@@ -286,4 +288,48 @@ CREATE TABLE `cancion_favorito` (
   CONSTRAINT `fk_favorito_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_favorito_u_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_favorito_u_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- 13. Tabla: tag (Tópicos / Etiquetas de canciones)
+-- --------------------------------------------------------
+CREATE TABLE `tag` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `nombre` VARCHAR(64) NOT NULL,
+  `color` VARCHAR(20) NOT NULL DEFAULT 'primary',
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  KEY `fk_tag_usuario_cre` (`usuario_cre`),
+  KEY `fk_tag_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_tag_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_tag_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- 14. Tabla: cancion_tag
+-- --------------------------------------------------------
+CREATE TABLE `cancion_tag` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `id_cancion` INT NOT NULL,
+  `id_tag` INT NOT NULL,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  KEY `fk_cancion_tag_cancion` (`id_cancion`),
+  KEY `fk_cancion_tag_tag` (`id_tag`),
+  KEY `fk_cancion_tag_u_cre` (`usuario_cre`),
+  KEY `fk_cancion_tag_u_mod` (`usuario_mod`),
+  CONSTRAINT `fk_cancion_tag_cancion` FOREIGN KEY (`id_cancion`) REFERENCES `cancion` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_cancion_tag_tag` FOREIGN KEY (`id_tag`) REFERENCES `tag` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_cancion_tag_u_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_cancion_tag_u_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

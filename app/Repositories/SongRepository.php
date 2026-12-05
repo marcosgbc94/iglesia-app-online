@@ -17,6 +17,7 @@ final class SongRepository
     {
         $this->db = Database::getConnection();
         $this->ensureMixColumns();
+        TagRepository::ensureTables($this->db);
     }
 
     private function ensureMixColumns(): void
@@ -57,12 +58,16 @@ final class SongRepository
                     c.editable,
                     c.eliminable,
                     tc.nombre AS tipo_nombre,
-                    GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
+                    GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
+                    GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                LEFT JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
                 WHERE c.vigencia = 1
                   AND c.activo = 1
                 GROUP BY c.id
@@ -87,12 +92,16 @@ final class SongRepository
                     c.editable,
                     c.eliminable,
                     tc.nombre AS tipo_nombre,
-                    GROUP_CONCAT(a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
+                    GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
+                    GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                LEFT JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
                 WHERE c.vigencia = 0
                    OR c.activo = 0
                 GROUP BY c.id
@@ -135,11 +144,19 @@ final class SongRepository
         }
 
         // Obtener IDs de autores asociados vigentes
-        $stmtAuthors =$this->db->prepare(
+        $stmtAuthors = $this->db->prepare(
             'SELECT id_autor FROM autor_cancion WHERE id_cancion = :id AND vigencia = 1'
         );
-        $stmtAuthors->execute(['id' =>$id]);
-        $song['author_ids'] = array_map('intval',$stmtAuthors->fetchAll(PDO::FETCH_COLUMN));
+        $stmtAuthors->execute(['id' => $id]);
+        $song['author_ids'] = array_map('intval', $stmtAuthors->fetchAll(PDO::FETCH_COLUMN));
+
+        // Obtener IDs de tags/tópicos asociados vigentes
+        $stmtTags = $this->db->prepare(
+            'SELECT id_tag FROM cancion_tag WHERE id_cancion = :id AND vigencia = 1 AND activo = 1'
+        );
+        $stmtTags->execute(['id' => $id]);
+        $song['tag_ids'] = array_map('intval', $stmtTags->fetchAll(PDO::FETCH_COLUMN));
+
         $song['mix_children'] = $this->findMixChildren($id);
 
         return $song;
@@ -219,13 +236,19 @@ final class SongRepository
         return $this->db->query($sql)->fetchAll();
     }
 
+    public function getActiveTags(): array
+    {
+        $sql = 'SELECT id, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1 ORDER BY nombre ASC';
+        return $this->db->query($sql)->fetchAll();
+    }
+
     public function getActiveTones(): array
     {
         $sql = 'SELECT id, nombre FROM tono WHERE activo = 1 AND vigencia = 1 ORDER BY orden ASC, nombre ASC';
         return $this->db->query($sql)->fetchAll();
     }
 
-    public function create(array $data, array $authorIds, array $mixSongIds, int $userId): int
+    public function create(array $data, array $authorIds, array $mixSongIds, int $userId, array $tagIds = []): int
     {
         $this->db->beginTransaction();
 
@@ -257,6 +280,7 @@ final class SongRepository
 
             $songId = (int) $this->db->lastInsertId();
             $this->syncAuthors($songId, $authorIds, $userId);
+            $this->syncTags($songId, $tagIds, $userId);
             $this->syncMixChildren($songId, $mixSongIds, $userId);
 
             $this->db->commit();
@@ -268,7 +292,7 @@ final class SongRepository
         }
     }
 
-    public function update(int $songId, array $data, array $authorIds, array $mixSongIds, int $userId): void
+    public function update(int $songId, array $data, array $authorIds, array $mixSongIds, int $userId, array $tagIds = []): void
     {
         $this->db->beginTransaction();
 
@@ -305,7 +329,8 @@ final class SongRepository
                 'id'              => $songId,
             ]);
 
-            $this->syncAuthors($songId, $authorIds,$userId);
+            $this->syncAuthors($songId, $authorIds, $userId);
+            $this->syncTags($songId, $tagIds, $userId);
             $this->syncMixChildren($songId, $mixSongIds, $userId);
 
             $this->db->commit();
@@ -400,25 +425,53 @@ final class SongRepository
         return $results;
     }
 
-    private function syncAuthors(int $songId, array $authorIds, int$userId): void
+    private function syncAuthors(int $songId, array $authorIds, int $userId): void
     {
         // Dar de baja lógica las asociaciones previas
-        $stmtClear = $this->db->prepare( 'UPDATE autor_cancion SET activo = 0, vigencia = 0, fecha_mod = CURDATE(), usuario_mod = :u WHERE id_cancion = :id AND vigencia = 1' );$stmtClear->execute(['u' => $userId, 'id' =>$songId]);
+        $stmtClear = $this->db->prepare('UPDATE autor_cancion SET activo = 0, vigencia = 0, fecha_mod = CURDATE(), usuario_mod = :u WHERE id_cancion = :id AND vigencia = 1');
+        $stmtClear->execute(['u' => $userId, 'id' => $songId]);
 
         if (empty($authorIds)) {
             return;
         }
 
-        $stmtInsert =$this->db->prepare(
+        $stmtInsert = $this->db->prepare(
             'INSERT INTO autor_cancion (id_cancion, id_autor, fecha_cre, usuario_cre, activo, vigencia)
              VALUES (:id_cancion, :id_autor, CURDATE(), :usuario_cre, 1, 1)'
         );
 
-        foreach (array_unique($authorIds) as$authorId) {
-            $authorId = (int)$authorId;
-            if ($authorId > 0) {$stmtInsert->execute([
+        foreach (array_unique($authorIds) as $authorId) {
+            $authorId = (int) $authorId;
+            if ($authorId > 0) {
+                $stmtInsert->execute([
                     'id_cancion'  => $songId,
                     'id_autor'    => $authorId,
+                    'usuario_cre' => $userId,
+                ]);
+            }
+        }
+    }
+
+    private function syncTags(int $songId, array $tagIds, int $userId): void
+    {
+        $stmtClear = $this->db->prepare('UPDATE cancion_tag SET activo = 0, vigencia = 0, fecha_mod = CURDATE(), usuario_mod = :u WHERE id_cancion = :id AND vigencia = 1');
+        $stmtClear->execute(['u' => $userId, 'id' => $songId]);
+
+        if (empty($tagIds)) {
+            return;
+        }
+
+        $stmtInsert = $this->db->prepare(
+            'INSERT INTO cancion_tag (id_cancion, id_tag, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:id_cancion, :id_tag, CURDATE(), :usuario_cre, 1, 1)'
+        );
+
+        foreach (array_unique($tagIds) as $tagId) {
+            $tagId = (int) $tagId;
+            if ($tagId > 0) {
+                $stmtInsert->execute([
+                    'id_cancion'  => $songId,
+                    'id_tag'      => $tagId,
                     'usuario_cre' => $userId,
                 ]);
             }

@@ -3,7 +3,8 @@ $scriptDir   = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl     = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
 $isEdit      = $song !== null;
 $actionUrl   = $isEdit ? $baseUrl . '/songs/update/' . $song['id'] : $baseUrl . '/songs/store';
-$selectedIds = array_map('intval', $song['author_ids'] ?? []);
+$selectedIds    = array_map('intval', $song['author_ids'] ?? []);
+$selectedTagIds = array_map('intval', $song['tag_ids'] ?? []);
 $isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
 $canEditRole   = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $currentUserId = \App\Core\Auth::id();
@@ -54,6 +55,18 @@ foreach ($groupedAuthors as &$authorsInGroup) {
     usort($authorsInGroup, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
 }
 unset($authorsInGroup);
+
+// Agrupar tags/tópicos por letra inicial (A-Z)
+$groupedTags = [];
+foreach ($tags ?? [] as $tagItem) {
+    $letter = $extractInitial((string) $tagItem['nombre']);
+    $groupedTags[$letter][] = $tagItem;
+}
+ksort($groupedTags, SORT_STRING);
+foreach ($groupedTags as &$tagsInGroup) {
+    usort($tagsInGroup, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
+}
+unset($tagsInGroup);
 
 $formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
 
@@ -388,71 +401,69 @@ ob_start();
                     <i class="bi bi-sliders me-2 text-primary"></i>Datos de la Canción
                 </div>
                 <div class="card-body">
-                    <div class="row g-4">
-                        <!-- Izquierda: Metadatos, Himnario, Observaciones y Permisos -->
-                        <div class="col-lg-6">
-                            <div class="row g-3 mb-3">
-                                <div class="col-sm-4">
-                                    <label for="id_tono" class="form-label small fw-semibold">Tono de la Canción</label>
-                                    <select class="form-select" id="id_tono" name="id_tono">
-                                        <option value="">Sin especificar</option>
-                                        <?php foreach ($tones ?? [] as $t): ?>
-                                            <option value="<?= (int) $t['id'] ?>"
-                                                <?= $currentToneId === (int) $t['id'] ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                                <div class="col-6 col-sm-4">
-                                    <label for="pagina" class="form-label small fw-semibold">
-                                        Página
-                                        <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                           data-bs-toggle="tooltip" data-bs-placement="top"
-                                           title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
-                                    </label>
-                                    <input type="number" class="form-control non-negative-int" id="pagina" name="pagina"
-                                           min="0" step="1" inputmode="numeric"
-                                           value="<?= htmlspecialchars((string) ($song['pagina'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-                                </div>
-                                <div class="col-6 col-sm-4">
-                                    <label for="numero" class="form-label small fw-semibold">
-                                        Número Himnario
-                                        <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                           data-bs-toggle="tooltip" data-bs-placement="top"
-                                           title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
-                                    </label>
-                                    <input type="number" class="form-control non-negative-int" id="numero" name="numero"
-                                           min="0" step="1" inputmode="numeric"
-                                           value="<?= htmlspecialchars((string) ($song['numero'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="obs" class="form-label small fw-semibold">Observaciones</label>
-                                <input type="text" class="form-control" id="obs" name="obs" maxlength="200"
-                                       value="<?= htmlspecialchars($song['obs'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-
-                            <?php if ($isAdmin): ?>
-                                <div class="border-top pt-3 mt-3 d-flex flex-wrap gap-4">
-                                    <div class="form-check form-switch mb-0">
-                                        <input class="form-check-input" type="checkbox" id="editable" name="editable"
-                                               <?= (!$isEdit || (int) ($song['editable'] ?? 1) === 1) ? 'checked' : '' ?>>
-                                        <label class="form-check-label small" for="editable">Permitir edición a Editores</label>
-                                    </div>
-                                    <div class="form-check form-switch mb-0">
-                                        <input class="form-check-input" type="checkbox" id="eliminable" name="eliminable"
-                                               <?= ($isEdit && (int) ($song['eliminable'] ?? 0) === 1) ? 'checked' : '' ?>>
-                                        <label class="form-check-label small" for="eliminable">Permitir eliminación a Editores</label>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
+                    <!-- Metadatos, Himnario, Observaciones y Permisos -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-4 col-lg-2">
+                            <label for="id_tono" class="form-label small fw-semibold">Tono</label>
+                            <select class="form-select" id="id_tono" name="id_tono">
+                                <option value="">Sin especificar</option>
+                                <?php foreach ($tones ?? [] as $t): ?>
+                                    <option value="<?= (int) $t['id'] ?>"
+                                        <?= $currentToneId === (int) $t['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
-
-                        <!-- Derecha: Selector múltiple de autores -->
+                        <div class="col-6 col-sm-4 col-lg-2">
+                            <label for="pagina" class="form-label small fw-semibold">
+                                Página
+                                <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                            </label>
+                            <input type="number" class="form-control non-negative-int" id="pagina" name="pagina"
+                                   min="0" step="1" inputmode="numeric"
+                                   value="<?= htmlspecialchars((string) ($song['pagina'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <div class="col-6 col-sm-4 col-lg-2">
+                            <label for="numero" class="form-label small fw-semibold">
+                                N° Himnario
+                                <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                            </label>
+                            <input type="number" class="form-control non-negative-int" id="numero" name="numero"
+                                   min="0" step="1" inputmode="numeric"
+                                   value="<?= htmlspecialchars((string) ($song['numero'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
                         <div class="col-lg-6">
-                            <div class="hm-author-section my-0">
+                            <label for="obs" class="form-label small fw-semibold">Observaciones</label>
+                            <input type="text" class="form-control" id="obs" name="obs" maxlength="200"
+                                   value="<?= htmlspecialchars($song['obs'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                    </div>
+
+                    <?php if ($isAdmin): ?>
+                        <div class="border-top border-bottom py-2 mb-4 d-flex flex-wrap gap-4">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="editable" name="editable"
+                                       <?= (!$isEdit || (int) ($song['editable'] ?? 1) === 1) ? 'checked' : '' ?>>
+                                <label class="form-check-label small" for="editable">Permitir edición a Editores</label>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="eliminable" name="eliminable"
+                                       <?= ($isEdit && (int) ($song['eliminable'] ?? 0) === 1) ? 'checked' : '' ?>>
+                                <label class="form-check-label small" for="eliminable">Permitir eliminación a Editores</label>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Selectores múltiples: Autores / Intérpretes y Tags / Tópicos -->
+                    <div class="row g-4">
+                        <!-- Izquierda: Selector múltiple de autores -->
+                        <div class="col-lg-6">
+                            <div class="hm-author-section my-0 h-100">
                                 <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                                     <label for="authorSearch" class="form-label small fw-semibold mb-0">Autor(es) / Intérprete(s)</label>
                                     <div class="d-flex align-items-center gap-2">
@@ -496,6 +507,60 @@ ob_start();
                                     <?php endif; ?>
                                 </div>
                                 <div class="form-text mt-2">Haz clic o toca cada autor o intérprete para marcarlo o quitarlo fácilmente.</div>
+                            </div>
+                        </div>
+
+                        <!-- Derecha: Selector múltiple de Tags / Tópicos -->
+                        <div class="col-lg-6">
+                            <div class="hm-author-section my-0 h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                                    <label for="tagSearch" class="form-label small fw-semibold mb-0">Tags / Tópicos</label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span id="tagCountLabel" class="small text-muted">0 seleccionados</span>
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.76rem;"
+                                                data-bs-toggle="modal" data-bs-target="#quickTagModal"
+                                                title="Agregar un tag o tópico nuevo sin salir de esta pantalla">
+                                            <i class="bi bi-plus-lg me-1"></i>Nuevo
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="selectedTagChips" class="hm-author-chips mb-2"></div>
+
+                                <div class="input-group input-group-sm mb-3">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="tagSearch" class="form-control" placeholder="Buscar tópico (ej: infantil, piedad)...">
+                                </div>
+
+                                <div id="tagChecklist" class="hm-author-list" role="group" aria-label="Lista de tags y tópicos">
+                                    <?php if (empty($groupedTags)): ?>
+                                        <div class="text-center text-muted small py-3" id="tagEmptyMsg">No hay tags ni tópicos registrados aún.</div>
+                                    <?php else: ?>
+                                        <?php foreach ($groupedTags as $letter => $tagsInGroup): ?>
+                                            <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
+                                            <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                                <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                                                <?php foreach ($tagsInGroup as $tagItem): ?>
+                                                    <?php
+                                                    $isTagChecked = in_array((int) $tagItem['id'], $selectedTagIds, true);
+                                                    $tagColor     = \App\Repositories\TagRepository::normalizeColor($tagItem['color'] ?? 'primary');
+                                                    $tagBadgeCls  = \App\Repositories\TagRepository::badgeClasses($tagColor);
+                                                    ?>
+                                                    <label class="hm-author-option <?= $isTagChecked ? 'is-selected' : '' ?>">
+                                                        <input type="checkbox" class="form-check-input m-0 tag-checkbox"
+                                                               name="tags[]"
+                                                               value="<?= (int) $tagItem['id'] ?>"
+                                                               data-tag-name="<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                               data-tag-color="<?= htmlspecialchars($tagColor, ENT_QUOTES, 'UTF-8') ?>"
+                                                               <?= $isTagChecked ? 'checked' : '' ?>>
+                                                        <span class="badge rounded-pill <?= $tagBadgeCls ?> fw-normal text-truncate">#<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    </label>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="form-text mt-2">Clasifica la canción por tema (infantil, piedad, limpieza, navidad, etc.).</div>
                             </div>
                         </div>
                     </div>
@@ -548,6 +613,53 @@ ob_start();
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" id="btnSaveQuickAuthor" class="btn btn-primary btn-sm">
+                    <i class="bi bi-check-lg me-1"></i>Guardar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal rápido para crear un tag o tópico sin salir de la canción -->
+<div class="modal fade" id="quickTagModal" tabindex="-1" aria-labelledby="quickTagModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <form id="quickTagForm" class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title h6 fw-bold" id="quickTagModalLabel">
+                    <i class="bi bi-hash me-1 text-primary"></i>Nuevo Tag / Tópico
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="quickTagError" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+                <div class="mb-3">
+                    <label for="quickTagName" class="form-label small fw-semibold">Nombre del Tag / Tópico *</label>
+                    <input type="text" class="form-control form-control-sm" id="quickTagName" name="nombre"
+                           maxlength="64" required placeholder="Ej: Infantil, Piedad, Limpieza">
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold d-block">Color (Bootstrap)</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <?php foreach (\App\Repositories\TagRepository::COLORS as $cKey => $cLabel): ?>
+                            <?php $cBadgeCls = \App\Repositories\TagRepository::badgeClasses($cKey); ?>
+                            <div>
+                                <input type="radio" class="btn-check quick-tag-color-radio" name="color"
+                                       id="quick_tag_color_<?= htmlspecialchars($cKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       value="<?= htmlspecialchars($cKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       <?= $cKey === 'primary' ? 'checked' : '' ?>>
+                                <label class="badge rounded-pill <?= $cBadgeCls ?> px-2 py-1"
+                                       for="quick_tag_color_<?= htmlspecialchars($cKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       style="cursor: pointer; font-size: 0.76rem;">
+                                    <?= htmlspecialchars($cLabel, ENT_QUOTES, 'UTF-8') ?>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" id="btnSaveQuickTag" class="btn btn-primary btn-sm">
                     <i class="bi bi-check-lg me-1"></i>Guardar
                 </button>
             </div>
@@ -1797,6 +1909,191 @@ ob_start();
             }
         }
     });
+
+    // 8. Selector múltiple y creación rápida de Tags / Tópicos
+    const QUICK_TAG_URL    = <?= json_encode($baseUrl . '/tags/quick-store', $jsonFlags) ?>;
+    const tagChecklist     = document.getElementById('tagChecklist');
+    const tagSearch        = document.getElementById('tagSearch');
+    const tagChips         = document.getElementById('selectedTagChips');
+    const tagCountLabel    = document.getElementById('tagCountLabel');
+    const quickTagModal    = document.getElementById('quickTagModal');
+    const quickTagForm     = document.getElementById('quickTagForm');
+    const quickTagName     = document.getElementById('quickTagName');
+    const quickTagError    = document.getElementById('quickTagError');
+    const btnSaveTag       = document.getElementById('btnSaveQuickTag');
+
+    function renderTagChips() {
+        if (!tagChecklist) return;
+        tagChips.innerHTML = '';
+        const checkboxes   = Array.from(tagChecklist.querySelectorAll('.tag-checkbox'));
+        const checkedBoxes = checkboxes.filter(cb => cb.checked);
+
+        checkboxes.forEach(cb => {
+            cb.closest('.hm-author-option')?.classList.toggle('is-selected', cb.checked);
+        });
+
+        tagCountLabel.textContent = checkedBoxes.length === 1
+            ? '1 seleccionado'
+            : `${checkedBoxes.length} seleccionados`;
+
+        if (checkedBoxes.length === 0) {
+            tagChips.innerHTML = '<span class="small text-muted">Ningún tópico seleccionado</span>';
+            return;
+        }
+
+        const allowedColors = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'dark'];
+        checkedBoxes.forEach(cb => {
+            const tagName  = cb.dataset.tagName || cb.closest('.hm-author-option')?.textContent.trim().replace(/^#/, '') || '';
+            const rawColor = (cb.dataset.tagColor || 'primary').toLowerCase();
+            const color    = allowedColors.includes(rawColor) ? rawColor : 'primary';
+            const chip = document.createElement('span');
+            chip.className = `hm-author-chip bg-${color}-subtle text-${color}-emphasis border-${color}-subtle`;
+            chip.innerHTML = `
+                <span>#${escapeHtml(tagName)}</span>
+                <button type="button" aria-label="Quitar ${escapeHtml(tagName)}">&times;</button>
+            `;
+            chip.querySelector('button').addEventListener('click', () => {
+                cb.checked = false;
+                renderTagChips();
+            });
+            tagChips.appendChild(chip);
+        });
+    }
+
+    tagChecklist?.addEventListener('change', (e) => {
+        if (e.target && e.target.classList.contains('tag-checkbox')) {
+            renderTagChips();
+        }
+    });
+
+    tagSearch?.addEventListener('input', (e) => {
+        if (!tagChecklist) return;
+        const normalizeText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const term = normalizeText(e.target.value.trim());
+        tagChecklist.querySelectorAll('.hm-author-group').forEach(group => {
+            let visibleInGroup = 0;
+            group.querySelectorAll('.hm-author-option').forEach(opt => {
+                const match = term === '' || normalizeText(opt.textContent).includes(term);
+                opt.classList.toggle('d-none', !match);
+                if (match) visibleInGroup++;
+            });
+            group.classList.toggle('d-none', visibleInGroup === 0);
+        });
+    });
+
+    function addTagOptionAndSelect(tag) {
+        if (!tagChecklist) return;
+        document.getElementById('tagEmptyMsg')?.remove();
+
+        const groupLabel = extractAuthorInitial(tag.nombre);
+        let group = Array.from(tagChecklist.querySelectorAll('.hm-author-group'))
+            .find(g => g.dataset.groupLabel === groupLabel);
+
+        if (!group) {
+            group = document.createElement('div');
+            group.className = 'hm-author-group';
+            group.dataset.groupLabel = groupLabel;
+            const header = document.createElement('div');
+            header.className = 'hm-author-group-header';
+            header.textContent = groupLabel;
+            group.appendChild(header);
+
+            const existingGroups = Array.from(tagChecklist.querySelectorAll('.hm-author-group'));
+            const insertBeforeGroup = existingGroups.find(g => (g.dataset.groupLabel || '').localeCompare(groupLabel, 'es') > 0);
+            if (insertBeforeGroup) {
+                tagChecklist.insertBefore(group, insertBeforeGroup);
+            } else {
+                tagChecklist.appendChild(group);
+            }
+        }
+
+        const allowedColors = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'dark'];
+        const color = allowedColors.includes(String(tag.color || '').toLowerCase()) ? String(tag.color).toLowerCase() : 'primary';
+        const label = document.createElement('label');
+        label.className = 'hm-author-option is-selected';
+        label.innerHTML = `
+            <input type="checkbox" class="form-check-input m-0 tag-checkbox"
+                   name="tags[]" value="${Number(tag.id)}"
+                   data-tag-name="${escapeHtml(tag.nombre)}"
+                   data-tag-color="${color}" checked>
+            <span class="badge rounded-pill bg-${color}-subtle text-${color}-emphasis border border-${color}-subtle fw-normal text-truncate">#${escapeHtml(tag.nombre)}</span>
+        `;
+
+        const existingOpts = Array.from(group.querySelectorAll('.hm-author-option'));
+        const insertBeforeOpt = existingOpts.find(o => o.textContent.trim().replace(/^#/, '').localeCompare(tag.nombre, 'es') > 0);
+        if (insertBeforeOpt) {
+            group.insertBefore(label, insertBeforeOpt);
+        } else {
+            group.appendChild(label);
+        }
+
+        if (tagSearch && tagSearch.value.trim() !== '') {
+            tagSearch.value = '';
+            tagSearch.dispatchEvent(new Event('input'));
+        }
+        renderTagChips();
+        label.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    quickTagModal?.addEventListener('shown.bs.modal', () => {
+        if (quickTagError) quickTagError.classList.add('d-none');
+        quickTagName?.focus();
+    });
+
+    quickTagForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nombre = (quickTagName?.value || '').trim();
+        if (!nombre) return;
+
+        if (quickTagError) quickTagError.classList.add('d-none');
+        if (btnSaveTag) {
+            btnSaveTag.disabled = true;
+            btnSaveTag.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+        }
+
+        try {
+            const selectedColor = quickTagForm.querySelector('.quick-tag-color-radio:checked')?.value || 'primary';
+            const formData = new FormData();
+            formData.append('_token', CSRF_TOKEN);
+            formData.append('nombre', nombre);
+            formData.append('color', selectedColor);
+
+            const res  = await fetch(QUICK_TAG_URL, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.ok || !data.tag) {
+                if (quickTagError) {
+                    quickTagError.textContent = data.error || 'No se pudo registrar el tag o tópico.';
+                    quickTagError.classList.remove('d-none');
+                }
+                return;
+            }
+
+            addTagOptionAndSelect(data.tag);
+            if (quickTagName) quickTagName.value = '';
+            const defaultColorRadio = document.getElementById('quick_tag_color_primary');
+            if (defaultColorRadio) defaultColorRadio.checked = true;
+            if (typeof bootstrap !== 'undefined' && quickTagModal) {
+                bootstrap.Modal.getInstance(quickTagModal)?.hide();
+            }
+        } catch {
+            if (quickTagError) {
+                quickTagError.textContent = 'Error de conexión al guardar el tag o tópico.';
+                quickTagError.classList.remove('d-none');
+            }
+        } finally {
+            if (btnSaveTag) {
+                btnSaveTag.disabled = false;
+                btnSaveTag.innerHTML = '<i class="bi bi-check-lg me-1"></i>Guardar';
+            }
+        }
+    });
+
+    renderTagChips();
 
     document.addEventListener('DOMContentLoaded', () => {
         if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {

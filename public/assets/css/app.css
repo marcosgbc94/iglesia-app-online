@@ -810,6 +810,11 @@ body {
     font-weight: 600;
 }
 
+.btn-check:checked + label.badge {
+    outline: 2px solid var(--bs-emphasis-color);
+    outline-offset: 2px;
+}
+
 .hm-author-chip button {
     border: none;
     background: transparent;
