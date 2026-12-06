@@ -240,6 +240,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     const PROJECTOR_URL      = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
 
@@ -379,15 +380,26 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
             if (raw) payload = JSON.parse(raw);
         } catch {}
 
-        if (!payload || !Array.isArray(payload.slides_list) || typeof payload.current_index !== 'number') {
+        if (!payload || typeof payload.current_index !== 'number') {
             return;
         }
 
-        const total   = payload.slides_list.length;
+        let slidesList = Array.isArray(payload.slides_list) ? payload.slides_list : null;
+        if (!slidesList) {
+            try {
+                const storedList = JSON.parse(localStorage.getItem(SLIDES_LIST_KEY) || 'null');
+                if (storedList && storedList.uid_prefix === payload.uid_prefix && Array.isArray(storedList.slides_list)) {
+                    slidesList = storedList.slides_list;
+                }
+            } catch {}
+        }
+        if (!slidesList) return;
+
+        const total   = slidesList.length;
         const nextIdx = payload.current_index + delta;
         if (nextIdx < 0 || nextIdx >= total) return;
 
-        const nextSlide = payload.slides_list[nextIdx];
+        const nextSlide = slidesList[nextIdx];
         const isBible   = payload.source === 'bible';
         const nextUid   = isBible
             ? `${payload.uid_prefix || 'bible'}:${nextIdx}`

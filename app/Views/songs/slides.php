@@ -450,7 +450,9 @@ $modifierLabel = $modifierName !== ''
     const STORAGE_KEY        = 'himnario_projector_prefs';
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    let lastSavedListUid     = '';
     const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
     const SONG_ID        = <?= (int) $song['id'] ?>;
     const SONG_URL       = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
@@ -614,6 +616,17 @@ $modifierLabel = $modifierName !== ''
         const item = stageSlides[currentIndex];
         if (!item) return;
 
+        const uidPrefix = `song:${SONG_ID}`;
+        if (lastSavedListUid !== uidPrefix) {
+            lastSavedListUid = uidPrefix;
+            try {
+                localStorage.setItem(SLIDES_LIST_KEY, JSON.stringify({
+                    uid_prefix: uidPrefix,
+                    slides_list: stageSlides,
+                }));
+            } catch {}
+        }
+
         const subLabel = item.kind === 'intro'
             ? 'Portada inicial'
             : (item.kind === 'outro' ? 'Fin' : ((item.seccion || '').trim() || `Diapositiva ${currentIndex + 1}`));
@@ -622,10 +635,9 @@ $modifierLabel = $modifierName !== ''
             type: 'SLIDE_STATE',
             timestamp: Date.now(),
             source: 'song',
-            uid_prefix: `song:${SONG_ID}`,
+            uid_prefix: uidPrefix,
             current_index: currentIndex,
             slide_uid: getSlideUid(currentIndex),
-            slides_list: stageSlides,
             meta: {
                 title: item.titulo || songMeta.titulo,
                 subtitle: subLabel,
@@ -646,17 +658,15 @@ $modifierLabel = $modifierName !== ''
 
         try {
             localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload));
-        } catch {
-            try {
-                const compact = { ...payload };
-                delete compact.slides_list;
-                localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(compact));
-            } catch {}
-        }
+        } catch {}
         try { syncChannel?.postMessage(payload); } catch {}
         try {
             if (externalWindow && !externalWindow.closed) {
-                externalWindow.postMessage(payload, window.location.origin);
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(payload);
+                } else {
+                    externalWindow.postMessage(payload, window.location.origin);
+                }
             }
         } catch {}
         syncLiveHighlight(payload);

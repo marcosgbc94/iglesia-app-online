@@ -227,9 +227,18 @@ $configJson = json_encode($config, $jsonFlags);
         });
     }
 
+    let fitRetryTimer = null;
     function fitLyrics() {
         if (!viewport || !lyricsEl) return;
-        if (viewport.clientHeight <= 20 || viewport.clientWidth <= 20) return;
+        if (viewport.clientHeight <= 20 || viewport.clientWidth <= 20) {
+            if (!fitRetryTimer) {
+                fitRetryTimer = setTimeout(() => {
+                    fitRetryTimer = null;
+                    fitLyrics();
+                }, 60);
+            }
+            return;
+        }
 
         const boxWidth = stage.clientWidth || 1280;
 
@@ -267,27 +276,14 @@ $configJson = json_encode($config, $jsonFlags);
         }
     }
 
-    let lastRenderedTimestamp = 0;
-    let lastRenderedStamp     = '';
-    let lastRenderedSlideUid  = '';
+    let lastRenderedStamp = '';
 
-    function triggerFade(el) {
-        if (!el) return;
-        el.classList.remove('hm-slide-fade');
-        void el.offsetWidth;
-        el.classList.add('hm-slide-fade');
-    }
-
-    function renderScreensaver(ts = 0) {
-        if (ts > 0 && ts < lastRenderedTimestamp) return;
-        if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
-        const wasDifferent = lastRenderedStamp !== 'SCREENSAVER';
+    function renderScreensaver() {
+        if (lastRenderedStamp === 'SCREENSAVER') return;
         lastRenderedStamp = 'SCREENSAVER';
-        lastRenderedSlideUid = '';
         if (screensaver) {
             screensaver.classList.remove('d-none');
             screensaver.style.display = 'flex';
-            if (wasDifferent) triggerFade(screensaver);
         }
         if (viewport) {
             viewport.classList.add('d-none');
@@ -298,19 +294,16 @@ $configJson = json_encode($config, $jsonFlags);
 
     function renderState(payload) {
         if (!payload || !payload.slide) {
-            renderScreensaver(Number(payload?.timestamp || 0));
+            renderScreensaver();
             return;
         }
 
-        const ts    = Number(payload.timestamp || 0);
-        const slideUid = String(payload.slide_uid || '');
-        const stamp = `${slideUid}|${ts}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}`;
-        if (ts > 0 && ts < lastRenderedTimestamp) return;
+        const item       = payload.slide;
+        const slideUid   = String(payload.slide_uid || '');
+        const contentKey = String(item.texto_html || item.texto || item.titulo || '');
+        const stamp      = `${slideUid}|${item.kind || ''}|${contentKey}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}|${payload.style?.accent_color || ''}`;
         if (stamp === lastRenderedStamp) return;
-        const slideChanged = slideUid === '' || slideUid !== lastRenderedSlideUid;
-        if (ts > lastRenderedTimestamp) lastRenderedTimestamp = ts;
         lastRenderedStamp = stamp;
-        lastRenderedSlideUid = slideUid;
 
         if (screensaver) {
             screensaver.classList.add('d-none');
@@ -329,7 +322,6 @@ $configJson = json_encode($config, $jsonFlags);
             applyColors();
         }
 
-        const item = payload.slide;
         currentKind = item.kind || 'lyric';
         viewport.classList.toggle('is-scrollable', currentKind === 'verse');
         viewport.scrollTop = 0;
@@ -377,12 +369,13 @@ $configJson = json_encode($config, $jsonFlags);
         const titleText = payload.meta?.title || item.referencia || item.titulo || 'Pantalla de Proyección';
         document.title = `📽️ Proyectando · ${titleText}`;
 
-        if (slideChanged) {
-            triggerFade(lyricsEl);
-        }
-
         fitLyrics();
         scheduleFitLyrics();
+
+        // Empujón mínimo al compositor GPU para forzar repintado inmediato en ventanas sin foco (macOS/Chrome/Safari)
+        if (lyricsEl) {
+            lyricsEl.style.transform = lyricsEl.style.transform === 'translateZ(0px)' ? 'translate3d(0, 0, 0)' : 'translateZ(0px)';
+        }
     }
 
     // Presencia real de la pantalla externa (heartbeat + aviso al abrir/cerrar)
@@ -401,8 +394,10 @@ $configJson = json_encode($config, $jsonFlags);
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'SLIDE_STATE') {
             renderState(msg);
+            try { lastRawStorage = localStorage.getItem(LIVE_STATE_KEY); } catch {}
         } else if (msg.type === 'CLEAR_SCREEN') {
-            renderScreensaver(Number(msg.timestamp || Date.now()));
+            renderScreensaver();
+            lastRawStorage = null;
         } else if (msg.type === 'PING_PROJECTOR') {
             markProjectorOpen();
         } else if (msg.type === 'SCROLL_SYNC' && viewport.classList.contains('is-scrollable')) {
@@ -451,14 +446,25 @@ $configJson = json_encode($config, $jsonFlags);
         handleMessage(event.data);
     });
 
+    window.hmReceiveProjectorMessage = handleMessage;
+
+    // Mantener pantalla despierta durante el servicio cuando el usuario activa pantalla completa
+    let wakeLockSentinel = null;
+    function requestScreenWakeLock() {
+        if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function' && !wakeLockSentinel) {
+            navigator.wakeLock.request('screen').then((sentinel) => {
+                wakeLockSentinel = sentinel;
+                sentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+            }).catch(() => {});
+        }
+    }
+
     const heartbeatId = setInterval(() => {
         try { localStorage.setItem(PROJECTOR_OPEN_KEY, String(Date.now())); } catch {}
-    }, 3000);
+    }, 10000);
 
-    // Respaldo ultra liviano (0% CPU si no cambió el string en localStorage)
-    const pollId = setInterval(() => syncFromStorage(true, false), 400);
+    const pollId = setInterval(() => syncFromStorage(true, false), 300);
 
-    // Re-sincronización inmediata si el navegador despertó la ventana del proyector
     function resyncOnWake() {
         markProjectorOpen();
         syncFromStorage(true, true);
@@ -472,19 +478,33 @@ $configJson = json_encode($config, $jsonFlags);
     window.addEventListener('beforeunload', () => {
         clearInterval(heartbeatId);
         clearInterval(pollId);
+        try { wakeLockSentinel?.release(); } catch {}
         markProjectorClosed();
     });
 
-    // 3. Respaldo vía evento storage de localStorage
+    // Respaldo inmediato vía evento storage usando event.newValue directamente
     window.addEventListener('storage', (event) => {
-        if (event.key === LIVE_STATE_KEY) {
-            syncFromStorage(true);
+        if (event.key !== LIVE_STATE_KEY) return;
+        const raw = event.newValue;
+        lastRawStorage = raw;
+        if (!raw) {
+            renderScreensaver();
+            return;
         }
+        try {
+            const data = JSON.parse(raw);
+            if (data && data.type === 'SLIDE_STATE' && data.slide) {
+                renderState(data);
+            } else {
+                renderScreensaver();
+            }
+        } catch {}
     });
 
     syncFromStorage(true);
 
     function toggleFullscreen() {
+        requestScreenWakeLock();
         if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen().catch(() => {});
         } else {

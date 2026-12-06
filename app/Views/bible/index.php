@@ -252,7 +252,9 @@ ob_start();
     const INSTANCES_KEY      = 'himnario_bible_instances';
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    let lastSavedListUid     = '';
     const BIBLE_URL         = <?= json_encode($baseUrl . '/biblia', $jsonFlags) ?>;
     const ORIGINAL_TITLE    = document.title;
     const defaultConfig     = <?= $configJson ?>;
@@ -496,16 +498,27 @@ ob_start();
         const v = inst.verses[inst.currentVerseIndex];
         if (!v) return;
 
-        const refLabel   = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
-        const slidesList = inst.verses.map(item => buildVerseSlidePayload(inst, item));
-        const payload    = {
+        const uidPrefix = getVersePrefix(inst);
+        if (lastSavedListUid !== uidPrefix) {
+            lastSavedListUid = uidPrefix;
+            try {
+                const slidesList = inst.verses.map(item => buildVerseSlidePayload(inst, item));
+                localStorage.setItem(SLIDES_LIST_KEY, JSON.stringify({
+                    uid_prefix: uidPrefix,
+                    slides_list: slidesList,
+                }));
+            } catch {}
+        }
+
+        const refLabel     = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
+        const currentSlide = buildVerseSlidePayload(inst, v);
+        const payload      = {
             type: 'SLIDE_STATE',
             timestamp: Date.now(),
             source: 'bible',
-            uid_prefix: getVersePrefix(inst),
+            uid_prefix: uidPrefix,
             current_index: inst.currentVerseIndex,
             slide_uid: getVerseUid(inst, inst.currentVerseIndex),
-            slides_list: slidesList,
             meta: {
                 title: refLabel,
                 subtitle: `${inst.bible_code.toUpperCase()}${v.title ? ' · ' + v.title : ''}`,
@@ -515,7 +528,7 @@ ob_start();
                 can_next: inst.currentVerseIndex < inst.verses.length - 1,
                 url: BIBLE_URL,
             },
-            slide: slidesList[inst.currentVerseIndex],
+            slide: currentSlide,
             style: {
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
@@ -526,17 +539,15 @@ ob_start();
 
         try {
             localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload));
-        } catch {
-            try {
-                const compact = { ...payload };
-                delete compact.slides_list;
-                localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(compact));
-            } catch {}
-        }
+        } catch {}
         try { syncChannel?.postMessage(payload); } catch {}
         try {
             if (externalWindow && !externalWindow.closed) {
-                externalWindow.postMessage(payload, window.location.origin);
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(payload);
+                } else {
+                    externalWindow.postMessage(payload, window.location.origin);
+                }
             }
         } catch {}
         syncLiveHighlight(payload);
