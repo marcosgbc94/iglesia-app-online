@@ -138,6 +138,8 @@ $router->post('/songs/restore/{id}', 'SongController@restore');
 $router->post('/songs/favorite/{id}', 'SongController@toggleFavorite');
 $router->get('/songs/slides/{id}', 'SongController@slides');
 $router->get('/songs/export-js/{id}', 'SongController@exportJs');
+$router->get('/songs/export-pdf/{id}', 'SongController@exportPdf');
+$router->get('/songs/print/{id}', 'SongController@printSong');
 $router->get('/proyector', 'SongController@projectorScreen');
 
 $router->get('/authors', 'AuthorController@index');
@@ -158,6 +160,8 @@ $router->post('/tags/update/{id}', 'TagController@update');
 $router->post('/tags/delete/{id}', 'TagController@delete');
 
 $router->post('/songs/export-repertoire', 'SongController@exportRepertoire');
+$router->post('/songs/export-pdf-repertoire', 'SongController@exportPdfRepertoire');
+$router->post('/songs/print-repertoire', 'SongController@printRepertoire');
 
 $router->get('/biblia', 'BibleController@index');
 $router->get('/biblia/api/{code}/books', 'BibleController@books');

@@ -65,9 +65,25 @@ ob_start();
                 <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fs-6">Eliminada</span>
             <?php endif; ?>
         </h1>
+        <?php if (!empty($song['tags']) && is_array($song['tags'])): ?>
+            <div class="d-flex flex-wrap align-items-center gap-1 mt-2" aria-label="Tópicos de la canción">
+                <?php foreach ($song['tags'] as $tg): ?>
+                    <?php $tagBadgeCls = \App\Repositories\TagRepository::badgeClasses($tg['color'] ?? 'primary'); ?>
+                    <span class="badge rounded-pill <?= $tagBadgeCls ?> fw-normal">
+                        #<?= htmlspecialchars((string) $tg['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="button"
+                id="btnCopyFullSong"
+                class="btn btn-outline-secondary btn-sm"
+                title="Copiar alabanza completa al portapapeles">
+            <i class="bi bi-clipboard me-1"></i>Copiar
+        </button>
         <?php if (!$isDeletedSong): ?>
             <button type="button"
                     id="btnToggleSlideFavorite"
@@ -93,14 +109,28 @@ ob_start();
                 <i class="bi bi-pencil-square me-1"></i>Editar
             </a>
         <?php endif; ?>
-        <?php if ($isAdmin): ?>
-            <div class="dropdown">
-                <button type="button" class="btn btn-outline-secondary btn-sm"
-                        data-bs-toggle="dropdown" aria-expanded="false"
-                        title="Más opciones" aria-label="Más opciones">
-                    <i class="bi bi-three-dots-vertical"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+                    data-bs-toggle="dropdown" aria-expanded="false"
+                    title="Más opciones" aria-label="Más opciones">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                <li>
+                    <a href="<?= htmlspecialchars($baseUrl . '/songs/export-pdf/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+                       class="dropdown-item">
+                        <i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Exportar a PDF
+                    </a>
+                </li>
+                <li>
+                    <a href="<?= htmlspecialchars($baseUrl . '/songs/print/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+                       target="_blank" rel="noopener"
+                       class="dropdown-item">
+                        <i class="bi bi-printer me-2 text-secondary"></i>Imprimir
+                    </a>
+                </li>
+                <?php if ($isAdmin): ?>
+                    <li><hr class="dropdown-divider"></li>
                     <li>
                         <button type="button" id="btnCopyJs" class="dropdown-item">
                             <i class="bi bi-clipboard-check me-2 text-secondary"></i>Copiar JS
@@ -118,9 +148,9 @@ ob_start();
                             <i class="bi bi-shield-check me-2 text-primary"></i>Información de auditoría
                         </button>
                     </li>
-                </ul>
-            </div>
-        <?php endif; ?>
+                <?php endif; ?>
+            </ul>
+        </div>
         <a href="<?= htmlspecialchars($baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs'), ENT_QUOTES, 'UTF-8') ?>"
            class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
             <i class="bi bi-arrow-left"></i>
@@ -128,8 +158,88 @@ ob_start();
     </div>
 </div>
 
+<!-- Selector de modo: Vista Simple / Presentación -->
+<div class="d-flex justify-content-center mb-3">
+    <div class="btn-group btn-group-sm hm-view-mode-switch" role="group" aria-label="Modo de visualización">
+        <button type="button" id="btnModeSimple" class="btn btn-outline-primary flex-fill flex-sm-grow-0" aria-pressed="false" title="Vista simple (texto completo)">
+            <i class="bi bi-file-text me-1"></i>Vista Simple
+        </button>
+        <button type="button" id="btnModePresentation" class="btn btn-primary flex-fill flex-sm-grow-0" aria-pressed="true" title="Modo presentación (diapositivas)">
+            <i class="bi bi-easel me-1"></i>Presentación
+        </button>
+    </div>
+</div>
+
+<!-- Modo Vista Simple (texto plano continuo, por defecto en móvil) -->
+<?php
+$simpleMetaParts = [];
+if (!empty($song['tipo_nombre'])) {
+    $simpleMetaParts[] = (string) $song['tipo_nombre'];
+}
+if (!empty($song['numero'])) {
+    $simpleMetaParts[] = 'N° ' . (int) $song['numero'];
+}
+if (!empty($song['pagina'])) {
+    $simpleMetaParts[] = 'Pág. ' . (int) $song['pagina'];
+}
+$simpleAuthors = trim((string) ($formattedSlides[0]['autores'] ?? ''));
+if ($simpleAuthors !== '') {
+    $simpleMetaParts[] = $simpleAuthors;
+}
+?>
+<div id="simpleViewSection" class="d-none">
+    <div class="card">
+        <div class="card-header py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small text-muted text-truncate">
+                <i class="bi bi-file-text me-1 text-primary"></i>
+                <?= !empty($simpleMetaParts) ? htmlspecialchars(implode(' · ', $simpleMetaParts), ENT_QUOTES, 'UTF-8') : 'Vista simple' ?>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <button type="button" id="btnSimpleFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Reducir tamaño de texto" aria-label="Reducir texto">
+                    <i class="bi bi-dash"></i>
+                </button>
+                <button type="button" id="btnSimpleFontUp" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Aumentar tamaño de texto" aria-label="Aumentar texto">
+                    <i class="bi bi-plus"></i>
+                </button>
+            </div>
+        </div>
+        <div id="simpleViewBody" class="card-body p-3 p-md-4 hm-simple-view-body">
+            <?php $lastSimpleMixTitle = ''; ?>
+            <?php foreach ($formattedSlides as $sl): ?>
+                <?php
+                $slTitle = trim((string) ($sl['titulo'] ?? ''));
+                if ($isMix && $slTitle !== '' && $slTitle !== $lastSimpleMixTitle):
+                    $lastSimpleMixTitle = $slTitle;
+                    $slTone = trim((string) ($sl['tono'] ?? ''));
+                ?>
+                    <div class="hm-simple-mix-title">
+                        <span><?= htmlspecialchars($slTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php if ($slTone !== ''): ?>
+                            <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-medium" style="font-size: 0.72em;">
+                                Tono: <?= htmlspecialchars($slTone, ENT_QUOTES, 'UTF-8') ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+                <?php
+                $slSection = trim((string) ($sl['seccion'] ?? ''));
+                $slText    = trim((string) ($sl['texto'] ?? ''));
+                if ($slText === '') continue;
+                $slHtml    = preg_replace('/(\/+)/', '<span class="hm-simple-slash">$1</span>', htmlspecialchars($slText, ENT_QUOTES, 'UTF-8'));
+                ?>
+                <div class="hm-simple-block">
+                    <?php if ($slSection !== ''): ?>
+                        <div class="hm-simple-section"><?= htmlspecialchars($slSection, ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php endif; ?>
+                    <div class="hm-simple-lyrics"><?= $slHtml ?></div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+
 <!-- Layout de 2 columnas: listado vertical a la izquierda, visor grande a la derecha -->
-<div class="row g-3 g-lg-4 hm-projector-layout">
+<div id="projectorViewSection" class="row g-3 g-lg-4 hm-projector-layout">
     <!-- Columna izquierda: listado vertical de diapositivas -->
     <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
         <div class="card h-100 d-flex flex-column">
@@ -153,6 +263,7 @@ ob_start();
             <div class="stage-topbar d-flex justify-content-between align-items-center gap-2 small">
                 <span id="stageSongMeta" class="text-truncate opacity-75"></span>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span id="stageToneBadge" class="badge bg-info bg-opacity-25 border border-info border-opacity-50 d-none"></span>
                     <span id="stageCounter" class="badge bg-dark bg-opacity-50 border border-light border-opacity-25"></span>
                 </div>
             </div>
@@ -172,6 +283,9 @@ ob_start();
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
+                    <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
+                        <i class="bi bi-clipboard"></i>
+                    </button>
                     <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
                         <i class="bi bi-dash-lg"></i>
                     </button>
@@ -403,6 +517,7 @@ $modifierLabel = $modifierName !== ''
     const stageContainer  = document.getElementById('stageContainer');
     const stageViewport   = document.getElementById('stageViewport');
     const stageSongMeta   = document.getElementById('stageSongMeta');
+    const stageToneBadge  = document.getElementById('stageToneBadge');
     const stageCounter    = document.getElementById('stageCounter');
     const stageLyrics     = document.getElementById('stageLyrics');
     const thumbsList      = document.getElementById('thumbsList');
@@ -626,9 +741,11 @@ $modifierLabel = $modifierName !== ''
                 `;
             } else {
                 const sectionLabel = (item.seccion || '').trim();
+                const slideTone    = (item.tono || '').trim();
                 card.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                         <span class="fw-bold small text-primary">#${slideNum}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
+                        ${item.mix_titulo && slideTone ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(slideTone)}</span>` : ''}
                     </div>
                     ${item.mix_titulo ? `<div class="small fw-semibold text-dark text-truncate mb-1">${escapeHtml(item.titulo)}</div>` : ''}
                     <div class="hm-slide-preview">${escapeHtml(item.texto)}</div>
@@ -648,6 +765,16 @@ $modifierLabel = $modifierName !== ''
         if (!item) return;
 
         stageCounter.textContent = `${currentIndex + 1} / ${stageSlides.length}`;
+        if (stageToneBadge) {
+            const activeTone = (item.tono || songMeta.tono || '').trim();
+            if (activeTone) {
+                stageToneBadge.textContent = `Tono: ${activeTone}`;
+                stageToneBadge.classList.remove('d-none');
+            } else {
+                stageToneBadge.textContent = '';
+                stageToneBadge.classList.add('d-none');
+            }
+        }
 
         if (item.kind === 'intro') {
             stageSongMeta.textContent = item.codigo || '';
@@ -869,8 +996,9 @@ $modifierLabel = $modifierName !== ''
         requestAnimationFrame(fitLyricsToStage);
     });
 
-    // Navegación por teclado (izquierda / derecha / espacio / F)
+    // Navegación por teclado (izquierda / derecha / espacio / F) solo en modo Presentación
     document.addEventListener('keydown', (e) => {
+        if (currentViewMode !== 'presentation') return;
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
@@ -911,9 +1039,119 @@ $modifierLabel = $modifierName !== ''
         window.addEventListener('resize', fitLyricsToStage);
     }
 
+    async function copyToClipboard(text) {
+        const content = String(text ?? '');
+        if (!content) return false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(content);
+                return true;
+            } catch {
+                // Fallback si falla la API moderna
+            }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = content;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch {
+            ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    function buildFullSongText() {
+        const parts = [];
+        const mainHeader = songMeta.tono ? `${songMeta.titulo} (${songMeta.tono})` : songMeta.titulo;
+        if (mainHeader) parts.push(mainHeader);
+
+        let lastMixTitle = '';
+        diapositivas.forEach((s) => {
+            const subTitle = (s.titulo || '').trim();
+            if (songMeta.es_mix && subTitle && subTitle !== lastMixTitle) {
+                lastMixTitle = subTitle;
+                const subHeader = s.tono ? `${subTitle} (${s.tono})` : subTitle;
+                parts.push(subHeader);
+            }
+            const section = (s.seccion || '').trim();
+            const body = (s.texto || '').trim();
+            if (!body) return;
+            parts.push(section ? `[${section}]\n${body}` : body);
+        });
+
+        return parts.join('\n\n');
+    }
+
+    function buildCurrentSlideText() {
+        const item = stageSlides[currentIndex];
+        if (!item) return '';
+
+        if (item.kind === 'intro') {
+            const lines = [];
+            if (item.titulo) lines.push(item.titulo);
+            if (item.autores) lines.push(item.autores);
+            const meta = [];
+            if (item.tipo) meta.push(item.tipo);
+            if (item.tono) meta.push(`Tono: ${item.tono}`);
+            if (item.numero) meta.push(`N° ${item.numero}`);
+            if (item.pagina) meta.push(`Pág. ${item.pagina}`);
+            if (meta.length) lines.push(meta.join(' · '));
+            return lines.join('\n');
+        }
+
+        if (item.kind === 'outro') {
+            return item.titulo ? `FIN\n${item.titulo}` : 'FIN';
+        }
+
+        const section = (item.seccion || '').trim();
+        const body = (item.texto || '').trim();
+        return section ? `[${section}]\n${body}` : body;
+    }
+
+    const btnCopyFullSong = document.getElementById('btnCopyFullSong');
+    let copyFullTimer = null;
+    btnCopyFullSong?.addEventListener('click', async () => {
+        const text = buildFullSongText();
+        const copied = await copyToClipboard(text);
+        if (!copied) return;
+        if (copyFullTimer) clearTimeout(copyFullTimer);
+        btnCopyFullSong.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
+        btnCopyFullSong.classList.remove('btn-outline-secondary');
+        btnCopyFullSong.classList.add('btn-success');
+        copyFullTimer = setTimeout(() => {
+            btnCopyFullSong.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copiar';
+            btnCopyFullSong.classList.remove('btn-success');
+            btnCopyFullSong.classList.add('btn-outline-secondary');
+        }, 1800);
+    });
+
+    const btnCopyCurrentSlide = document.getElementById('btnCopyCurrentSlide');
+    let copySlideTimer = null;
+    btnCopyCurrentSlide?.addEventListener('click', async () => {
+        const text = buildCurrentSlideText();
+        const copied = await copyToClipboard(text);
+        if (!copied) return;
+        if (copySlideTimer) clearTimeout(copySlideTimer);
+        btnCopyCurrentSlide.innerHTML = '<i class="bi bi-check2"></i>';
+        btnCopyCurrentSlide.title = '¡Diapositiva copiada!';
+        copySlideTimer = setTimeout(() => {
+            btnCopyCurrentSlide.innerHTML = '<i class="bi bi-clipboard"></i>';
+            btnCopyCurrentSlide.title = 'Copiar diapositiva actual';
+        }, 1600);
+    });
+
     document.getElementById('btnCopyJs')?.addEventListener('click', async () => {
         const code = 'window.data = ' + JSON.stringify(praiseExport, null, 4) + ';';
-        await navigator.clipboard.writeText(code);
+        const copied = await copyToClipboard(code);
+        if (!copied) return;
         const btn = document.getElementById('btnCopyJs');
         const original = btn.innerHTML;
         btn.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
@@ -969,12 +1207,74 @@ $modifierLabel = $modifierName !== ''
         }
     });
 
+    // Alternar entre Vista Simple (por defecto en móvil) y Modo Presentación (por defecto en desktop)
+    // Cambiar de modo nunca altera ni detiene lo que se está proyectando en la pantalla externa
+    const SIMPLE_FONT_KEY      = 'himnario_simple_font_size';
+    const simpleViewSection    = document.getElementById('simpleViewSection');
+    const projectorViewSection = document.getElementById('projectorViewSection');
+    const simpleViewBody       = document.getElementById('simpleViewBody');
+    const btnModeSimple        = document.getElementById('btnModeSimple');
+    const btnModePresentation  = document.getElementById('btnModePresentation');
+    const isMobileDefault      = Boolean(window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches);
+    let currentViewMode        = isMobileDefault ? 'simple' : 'presentation';
+
+    let simpleFontRem = 1.08;
+    try {
+        const savedSimple = Number(localStorage.getItem(SIMPLE_FONT_KEY) || 0);
+        if (savedSimple >= 0.85 && savedSimple <= 1.8) simpleFontRem = savedSimple;
+    } catch {}
+
+    function applySimpleFontSize() {
+        if (simpleViewBody) {
+            simpleViewBody.style.setProperty('--hm-simple-font-size', `${simpleFontRem.toFixed(2)}rem`);
+        }
+    }
+
+    function setViewMode(mode) {
+        currentViewMode = mode === 'simple' ? 'simple' : 'presentation';
+        const isSimple  = currentViewMode === 'simple';
+
+        simpleViewSection?.classList.toggle('d-none', !isSimple);
+        projectorViewSection?.classList.toggle('d-none', isSimple);
+
+        if (btnModeSimple) {
+            btnModeSimple.classList.toggle('btn-primary', isSimple);
+            btnModeSimple.classList.toggle('btn-outline-primary', !isSimple);
+            btnModeSimple.setAttribute('aria-pressed', isSimple ? 'true' : 'false');
+        }
+        if (btnModePresentation) {
+            btnModePresentation.classList.toggle('btn-primary', !isSimple);
+            btnModePresentation.classList.toggle('btn-outline-primary', isSimple);
+            btnModePresentation.setAttribute('aria-pressed', !isSimple ? 'true' : 'false');
+        }
+
+        if (!isSimple) {
+            requestAnimationFrame(fitLyricsToStage);
+        }
+    }
+
+    btnModeSimple?.addEventListener('click', () => setViewMode('simple'));
+    btnModePresentation?.addEventListener('click', () => setViewMode('presentation'));
+
+    document.getElementById('btnSimpleFontDown')?.addEventListener('click', () => {
+        simpleFontRem = Math.max(0.85, Number((simpleFontRem - 0.1).toFixed(2)));
+        try { localStorage.setItem(SIMPLE_FONT_KEY, String(simpleFontRem)); } catch {}
+        applySimpleFontSize();
+    });
+    document.getElementById('btnSimpleFontUp')?.addEventListener('click', () => {
+        simpleFontRem = Math.min(1.8, Number((simpleFontRem + 0.1).toFixed(2)));
+        try { localStorage.setItem(SIMPLE_FONT_KEY, String(simpleFontRem)); } catch {}
+        applySimpleFontSize();
+    });
+
     window.addEventListener('beforeunload', clearExternalScreenIfThisSongLive);
     window.addEventListener('pagehide', clearExternalScreenIfThisSongLive);
 
+    applySimpleFontSize();
     applyColors(false);
     renderThumbs();
-    updateStage();
+    setViewMode(currentViewMode);
+    updateStage(currentViewMode === 'presentation');
 })();
 </script>
 

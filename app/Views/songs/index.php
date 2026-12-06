@@ -6,7 +6,7 @@ $isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
 $currentUserId = \App\Core\Auth::id();
 $showDeleted   = !empty($showDeleted) && $isAdmin;
 $deletedCount   = (int) ($deletedCount ?? 0);
-$showBulkCol    = $isAdmin && !$showDeleted;
+$showBulkCol    = !$showDeleted;
 $favoriteMap    = array_flip(array_map('intval', $favoriteIds ?? []));
 $favoritesCount = 0;
 $notesCount     = 0;
@@ -68,10 +68,12 @@ ob_start();
         <?php endif; ?>
 
         <?php if ($showBulkCol): ?>
-            <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
-                <?= \App\Core\Csrf::field() ?>
-                <input type="hidden" name="export_all" value="1">
-            </form>
+            <?php if ($isAdmin): ?>
+                <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
+                    <?= \App\Core\Csrf::field() ?>
+                    <input type="hidden" name="export_all" value="1">
+                </form>
+            <?php endif; ?>
 
             <div class="dropdown">
                 <button type="button" class="btn btn-outline-secondary btn-sm"
@@ -81,15 +83,39 @@ ob_start();
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                     <li>
-                        <button type="submit" form="exportAllForm" class="dropdown-item" <?= empty($songs) ? 'disabled' : '' ?>>
-                            <i class="bi bi-cloud-download me-2 text-success"></i>Exportar Todo (.js)
+                        <button type="submit"
+                                form="repertoireForm"
+                                formaction="<?= htmlspecialchars($baseUrl . '/songs/export-pdf-repertoire', ENT_QUOTES, 'UTF-8') ?>"
+                                id="btnExportSelectedPdf"
+                                class="dropdown-item"
+                                disabled>
+                            <i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Exportar Selección (.pdf) (<span class="hm-selected-count">0</span>)
                         </button>
                     </li>
                     <li>
-                        <button type="submit" form="repertoireForm" id="btnExportSelected" class="dropdown-item" disabled>
-                            <i class="bi bi-filetype-js me-2 text-primary"></i>Exportar Selección (<span id="selectedCount">0</span>)
+                        <button type="submit"
+                                form="repertoireForm"
+                                formaction="<?= htmlspecialchars($baseUrl . '/songs/print-repertoire', ENT_QUOTES, 'UTF-8') ?>"
+                                formtarget="_blank"
+                                id="btnPrintSelected"
+                                class="dropdown-item"
+                                disabled>
+                            <i class="bi bi-printer me-2 text-secondary"></i>Imprimir Selección (<span class="hm-selected-count">0</span>)
                         </button>
                     </li>
+                    <?php if ($isAdmin): ?>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <button type="submit" form="exportAllForm" class="dropdown-item" <?= empty($songs) ? 'disabled' : '' ?>>
+                                <i class="bi bi-cloud-download me-2 text-success"></i>Exportar Todo (.js)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="submit" form="repertoireForm" id="btnExportSelected" class="dropdown-item" disabled>
+                                <i class="bi bi-filetype-js me-2 text-primary"></i>Exportar Selección (.js) (<span class="hm-selected-count">0</span>)
+                            </button>
+                        </li>
+                    <?php endif; ?>
                 </ul>
             </div>
         <?php endif; ?>
@@ -122,9 +148,9 @@ ob_start();
                     <i class="bi bi-file-earmark-text me-1"></i>Búsqueda avanzada
                 </button>
             </div>
-            <?php if ($isAdmin): ?>
+            <?php if ($showBulkCol): ?>
                 <span class="small text-muted">
-                    Marca las canciones del servicio para descargarlas juntas en un archivo <code>.js</code>.
+                    Marca las canciones del servicio para descargarlas juntas en <code>PDF</code><?= $isAdmin ? ' o <code>.js</code>' : '' ?>.
                 </span>
             <?php endif; ?>
         </div>
@@ -424,7 +450,9 @@ ob_start();
     const advStatus            = document.getElementById('advancedSearchStatus');
     const selectAllCheckbox    = document.getElementById('selectAllVisible');
     const btnExportSelected    = document.getElementById('btnExportSelected');
-    const selectedCountSpan    = document.getElementById('selectedCount');
+    const btnExportSelectedPdf = document.getElementById('btnExportSelectedPdf');
+    const btnPrintSelected     = document.getElementById('btnPrintSelected');
+    const selectedCountSpans   = Array.from(document.querySelectorAll('.hm-selected-count'));
     const visibleSongsCount    = document.getElementById('visibleSongsCount');
     const noResultsRow         = document.getElementById('noResultsRow');
     const paginationFooter     = document.getElementById('songsPaginationFooter');
@@ -456,10 +484,13 @@ ob_start();
     } catch {}
 
     function updateSelectionUI() {
-        if (!btnExportSelected || !selectedCountSpan) return;
         const checkedCount = songCheckboxes.filter(cb => cb.checked).length;
-        selectedCountSpan.textContent = checkedCount;
-        btnExportSelected.disabled = checkedCount === 0;
+        selectedCountSpans.forEach(span => {
+            span.textContent = checkedCount;
+        });
+        if (btnExportSelected) btnExportSelected.disabled = checkedCount === 0;
+        if (btnExportSelectedPdf) btnExportSelectedPdf.disabled = checkedCount === 0;
+        if (btnPrintSelected) btnPrintSelected.disabled = checkedCount === 0;
     }
 
     function syncSelectAllCheckbox(pageRows) {

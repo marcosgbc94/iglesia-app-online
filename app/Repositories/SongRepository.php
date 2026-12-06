@@ -150,12 +150,18 @@ final class SongRepository
         $stmtAuthors->execute(['id' => $id]);
         $song['author_ids'] = array_map('intval', $stmtAuthors->fetchAll(PDO::FETCH_COLUMN));
 
-        // Obtener IDs de tags/tópicos asociados vigentes
+        // Obtener tags/tópicos asociados vigentes (IDs y detalle con nombre y color)
         $stmtTags = $this->db->prepare(
-            'SELECT id_tag FROM cancion_tag WHERE id_cancion = :id AND vigencia = 1 AND activo = 1'
+            'SELECT tg.id, tg.nombre, tg.color
+             FROM cancion_tag ct
+             INNER JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
+             WHERE ct.id_cancion = :id AND ct.vigencia = 1 AND ct.activo = 1
+             ORDER BY tg.nombre ASC'
         );
         $stmtTags->execute(['id' => $id]);
-        $song['tag_ids'] = array_map('intval', $stmtTags->fetchAll(PDO::FETCH_COLUMN));
+        $songTags          = $stmtTags->fetchAll();
+        $song['tags']      = $songTags;
+        $song['tag_ids']   = array_map(static fn(array $t): int => (int) $t['id'], $songTags);
 
         $song['mix_children'] = $this->findMixChildren($id);
 

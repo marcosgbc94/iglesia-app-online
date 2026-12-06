@@ -20,7 +20,7 @@ ob_start();
 
 <div class="row g-4">
     <!-- Formulario rápido de creación -->
-    <div class="col-md-4">
+    <div class="col-lg-4">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white fw-semibold">Nuevo Autor o Intérprete</div>
             <div class="card-body">
@@ -43,7 +43,7 @@ ob_start();
     </div>
 
     <!-- Tabla de autores -->
-    <div class="col-md-8">
+    <div class="col-lg-8">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">

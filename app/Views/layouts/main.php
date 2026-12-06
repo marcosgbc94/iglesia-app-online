@@ -36,9 +36,9 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 </head>
 <body class="min-vh-100 d-flex flex-column">
 
-<nav class="navbar navbar-expand-lg hm-navbar sticky-top mb-4">
+<nav class="navbar navbar-expand-xl hm-navbar sticky-top mb-4">
     <div class="container">
-        <a class="navbar-brand" href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>">
+        <a class="navbar-brand flex-shrink-0" href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>">
             <span class="hm-brand-icon">
                 <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="22" height="22" style="object-fit: contain;">
             </span>
@@ -55,7 +55,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
         </button>
 
         <div class="collapse navbar-collapse" id="mainNavbar">
-            <ul class="navbar-nav me-auto gap-1 my-2 my-lg-0">
+            <ul class="navbar-nav me-auto gap-1 my-2 my-xl-0">
                 <li class="nav-item">
                     <a class="nav-link <?= $isNavActive('/songs') ? 'active' : '' ?>"
                        href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
@@ -94,15 +94,15 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <?php endif; ?>
             </ul>
 
-            <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 pt-2 pt-lg-0 mt-2 mt-lg-0">
+            <div class="d-flex flex-column flex-xl-row align-items-stretch align-items-xl-center gap-2 pt-2 pt-xl-0 mt-2 mt-xl-0 flex-shrink-0">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="dropdown flex-grow-1 flex-lg-grow-0">
+                    <div class="dropdown flex-grow-1 flex-xl-grow-0">
                         <button type="button" id="hmThemeDropdownBtn"
                                 class="btn btn-outline-secondary btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1 hm-theme-btn"
                                 data-bs-toggle="dropdown" aria-expanded="false"
                                 title="Cambiar tema (Claro / Oscuro / Sistema)" aria-label="Cambiar tema">
                             <i id="hmThemeIcon" class="bi bi-circle-half"></i>
-                            <span class="d-lg-none small" id="hmThemeLabel">Tema: Sistema</span>
+                            <span class="d-xl-none small" id="hmThemeLabel">Tema: Sistema</span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="hmThemeDropdownBtn">
                             <li>
@@ -143,7 +143,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 </div>
 
                 <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
-                   class="hm-user-pill text-decoration-none justify-content-center justify-content-lg-start"
+                   class="hm-user-pill text-decoration-none justify-content-center justify-content-xl-start"
                    title="Ir a Mi Cuenta">
                     <i class="bi bi-person-circle text-primary fs-5 flex-shrink-0"></i>
                     <span class="hm-user-meta">

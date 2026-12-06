@@ -24,7 +24,7 @@ ob_start();
 <?php endif; ?>
 
 <div class="row g-4">
-    <div class="col-md-4">
+    <div class="col-lg-4">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white fw-semibold">Nuevo Tag / Tópico</div>
             <div class="card-body">
@@ -65,7 +65,7 @@ ob_start();
         </div>
     </div>
 
-    <div class="col-md-8">
+    <div class="col-lg-8">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="small fw-semibold text-muted">

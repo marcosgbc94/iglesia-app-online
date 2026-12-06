@@ -55,10 +55,18 @@ body {
 .hm-navbar .nav-link {
     color: var(--hm-muted);
     font-weight: 500;
-    font-size: 0.92rem;
-    padding: 0.45rem 0.85rem;
+    font-size: 0.88rem;
+    padding: 0.42rem 0.68rem;
     border-radius: var(--hm-radius-sm);
+    white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+@media (min-width: 1400px) {
+    .hm-navbar .nav-link {
+        font-size: 0.92rem;
+        padding: 0.45rem 0.85rem;
+    }
 }
 
 .hm-navbar .nav-link:hover {
@@ -97,12 +105,19 @@ body {
 }
 
 .hm-user-name {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    max-width: 155px;
+    max-width: 130px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@media (min-width: 1400px) {
+    .hm-user-name {
+        font-size: 0.82rem;
+        max-width: 155px;
+    }
 }
 
 .hm-user-role-badge {
@@ -555,6 +570,12 @@ body {
 .hm-circle-btn {
     width: 42px;
     height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    aspect-ratio: 1 / 1;
+    flex: 0 0 auto;
+    padding: 0;
+    line-height: 1;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.35);
     background-color: rgba(15, 23, 42, 0.58);
@@ -585,6 +606,8 @@ body {
 .hm-circle-btn-sm {
     width: 36px;
     height: 36px;
+    min-width: 36px;
+    min-height: 36px;
     font-size: 0.95rem;
 }
 
@@ -674,7 +697,12 @@ body {
 .hm-mini-round {
     width: 28px;
     height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    aspect-ratio: 1 / 1;
+    flex: 0 0 auto;
     padding: 0;
+    line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1540,11 +1568,17 @@ body.has-live-dock {
     border-top-color: var(--hm-border);
 }
 
-/* Listados responsivos con scroll horizontal limpio (evita que las columnas se aplasten) */
+/* Listados responsivos con scroll horizontal limpio (evita que las columnas se aplasten en tablet y móvil) */
 .hm-table-scroll {
+    width: 100%;
+    max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
+}
+
+.hm-list-table {
+    width: 100%;
 }
 
 .hm-list-table th,
@@ -1553,15 +1587,21 @@ body.has-live-dock {
 }
 
 .hm-list-table-wide {
-    min-width: 860px;
+    min-width: 960px;
 }
 
 .hm-list-table-md {
-    min-width: 680px;
+    min-width: 720px;
 }
 
 .hm-list-table-sm {
-    min-width: 480px;
+    min-width: 520px;
+}
+
+@media (min-width: 768px) {
+    .hm-songs-table .hm-col-title {
+        min-width: 240px;
+    }
 }
 
 .hm-authors-table-scroll {
@@ -1679,14 +1719,25 @@ body {
     }
 
     .hm-circle-btn {
-        width: 44px;
-        height: 44px;
-        font-size: 1.15rem;
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        min-height: 42px;
+        font-size: 1.1rem;
     }
 
     .hm-circle-btn-sm {
-        width: 38px;
-        height: 38px;
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+    }
+
+    .hm-mini-round {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
     }
 
     .hm-slides-sidebar {
@@ -1756,5 +1807,131 @@ body {
     .hm-dock-btn {
         width: 38px;
         height: 38px;
+        min-width: 38px;
+        min-height: 38px;
+        aspect-ratio: 1 / 1;
+        flex: 0 0 auto;
+        padding: 0;
     }
+}
+
+/* Selector de modo Vista Simple / Presentación */
+.hm-view-mode-switch {
+    width: 100%;
+}
+
+@media (min-width: 576px) {
+    .hm-view-mode-switch {
+        width: auto;
+    }
+}
+
+/* Vista Simple de lectura continua para canciones */
+.hm-simple-view-body {
+    font-size: var(--hm-simple-font-size, 1.08rem);
+    line-height: 1.68;
+    color: var(--hm-ink);
+}
+
+.hm-simple-mix-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 1.5rem 0 0.85rem;
+    padding: 0.2rem 0 0.2rem 0.75rem;
+    border-left: 3px solid var(--hm-primary);
+    font-size: 1.05em;
+    font-weight: 700;
+    color: var(--hm-primary);
+}
+
+.hm-simple-mix-title:first-child {
+    margin-top: 0;
+}
+
+.hm-simple-block + .hm-simple-block {
+    margin-top: 1.25rem;
+}
+
+.hm-simple-section {
+    font-size: 0.76em;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #4f46e5;
+    margin-bottom: 0.25rem;
+}
+
+.hm-simple-lyrics {
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.hm-simple-slash {
+    color: #4f46e5;
+    font-weight: 700;
+}
+
+[data-bs-theme="dark"] .hm-simple-section,
+[data-bs-theme="dark"] .hm-simple-slash {
+    color: #fbbf24;
+}
+
+/* Versículos en Vista Simple de Biblia */
+.hm-bible-simple-verse {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    margin: 0 -0.55rem 0.25rem;
+    border-radius: 8px;
+    transition: background-color 0.14s ease;
+    cursor: pointer;
+}
+
+.hm-bible-simple-verse:hover {
+    background-color: rgba(79, 70, 229, 0.05);
+}
+
+.hm-bible-simple-verse.is-active {
+    background-color: var(--hm-primary-soft);
+}
+
+.hm-bible-simple-verse-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.hm-bible-simple-verse-text p {
+    display: inline;
+    margin: 0;
+}
+
+.hm-bible-simple-copy-btn {
+    border: 0;
+    background: transparent;
+    color: var(--hm-muted);
+    padding: 0.15rem 0.3rem;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    line-height: 1;
+    opacity: 0.55;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.hm-bible-simple-verse:hover .hm-bible-simple-copy-btn,
+.hm-bible-simple-verse.is-active .hm-bible-simple-copy-btn {
+    opacity: 1;
+}
+
+.hm-bible-simple-copy-btn:hover {
+    color: var(--hm-primary);
+    background-color: rgba(79, 70, 229, 0.1);
+}
+
+[data-bs-theme="dark"] .hm-bible-simple-verse:hover {
+    background-color: rgba(129, 140, 248, 0.08);
 }

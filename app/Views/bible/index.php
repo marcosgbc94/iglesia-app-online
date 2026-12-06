@@ -96,8 +96,44 @@ ob_start();
         </div>
     </div>
 
+    <!-- Selector de modo: Vista Simple / Presentación -->
+    <div class="d-flex justify-content-center mb-3">
+        <div class="btn-group btn-group-sm hm-view-mode-switch" role="group" aria-label="Modo de visualización">
+            <button type="button" id="btnBibleModeSimple" class="btn btn-outline-primary flex-fill flex-sm-grow-0" aria-pressed="false" title="Vista simple (lectura continua del capítulo)">
+                <i class="bi bi-file-text me-1"></i>Vista Simple
+            </button>
+            <button type="button" id="btnBibleModePresentation" class="btn btn-primary flex-fill flex-sm-grow-0" aria-pressed="true" title="Modo presentación (visor de diapositivas)">
+                <i class="bi bi-easel me-1"></i>Presentación
+            </button>
+        </div>
+    </div>
+
+    <!-- Modo Vista Simple (lectura continua del capítulo, por defecto en móvil) -->
+    <div id="bibleSimpleViewSection" class="d-none">
+        <div class="card">
+            <div class="card-header py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div id="bibleSimpleTitle" class="small fw-semibold text-truncate">
+                    <i class="bi bi-file-text me-1 text-primary"></i>Biblia
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" id="btnBibleSimpleFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Reducir tamaño de texto" aria-label="Reducir texto">
+                        <i class="bi bi-dash"></i>
+                    </button>
+                    <button type="button" id="btnBibleSimpleFontUp" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Aumentar tamaño de texto" aria-label="Aumentar texto">
+                        <i class="bi bi-plus"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="bibleSimpleBody" class="card-body p-3 p-md-4 hm-simple-view-body">
+                <div class="text-center text-muted small py-4">
+                    Elige un libro, capítulo y versículo arriba y presiona <strong>Agregar</strong> para leer el capítulo aquí.
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Layout de 2 columnas: todos los versículos del capítulo activo a la izquierda, visor grande con scroll a la derecha -->
-    <div class="row g-3 g-lg-4 hm-projector-layout">
+    <div id="bibleProjectorViewSection" class="row g-3 g-lg-4 hm-projector-layout">
         <!-- Columna izquierda: slides de todo el capítulo de la instancia activa -->
         <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
             <div class="card h-100 d-flex flex-column">
@@ -144,6 +180,9 @@ ob_start();
                     </div>
 
                     <div class="d-flex align-items-center gap-2">
+                        <button type="button" id="btnCopyBibleSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar versículo actual" aria-label="Copiar versículo actual" disabled>
+                            <i class="bi bi-clipboard"></i>
+                        </button>
                         <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
                             <i class="bi bi-dash-lg"></i>
                         </button>
@@ -727,7 +766,7 @@ ob_start();
                 saveInstancesState();
                 renderInstancesBar();
                 renderChapterSlides();
-                updateStage();
+                updateStage(currentViewMode === 'presentation');
                 await syncSelectorsToInstance(inst);
             });
 
@@ -741,11 +780,11 @@ ob_start();
                 saveInstancesState();
                 renderInstancesBar();
                 renderChapterSlides();
-                updateStage();
+                updateStage(currentViewMode === 'presentation');
                 const nextActive = getActiveInstance();
                 if (nextActive) {
                     await syncSelectorsToInstance(nextActive);
-                } else {
+                } else if (currentViewMode === 'presentation') {
                     clearExternalScreenIfBibleLive();
                 }
             });
@@ -800,6 +839,8 @@ ob_start();
         const inst    = getActiveInstance();
         const btnPrev = document.getElementById('btnPrev');
         const btnNext = document.getElementById('btnNext');
+        const btnCopy = document.getElementById('btnCopyBibleSlide');
+        renderSimpleView();
 
         if (!inst || !inst.verses[inst.currentVerseIndex]) {
             stageVerseMeta.textContent = 'Biblia';
@@ -807,6 +848,7 @@ ob_start();
             stageLyrics.innerHTML      = `<div class="stage-outro"><div class="stage-outro-title" style="font-size: 0.7em; letter-spacing: 0.08em;">BIBLIA</div><div class="stage-outro-sub">Elige un libro, capítulo y versículo arriba y presiona Agregar</div></div>`;
             if (btnPrev) btnPrev.disabled = true;
             if (btnNext) btnNext.disabled = true;
+            if (btnCopy) btnCopy.disabled = true;
             applyVerseFontSize();
             return;
         }
@@ -826,6 +868,7 @@ ob_start();
 
         if (btnPrev) btnPrev.disabled = inst.currentVerseIndex === 0;
         if (btnNext) btnNext.disabled = inst.currentVerseIndex === inst.verses.length - 1;
+        if (btnCopy) btnCopy.disabled = false;
 
         const isDesktop = window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
         document.querySelectorAll('#chapterSlidesList .hm-slide-item').forEach((el, idx) => {
@@ -876,7 +919,10 @@ ob_start();
         saveInstancesState();
         renderInstancesBar();
         renderChapterSlides();
-        updateStage();
+        updateStage(currentViewMode === 'presentation');
+        if (currentViewMode === 'simple') {
+            scrollActiveSimpleVerseIntoView();
+        }
     }
 
     function nextSlide() {
@@ -1036,6 +1082,55 @@ ob_start();
     document.getElementById('btnFontUpStage')?.addEventListener('click', () => changeBibleFontSize(4));
     document.getElementById('btnFontDownStage')?.addEventListener('click', () => changeBibleFontSize(-4));
 
+    async function copyToClipboard(text) {
+        const content = String(text ?? '');
+        if (!content) return false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(content);
+                return true;
+            } catch {
+                // Fallback si falla la API moderna
+            }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = content;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch {
+            ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    const btnCopyBibleSlide = document.getElementById('btnCopyBibleSlide');
+    let copyBibleTimer = null;
+    btnCopyBibleSlide?.addEventListener('click', async () => {
+        const inst = getActiveInstance();
+        const v = inst?.verses?.[inst.currentVerseIndex];
+        if (!inst || !v) return;
+        const header = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+        const body = stripHtml(v.content);
+        const text = v.title ? `${header}\n${v.title}\n${body}` : `${header}\n${body}`;
+        const copied = await copyToClipboard(text);
+        if (!copied) return;
+        if (copyBibleTimer) clearTimeout(copyBibleTimer);
+        btnCopyBibleSlide.innerHTML = '<i class="bi bi-check2"></i>';
+        btnCopyBibleSlide.title = '¡Versículo copiado!';
+        copyBibleTimer = setTimeout(() => {
+            btnCopyBibleSlide.innerHTML = '<i class="bi bi-clipboard"></i>';
+            btnCopyBibleSlide.title = 'Copiar versículo actual';
+        }, 1600);
+    });
+
     bgColorPicker?.addEventListener('input', (e) => {
         currentBgColor = e.target.value;
         applyColors();
@@ -1085,8 +1180,9 @@ ob_start();
         requestAnimationFrame(applyVerseFontSize);
     });
 
-    // Teclado: Izquierda/Derecha cambian versículo, Arriba/Abajo mueven scroll de ambos visores, F pantalla completa
+    // Teclado: Izquierda/Derecha cambian versículo, Arriba/Abajo mueven scroll de ambos visores, F pantalla completa (solo en modo Presentación)
     document.addEventListener('keydown', (e) => {
+        if (currentViewMode !== 'presentation') return;
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
@@ -1133,20 +1229,157 @@ ob_start();
         window.addEventListener('resize', () => applyVerseFontSize());
     }
 
+    // Alternar entre Vista Simple (por defecto en móvil) y Modo Presentación (por defecto en desktop)
+    // Cambiar de modo nunca altera ni detiene lo que se está proyectando en la pantalla externa
+    const BIBLE_SIMPLE_FONT_KEY  = 'himnario_bible_simple_font_size';
+    const bibleSimpleSection     = document.getElementById('bibleSimpleViewSection');
+    const bibleProjectorSection  = document.getElementById('bibleProjectorViewSection');
+    const bibleSimpleTitle       = document.getElementById('bibleSimpleTitle');
+    const bibleSimpleBody        = document.getElementById('bibleSimpleBody');
+    const btnBibleModeSimple     = document.getElementById('btnBibleModeSimple');
+    const btnBibleModePres       = document.getElementById('btnBibleModePresentation');
+    const isMobileDefault        = Boolean(window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches);
+    let currentViewMode          = isMobileDefault ? 'simple' : 'presentation';
+
+    let bibleSimpleFontRem = 1.06;
+    try {
+        const savedSimple = Number(localStorage.getItem(BIBLE_SIMPLE_FONT_KEY) || 0);
+        if (savedSimple >= 0.85 && savedSimple <= 1.8) bibleSimpleFontRem = savedSimple;
+    } catch {}
+
+    function applyBibleSimpleFontSize() {
+        if (bibleSimpleBody) {
+            bibleSimpleBody.style.setProperty('--hm-simple-font-size', `${bibleSimpleFontRem.toFixed(2)}rem`);
+        }
+    }
+
+    function scrollActiveSimpleVerseIntoView() {
+        const activeEl = bibleSimpleBody?.querySelector('.hm-bible-simple-verse.is-active');
+        if (activeEl) {
+            requestAnimationFrame(() => activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+        }
+    }
+
+    function renderSimpleView() {
+        if (!bibleSimpleBody || !bibleSimpleTitle) return;
+        const inst = getActiveInstance();
+        if (!inst || !inst.verses.length) {
+            bibleSimpleTitle.innerHTML = '<i class="bi bi-file-text me-1 text-primary"></i>Biblia';
+            bibleSimpleBody.innerHTML = `
+                <div class="text-center text-muted small py-4">
+                    Elige un libro, capítulo y versículo arriba y presiona <strong>Agregar</strong> para leer el capítulo aquí.
+                </div>`;
+            return;
+        }
+
+        bibleSimpleTitle.innerHTML = `<i class="bi bi-file-text me-1 text-primary"></i>${escapeHtml(inst.book_name)} ${inst.chapter} · ${escapeHtml(inst.bible_code.toUpperCase())}`;
+        bibleSimpleBody.innerHTML = '';
+
+        inst.verses.forEach((v, idx) => {
+            if (v.title) {
+                const sec = document.createElement('div');
+                sec.className = 'hm-simple-section mt-3';
+                sec.textContent = v.title;
+                bibleSimpleBody.appendChild(sec);
+            }
+
+            const row = document.createElement('div');
+            row.className = `hm-bible-simple-verse${idx === inst.currentVerseIndex ? ' is-active' : ''}`;
+            row.dataset.verseIdx = String(idx);
+            row.innerHTML = `
+                <div class="hm-bible-simple-verse-text">
+                    <span class="hm-simple-slash me-2">${escapeHtml(v.number)}</span>${sanitizeVerseHtml(v.content)}
+                </div>
+                <button type="button" class="hm-bible-simple-copy-btn" title="Copiar versículo" aria-label="Copiar versículo ${escapeHtml(v.number)}">
+                    <i class="bi bi-clipboard"></i>
+                </button>
+            `;
+
+            row.addEventListener('click', (e) => {
+                if (e.target.closest('.hm-bible-simple-copy-btn')) return;
+                inst.currentVerseIndex = idx;
+                saveInstancesState();
+                renderInstancesBar();
+                updateStage(false);
+                syncSelectorsToInstance(inst);
+            });
+
+            const copyBtn = row.querySelector('.hm-bible-simple-copy-btn');
+            copyBtn?.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const header = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+                const body = stripHtml(v.content);
+                const text = v.title ? `${header}\n${v.title}\n${body}` : `${header}\n${body}`;
+                const copied = await copyToClipboard(text);
+                if (!copied) return;
+                copyBtn.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+                copyBtn.title = '¡Copiado!';
+                setTimeout(() => {
+                    copyBtn.innerHTML = '<i class="bi bi-clipboard"></i>';
+                    copyBtn.title = 'Copiar versículo';
+                }, 1500);
+            });
+
+            bibleSimpleBody.appendChild(row);
+        });
+    }
+
+    function setBibleViewMode(mode) {
+        currentViewMode = mode === 'simple' ? 'simple' : 'presentation';
+        const isSimple  = currentViewMode === 'simple';
+
+        bibleSimpleSection?.classList.toggle('d-none', !isSimple);
+        bibleProjectorSection?.classList.toggle('d-none', isSimple);
+
+        if (btnBibleModeSimple) {
+            btnBibleModeSimple.classList.toggle('btn-primary', isSimple);
+            btnBibleModeSimple.classList.toggle('btn-outline-primary', !isSimple);
+            btnBibleModeSimple.setAttribute('aria-pressed', isSimple ? 'true' : 'false');
+        }
+        if (btnBibleModePres) {
+            btnBibleModePres.classList.toggle('btn-primary', !isSimple);
+            btnBibleModePres.classList.toggle('btn-outline-primary', isSimple);
+            btnBibleModePres.setAttribute('aria-pressed', !isSimple ? 'true' : 'false');
+        }
+
+        if (!isSimple) {
+            requestAnimationFrame(applyVerseFontSize);
+        }
+    }
+
+    btnBibleModeSimple?.addEventListener('click', () => setBibleViewMode('simple'));
+    btnBibleModePres?.addEventListener('click', () => setBibleViewMode('presentation'));
+
+    document.getElementById('btnBibleSimpleFontDown')?.addEventListener('click', () => {
+        bibleSimpleFontRem = Math.max(0.85, Number((bibleSimpleFontRem - 0.1).toFixed(2)));
+        try { localStorage.setItem(BIBLE_SIMPLE_FONT_KEY, String(bibleSimpleFontRem)); } catch {}
+        applyBibleSimpleFontSize();
+    });
+    document.getElementById('btnBibleSimpleFontUp')?.addEventListener('click', () => {
+        bibleSimpleFontRem = Math.min(1.8, Number((bibleSimpleFontRem + 0.1).toFixed(2)));
+        try { localStorage.setItem(BIBLE_SIMPLE_FONT_KEY, String(bibleSimpleFontRem)); } catch {}
+        applyBibleSimpleFontSize();
+    });
+
     window.addEventListener('beforeunload', clearExternalScreenIfBibleLive);
     window.addEventListener('pagehide', clearExternalScreenIfBibleLive);
 
     loadInstancesState();
+    applyBibleSimpleFontSize();
     applyColors(false);
     renderInstancesBar();
     renderChapterSlides();
+    setBibleViewMode(currentViewMode);
 
     const restored = getActiveInstance();
     if (restored) {
         updateStage(false);
         syncSelectorsToInstance(restored);
-    } else if (bibleSelect?.value) {
-        loadBooks(bibleSelect.value, true);
+    } else {
+        renderSimpleView();
+        if (bibleSelect?.value) {
+            loadBooks(bibleSelect.value, true);
+        }
     }
 })();
 </script>

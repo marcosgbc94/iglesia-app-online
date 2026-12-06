@@ -19,7 +19,7 @@ ob_start();
 <?php endif; ?>
 
 <div class="row g-4">
-    <div class="col-md-4">
+    <div class="col-lg-4">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white fw-semibold">Nuevo Tipo</div>
             <div class="card-body">
@@ -41,7 +41,7 @@ ob_start();
         </div>
     </div>
 
-    <div class="col-md-8">
+    <div class="col-lg-8">
         <div class="card shadow-sm border-0">
             <div class="table-responsive hm-table-scroll">
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm">

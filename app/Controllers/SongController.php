@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Controller;
+use App\Core\SimplePdf;
 use App\Core\TextFormat;
 use App\Services\SongService;
 use RuntimeException;
@@ -286,6 +287,238 @@ final class SongController extends Controller
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect('/songs');
         }
+    }
+
+    public function exportPdf(string $id): void
+    {
+        Auth::requireLogin();
+        $songId = (int) $id;
+
+        try {
+            $service = new SongService();
+            $payload = $service->buildSlidesPayload($songId);
+            $song    = $payload['song'];
+            $code    = trim((string) ($song['codigo'] ?? ''));
+            $title   = TextFormat::songTitle((string) ($song['titulo'] ?? 'Canción'));
+
+            $footerLeft = $code !== '' ? "Himnario · {$code} - {$title}" : "Himnario · {$title}";
+            $pdf = new SimplePdf($footerLeft);
+            $this->appendSongToPdf($pdf, $payload);
+
+            $rawBase = trim(($code !== '' ? $code . ' - ' : '') . $title);
+            $this->sendPdfDownload($pdf->output(), $rawBase);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect('/songs');
+        }
+    }
+
+    public function exportPdfRepertoire(): void
+    {
+        Auth::requireLogin();
+
+        $rawIds  = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
+        $songIds = array_values(array_unique(array_filter(
+            array_map('intval', $rawIds),
+            static fn(int $v): bool => $v > 0
+        )));
+
+        if (empty($songIds)) {
+            $_SESSION['flash_error'] = 'Selecciona al menos una canción para exportar a PDF.';
+            $this->redirect('/songs');
+        }
+
+        try {
+            $service  = new SongService();
+            $payloads = [];
+            foreach ($songIds as $songId) {
+                try {
+                    $payloads[] = $service->buildSlidesPayload($songId);
+                } catch (RuntimeException) {
+                    // Omitir IDs inexistentes o inaccesibles
+                }
+            }
+
+            if (empty($payloads)) {
+                $_SESSION['flash_error'] = 'No se encontraron canciones válidas para exportar.';
+                $this->redirect('/songs');
+            }
+
+            $count = count($payloads);
+            if ($count === 1) {
+                $song       = $payloads[0]['song'];
+                $code       = trim((string) ($song['codigo'] ?? ''));
+                $title      = TextFormat::songTitle((string) ($song['titulo'] ?? 'Canción'));
+                $footerLeft = $code !== '' ? "Himnario · {$code} - {$title}" : "Himnario · {$title}";
+                $rawBase    = trim(($code !== '' ? $code . ' - ' : '') . $title);
+            } else {
+                $footerLeft = "Himnario · Repertorio ({$count} canciones)";
+                $rawBase    = 'Himnario - Repertorio ' . date('Y-m-d');
+            }
+
+            $pdf = new SimplePdf($footerLeft);
+            foreach ($payloads as $index => $payload) {
+                if ($index > 0) {
+                    $pdf->addPage();
+                }
+                $this->appendSongToPdf($pdf, $payload);
+            }
+
+            $this->sendPdfDownload($pdf->output(), $rawBase);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect('/songs');
+        }
+    }
+
+    public function printSong(string $id): void
+    {
+        Auth::requireLogin();
+        $songId = (int) $id;
+
+        try {
+            $service = new SongService();
+            $payload = $service->buildSlidesPayload($songId);
+            $song    = $payload['song'];
+            $code    = trim((string) ($song['codigo'] ?? ''));
+            $title   = TextFormat::songTitle((string) ($song['titulo'] ?? 'Canción'));
+            $docTitle = $code !== '' ? "{$code} - {$title}" : $title;
+
+            $this->view('songs/print', [
+                'docTitle' => $docTitle,
+                'payloads' => [$payload],
+            ]);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect('/songs');
+        }
+    }
+
+    public function printRepertoire(): void
+    {
+        Auth::requireLogin();
+
+        $rawIds  = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
+        $songIds = array_values(array_unique(array_filter(
+            array_map('intval', $rawIds),
+            static fn(int $v): bool => $v > 0
+        )));
+
+        if (empty($songIds)) {
+            $_SESSION['flash_error'] = 'Selecciona al menos una canción para imprimir.';
+            $this->redirect('/songs');
+        }
+
+        try {
+            $service  = new SongService();
+            $payloads = [];
+            foreach ($songIds as $songId) {
+                try {
+                    $payloads[] = $service->buildSlidesPayload($songId);
+                } catch (RuntimeException) {
+                    // Omitir IDs inexistentes o inaccesibles
+                }
+            }
+
+            if (empty($payloads)) {
+                $_SESSION['flash_error'] = 'No se encontraron canciones válidas para imprimir.';
+                $this->redirect('/songs');
+            }
+
+            if (count($payloads) === 1) {
+                $song     = $payloads[0]['song'];
+                $code     = trim((string) ($song['codigo'] ?? ''));
+                $title    = TextFormat::songTitle((string) ($song['titulo'] ?? 'Canción'));
+                $docTitle = $code !== '' ? "{$code} - {$title}" : $title;
+            } else {
+                $docTitle = 'Himnario - Repertorio (' . count($payloads) . ' canciones)';
+            }
+
+            $this->view('songs/print', [
+                'docTitle' => $docTitle,
+                'payloads' => $payloads,
+            ]);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect('/songs');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function appendSongToPdf(SimplePdf $pdf, array $payload): void
+    {
+        $song   = $payload['song'];
+        $slides = $payload['slides'] ?? [];
+        $isMix  = (bool) ($payload['is_mix'] ?? false);
+
+        $code  = trim((string) ($song['codigo'] ?? ''));
+        $title = TextFormat::songTitle((string) ($song['titulo'] ?? 'Canción'));
+
+        $metaParts = [];
+        if (!empty($song['tipo_nombre'])) {
+            $metaParts[] = (string) $song['tipo_nombre'];
+        }
+        if (!empty($song['tono'])) {
+            $metaParts[] = 'Tono: ' . (string) $song['tono'];
+        }
+        if (!empty($song['numero'])) {
+            $metaParts[] = 'N° ' . (int) $song['numero'];
+        }
+        if (!empty($song['pagina'])) {
+            $metaParts[] = 'Pág. ' . (int) $song['pagina'];
+        }
+        $authors = trim((string) ($slides[0]['autores'] ?? ''));
+        if ($authors !== '') {
+            $metaParts[] = $authors;
+        }
+
+        $tagsLine = '';
+        if (!empty($song['tags']) && is_array($song['tags'])) {
+            $tagNames = [];
+            foreach ($song['tags'] as $tg) {
+                $name = trim((string) ($tg['nombre'] ?? ''));
+                if ($name !== '') {
+                    $tagNames[] = '#' . $name;
+                }
+            }
+            $tagsLine = implode('  ', $tagNames);
+        }
+
+        $pdf->addSongHeader($code, $title, implode(' · ', $metaParts), $tagsLine);
+
+        $lastSubTitle = '';
+        foreach ($slides as $slide) {
+            $subTitle = TextFormat::songTitle((string) ($slide['titulo'] ?? ''));
+            if ($isMix && $subTitle !== '' && $subTitle !== $lastSubTitle) {
+                $lastSubTitle = $subTitle;
+                $pdf->addSubSongHeader($subTitle, (string) ($slide['tono'] ?? ''));
+            }
+
+            $section  = trim((string) ($slide['seccion'] ?? ''));
+            $rawText  = str_replace(["\r\n", "\r"], "\n", (string) ($slide['texto'] ?? ''));
+            $rawLines = explode("\n", $rawText);
+            $pdf->addSlideBlock($section, $rawLines);
+        }
+    }
+
+    private function sendPdfDownload(string $binary, string $rawBase): void
+    {
+        $safeUtf8  = preg_replace('/[\\\\\/:*?"<>|]+/u', '', $rawBase) ?: 'cancion';
+        $asciiBase = function_exists('iconv')
+            ? (@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $safeUtf8) ?: $safeUtf8)
+            : $safeUtf8;
+        $safeAscii = preg_replace('/[^A-Za-z0-9 _.-]+/', '', $asciiBase);
+        $safeAscii = trim((string) $safeAscii) !== '' ? trim((string) $safeAscii) : 'cancion';
+
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . $safeAscii . '.pdf"; filename*=UTF-8\'\'' . rawurlencode($safeUtf8 . '.pdf'));
+        header('Content-Length: ' . strlen($binary));
+        header('Cache-Control: private, max-age=0, must-revalidate');
+
+        echo $binary;
+        exit;
     }
 
     private function pullFlash(string $key): ?string
