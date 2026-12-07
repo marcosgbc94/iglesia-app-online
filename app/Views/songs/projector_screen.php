@@ -63,13 +63,39 @@ $configJson = json_encode($config, $jsonFlags);
             position: relative;
             transition: background-color 0.2s ease, color 0.2s ease;
         }
+        .hm-external-bg-layer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .hm-external-bg-layer video,
+        .hm-external-bg-layer img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .hm-external-bg-overlay {
+            position: absolute;
+            inset: 0;
+            background-color: rgba(2, 6, 23, 0.35);
+        }
         .hm-external-viewport {
+            position: relative;
+            z-index: 2;
             width: 100%;
             height: 100%;
             display: flex;
             align-items: center;
             justify-content: center;
             overflow: hidden;
+        }
+        .hm-external-stage.has-bg-shadow .stage-lyrics {
+            text-shadow: 0 3px 16px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.85);
         }
         .hm-external-viewport.is-scrollable {
             overflow-y: auto;
@@ -116,6 +142,24 @@ $configJson = json_encode($config, $jsonFlags);
             opacity: 0;
             pointer-events: none;
         }
+        @keyframes hmExternalFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .hm-external-fade {
+            animation: hmExternalFadeIn 0.28s ease-out both;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .hm-external-fade {
+                animation: none;
+            }
+        }
     </style>
 </head>
 <body>
@@ -136,6 +180,13 @@ $configJson = json_encode($config, $jsonFlags);
         <?php endif; ?>
     </div>
 
+    <!-- Fondo animado o imagen de fondo (detrás de la letra) -->
+    <div id="externalBgLayer" class="hm-external-bg-layer d-none">
+        <video id="externalBgVideo" class="d-none" autoplay loop muted playsinline></video>
+        <img id="externalBgImage" class="d-none" alt="">
+        <div id="externalBgOverlay" class="hm-external-bg-overlay"></div>
+    </div>
+
     <div id="externalViewport" class="hm-external-viewport d-none">
         <div id="externalLyrics" class="stage-lyrics"></div>
     </div>
@@ -154,6 +205,7 @@ $configJson = json_encode($config, $jsonFlags);
     const PREFS_STORAGE_KEY  = 'himnario_projector_prefs';
     const EXT_SONG_FONT_KEY  = 'himnario_external_song_font_size';
     const EXT_BIBLE_FONT_KEY = 'himnario_external_bible_font_size';
+    const EXT_BG_MEDIA_KEY   = 'himnario_external_bg_media';
     const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     const DEFAULT_TITLE      = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
     const defaultConfig      = <?= $configJson ?>;
@@ -173,6 +225,10 @@ $configJson = json_encode($config, $jsonFlags);
 
     const stage       = document.getElementById('externalStage');
     const screensaver = document.getElementById('externalScreensaver');
+    const bgLayer     = document.getElementById('externalBgLayer');
+    const bgVideo     = document.getElementById('externalBgVideo');
+    const bgImage     = document.getElementById('externalBgImage');
+    const bgOverlay   = document.getElementById('externalBgOverlay');
     const viewport    = document.getElementById('externalViewport');
     const lyricsEl    = document.getElementById('externalLyrics');
     const fsBtn       = document.getElementById('btnExternalFullscreen');
@@ -254,6 +310,74 @@ $configJson = json_encode($config, $jsonFlags);
         return safe.replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
     }
 
+    function loadSavedBgMedia() {
+        try {
+            const raw = localStorage.getItem(EXT_BG_MEDIA_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    let activeBgMediaUrl = '';
+    function applyBgMedia(media) {
+        if (!bgLayer || !bgVideo || !bgImage) return;
+        if (!media || !media.url) {
+            activeBgMediaUrl = '';
+            bgLayer.classList.add('d-none');
+            stage?.classList.remove('has-bg-media', 'has-bg-shadow');
+            try { bgVideo.pause(); } catch {}
+            bgVideo.removeAttribute('src');
+            bgVideo.style.filter = '';
+            bgVideo.style.transform = '';
+            bgVideo.classList.add('d-none');
+            bgImage.removeAttribute('src');
+            bgImage.style.filter = '';
+            bgImage.style.transform = '';
+            bgImage.classList.add('d-none');
+            return;
+        }
+
+        const opacity = Math.max(0, Math.min(85, Number(media.overlay ?? 35))) / 100;
+        if (bgOverlay) {
+            bgOverlay.style.backgroundColor = `rgba(2, 6, 23, ${opacity.toFixed(2)})`;
+        }
+
+        const blurPx        = Math.max(0, Math.min(24, Number(media.blur ?? 0)));
+        const blurFilter    = blurPx > 0 ? `blur(${blurPx}px)` : '';
+        const blurTransform = blurPx > 0 ? 'scale(1.06)' : '';
+        bgVideo.style.filter    = blurFilter;
+        bgVideo.style.transform = blurTransform;
+        bgImage.style.filter    = blurFilter;
+        bgImage.style.transform = blurTransform;
+
+        const isVideo = media.type === 'video';
+        if (isVideo) {
+            bgImage.classList.add('d-none');
+            bgImage.removeAttribute('src');
+            if (activeBgMediaUrl !== media.url) {
+                activeBgMediaUrl = media.url;
+                bgVideo.src = media.url;
+                bgVideo.load();
+            }
+            bgVideo.classList.remove('d-none');
+            bgVideo.play().catch(() => {});
+        } else {
+            try { bgVideo.pause(); } catch {}
+            bgVideo.removeAttribute('src');
+            bgVideo.classList.add('d-none');
+            if (activeBgMediaUrl !== media.url) {
+                activeBgMediaUrl = media.url;
+                bgImage.src = media.url;
+            }
+            bgImage.classList.remove('d-none');
+        }
+
+        bgLayer.classList.remove('d-none');
+        stage?.classList.add('has-bg-media');
+        stage?.classList.toggle('has-bg-shadow', media.shadow !== false);
+    }
+
     function applyColors() {
         stage.style.backgroundColor = currentBgColor;
         stage.style.color = currentTextColor;
@@ -322,13 +446,23 @@ $configJson = json_encode($config, $jsonFlags);
     }
 
     let lastRenderedStamp = '';
+    let lastContentStamp  = '';
+
+    function triggerFade(el) {
+        if (!el) return;
+        el.classList.remove('hm-external-fade');
+        void el.offsetWidth;
+        el.classList.add('hm-external-fade');
+    }
 
     function renderScreensaver() {
         if (lastRenderedStamp === 'SCREENSAVER') return;
         lastRenderedStamp = 'SCREENSAVER';
+        lastContentStamp  = 'SCREENSAVER';
         if (screensaver) {
             screensaver.classList.remove('d-none');
             screensaver.style.display = 'flex';
+            triggerFade(screensaver);
         }
         if (viewport) {
             viewport.classList.add('d-none');
@@ -343,15 +477,18 @@ $configJson = json_encode($config, $jsonFlags);
             return;
         }
 
-        const item       = payload.slide;
-        const nextSource = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
-        const extFont    = getExternalFontSize(nextSource);
-        const nextFamily = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
-        const slideUid   = String(payload.slide_uid || '');
-        const contentKey = String(item.texto_html || item.texto || item.titulo || '');
-        const stamp      = `${slideUid}|${item.kind || ''}|${contentKey}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}`;
+        const item         = payload.slide;
+        const nextSource   = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
+        const extFont      = getExternalFontSize(nextSource);
+        const nextFamily   = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
+        const slideUid     = String(payload.slide_uid || '');
+        const contentKey   = String(item.texto_html || item.texto || item.titulo || '');
+        const contentStamp = `${slideUid}|${item.kind || ''}|${contentKey}`;
+        const stamp        = `${contentStamp}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}`;
         if (stamp === lastRenderedStamp) return;
-        lastRenderedStamp = stamp;
+        const slideChanged = contentStamp !== lastContentStamp;
+        lastRenderedStamp  = stamp;
+        lastContentStamp   = contentStamp;
 
         if (screensaver) {
             screensaver.classList.add('d-none');
@@ -423,9 +560,8 @@ $configJson = json_encode($config, $jsonFlags);
         fitLyrics();
         scheduleFitLyrics();
 
-        // Empujón mínimo al compositor GPU para forzar repintado inmediato en ventanas sin foco (macOS/Chrome/Safari)
-        if (lyricsEl) {
-            lyricsEl.style.transform = lyricsEl.style.transform === 'translateZ(0px)' ? 'translate3d(0, 0, 0)' : 'translateZ(0px)';
+        if (slideChanged) {
+            triggerFade(lyricsEl);
         }
     }
 
@@ -468,6 +604,8 @@ $configJson = json_encode($config, $jsonFlags);
                 fitLyrics();
                 scheduleFitLyrics();
             }
+        } else if (msg.type === 'EXTERNAL_BG_MEDIA') {
+            applyBgMedia(msg.media || null);
         } else if (msg.type === 'PING_PROJECTOR') {
             markProjectorOpen();
         } else if (msg.type === 'SCROLL_STEP') {
@@ -556,6 +694,10 @@ $configJson = json_encode($config, $jsonFlags);
 
     // Respaldo inmediato vía evento storage usando event.newValue directamente
     window.addEventListener('storage', (event) => {
+        if (event.key === EXT_BG_MEDIA_KEY) {
+            applyBgMedia(loadSavedBgMedia());
+            return;
+        }
         if (event.key === PREFS_STORAGE_KEY) {
             currentFontFamily = getSavedFontFamily();
             lastRenderedStamp = '';
@@ -645,6 +787,7 @@ $configJson = json_encode($config, $jsonFlags);
     }
 
     applyColors();
+    applyBgMedia(loadSavedBgMedia());
     fitLyrics();
 })();
 </script>

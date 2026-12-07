@@ -211,10 +211,10 @@ ob_start();
                                    value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
                                    title="Elegir color de fondo">
                             <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="hm-color-dot" data-bg="#0f172a" data-text="#f8fafc" style="background:#0f172a;" title="Azul noche"></button>
-                                <button type="button" class="hm-color-dot" data-bg="#000000" data-text="#ffffff" style="background:#000000;" title="Negro puro"></button>
-                                <button type="button" class="hm-color-dot" data-bg="#1e3a8a" data-text="#f8fafc" style="background:#1e3a8a;" title="Azul profundo"></button>
-                                <button type="button" class="hm-color-dot border" data-bg="#ffffff" data-text="#0f172a" style="background:#ffffff;" title="Fondo claro"></button>
+                                <button type="button" class="hm-color-dot" data-bg="#0f172a" data-text="#f8fafc" data-accent="#fbbf24" style="background:#0f172a;" title="Azul noche"></button>
+                                <button type="button" class="hm-color-dot" data-bg="#000000" data-text="#ffffff" data-accent="#fbbf24" style="background:#000000;" title="Negro puro"></button>
+                                <button type="button" class="hm-color-dot" data-bg="#1e3a8a" data-text="#f8fafc" data-accent="#fbbf24" style="background:#1e3a8a;" title="Azul profundo"></button>
+                                <button type="button" class="hm-color-dot border" data-bg="#ffffff" data-text="#0f172a" data-accent="#4f46e5" style="background:#ffffff;" title="Fondo claro"></button>
                             </div>
                         </div>
 
@@ -223,6 +223,13 @@ ob_start();
                             <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
                                    value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
                                    title="Elegir color de texto">
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="accentColorPicker" class="small fw-semibold text-muted mb-0">Títulos</label>
+                            <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
+                                   value="#fbbf24"
+                                   title="Elegir color de títulos y referencias">
                         </div>
 
                         <div class="d-flex align-items-center gap-2">
@@ -305,6 +312,7 @@ ob_start();
 
     const bgColorPicker       = document.getElementById('bgColorPicker');
     const textColorPicker     = document.getElementById('textColorPicker');
+    const accentColorPicker   = document.getElementById('accentColorPicker');
     const fontFamilySelect    = document.getElementById('fontFamilySelect');
     const fontSizeLabel       = document.getElementById('fontSizeLabel');
 
@@ -359,6 +367,20 @@ ob_start();
         monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
     };
 
+    function isValidHexColor(val) {
+        return /^#[0-9a-f]{6}$/i.test(String(val || ''));
+    }
+
+    function defaultAccentForBg(bgHex) {
+        const clean = String(bgHex || '').replace('#', '');
+        if (clean.length !== 6) return '#fbbf24';
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return lum < 0.5 ? '#fbbf24' : '#4f46e5';
+    }
+
     function saveColorPrefs() {
         try {
             const existing = loadColorPrefs() || {};
@@ -366,6 +388,7 @@ ob_start();
                 ...existing,
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
+                accent_color: currentAccentColor,
                 font_family: currentFontFamily,
             }));
         } catch {}
@@ -386,11 +409,12 @@ ob_start();
         } catch {}
     }
 
-    const savedColors     = loadColorPrefs();
-    let bibleFontSize     = loadBibleFontSize();
-    let currentBgColor    = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
-    let currentTextColor  = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
-    let currentFontFamily = (savedColors?.font_family && FONT_FAMILIES[savedColors.font_family]) ? savedColors.font_family : 'system';
+    const savedColors      = loadColorPrefs();
+    let bibleFontSize      = loadBibleFontSize();
+    let currentBgColor     = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor   = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
+    let currentAccentColor = isValidHexColor(savedColors?.accent_color) ? savedColors.accent_color : defaultAccentForBg(currentBgColor);
+    let currentFontFamily  = (savedColors?.font_family && FONT_FAMILIES[savedColors.font_family]) ? savedColors.font_family : 'system';
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -465,18 +489,27 @@ ob_start();
         return { h, s: s * 100, l: l * 100 };
     }
 
-    function computeAccentColor(bgHex, textHex) {
-        const bg      = hexToRgb(bgHex);
+    function computeAccentColor(_bgHex, textHex) {
         const text    = hexToRgb(textHex);
-        const bgLum   = (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) / 255;
+        const textLum = (0.299 * text.r + 0.587 * text.g + 0.114 * text.b) / 255;
         const textHsl = rgbToHsl(text.r, text.g, text.b);
+        const isDark  = textLum < 0.5;
 
-        if (textHsl.s > 25) {
-            const shiftedHue = Math.round((textHsl.h + 45) % 360);
-            const targetLightness = bgLum < 0.5 ? 72 : 38;
-            return `hsl(${shiftedHue}, 92%, ${targetLightness}%)`;
+        if (textHsl.s > 20) {
+            const nextL = isDark
+                ? Math.max(8, textHsl.l - 12)
+                : Math.min(95, textHsl.l + 12);
+            const nextS = Math.min(100, textHsl.s + 6);
+            return `hsl(${Math.round(textHsl.h)}, ${Math.round(nextS)}%, ${Math.round(nextL)}%)`;
         }
-        return bgLum < 0.5 ? '#fbbf24' : '#4f46e5';
+
+        if (isDark) {
+            if (textHsl.l <= 15) return '#1e293b';
+            return `hsl(222, 20%, ${Math.round(Math.max(8, textHsl.l - 12))}%)`;
+        }
+
+        if (textHsl.l >= 94) return '#e2e8f0';
+        return `hsl(210, 20%, ${Math.round(Math.min(96, textHsl.l + 12))}%)`;
     }
 
     function getActiveInstance() {
@@ -575,7 +608,7 @@ ob_start();
                 text_color: currentTextColor,
                 font_size: bibleFontSize,
                 font_family: currentFontFamily,
-                accent_color: computeAccentColor(currentBgColor, currentTextColor),
+                accent_color: currentAccentColor,
             },
         };
 
@@ -612,13 +645,13 @@ ob_start();
     }
 
     function applyColors(shouldBroadcast = true) {
-        const accentColor = computeAccentColor(currentBgColor, currentTextColor);
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
-        stageContainer.style.setProperty('--stage-accent', accentColor);
+        stageContainer.style.setProperty('--stage-accent', currentAccentColor);
         if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
+        if (accentColorPicker) accentColorPicker.value = currentAccentColor;
         if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
         if (shouldBroadcast) {
             broadcastLiveState();
@@ -1164,8 +1197,11 @@ ob_start();
             } catch { syncLiveHighlight(null); }
         } else if (event.key === COLOR_STORAGE_KEY) {
             const updated = loadColorPrefs();
-            if (updated?.font_family && FONT_FAMILIES[updated.font_family]) {
-                currentFontFamily = updated.font_family;
+            if (updated) {
+                if (isValidHexColor(updated.bg_color)) currentBgColor = updated.bg_color;
+                if (isValidHexColor(updated.text_color)) currentTextColor = updated.text_color;
+                if (isValidHexColor(updated.accent_color)) currentAccentColor = updated.accent_color;
+                if (updated.font_family && FONT_FAMILIES[updated.font_family]) currentFontFamily = updated.font_family;
                 applyColors(false);
             }
         }
@@ -1261,6 +1297,12 @@ ob_start();
         saveColorPrefs();
     });
 
+    accentColorPicker?.addEventListener('input', (e) => {
+        currentAccentColor = e.target.value;
+        applyColors();
+        saveColorPrefs();
+    });
+
     fontFamilySelect?.addEventListener('change', (e) => {
         const nextFont = e.target.value;
         currentFontFamily = FONT_FAMILIES[nextFont] ? nextFont : 'system';
@@ -1270,8 +1312,9 @@ ob_start();
 
     document.querySelectorAll('.hm-color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
-            currentBgColor   = dot.dataset.bg || currentBgColor;
-            currentTextColor = dot.dataset.text || currentTextColor;
+            currentBgColor     = dot.dataset.bg || currentBgColor;
+            currentTextColor   = dot.dataset.text || currentTextColor;
+            currentAccentColor = dot.dataset.accent || defaultAccentForBg(currentBgColor);
             applyColors();
             saveColorPrefs();
         });
@@ -1282,10 +1325,11 @@ ob_start();
             localStorage.removeItem(COLOR_STORAGE_KEY);
             localStorage.removeItem(BIBLE_FONT_KEY);
         } catch {}
-        currentBgColor    = defaultConfig.bg_color || '#0f172a';
-        currentTextColor  = defaultConfig.text_color || '#f8fafc';
-        currentFontFamily = 'system';
-        bibleFontSize     = Number(defaultConfig.bible_font_size) || 52;
+        currentBgColor     = defaultConfig.bg_color || '#0f172a';
+        currentTextColor   = defaultConfig.text_color || '#f8fafc';
+        currentAccentColor = defaultAccentForBg(currentBgColor);
+        currentFontFamily  = 'system';
+        bibleFontSize      = Number(defaultConfig.bible_font_size) || 52;
         applyColors();
         applyVerseFontSize();
     });

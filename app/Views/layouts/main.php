@@ -281,8 +281,9 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                 </div>
             </div>
 
-            <!-- Controles centrales y acciones -->
+            <!-- Controles centrales y acciones agrupados por temática -->
             <div class="hm-dock-controls">
+                <!-- Navegación de diapositivas -->
                 <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
                     <button type="button" id="hmDockPrev" class="hm-dock-btn" title="Diapositiva anterior en pantalla externa" aria-label="Anterior">
                         <i class="bi bi-chevron-left"></i>
@@ -293,7 +294,10 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                     </button>
                 </div>
 
+                <span class="hm-dock-divider" aria-hidden="true"></span>
+
                 <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+                    <!-- Desplazamiento vertical (Biblia) -->
                     <div id="hmDockScrollGroup" class="d-none align-items-center gap-1">
                         <button type="button" id="hmDockScrollUp" class="hm-dock-btn" title="Subir texto en pantalla externa" aria-label="Subir texto en pantalla externa">
                             <i class="bi bi-chevron-up"></i>
@@ -302,6 +306,9 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                             <i class="bi bi-chevron-down"></i>
                         </button>
                     </div>
+                    <span id="hmDockDivScroll" class="hm-dock-divider d-none" aria-hidden="true"></span>
+
+                    <!-- Tamaño de fuente -->
                     <div id="hmDockFontGroup" class="d-flex align-items-center gap-1">
                         <button type="button" id="hmDockFontDown" class="hm-dock-btn" title="Reducir tamaño de letra en pantalla externa" aria-label="Reducir tamaño de letra en pantalla externa">
                             <i class="bi bi-dash-lg"></i>
@@ -311,19 +318,135 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                             <i class="bi bi-plus-lg"></i>
                         </button>
                     </div>
-                    <button type="button" id="hmDockCustomText" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmCustomSlideModal" title="Publicar texto personalizado en pantalla externa" aria-label="Texto personalizado">
-                        <i class="bi bi-chat-square-text"></i>
-                    </button>
-                    <button type="button" id="hmDockClear" class="hm-dock-btn" title="Mostrar salvapantallas en pantalla externa" aria-label="Salvapantallas">
-                        <i class="bi bi-image"></i>
-                    </button>
-                    <a id="hmDockGoSource" href="#" class="hm-dock-btn text-decoration-none d-none d-md-inline-flex" title="Ir al visor origen">
-                        <i class="bi bi-box-arrow-up-right"></i>
-                    </a>
-                    <button type="button" id="hmDockOpenExternal" class="hm-dock-btn hm-dock-btn-live" title="Abrir o enfocar Pantalla Externa" aria-label="Pantalla Externa">
-                        <i class="bi bi-display"></i>
-                    </button>
+                    <span id="hmDockDivFont" class="hm-dock-divider" aria-hidden="true"></span>
+
+                    <!-- Escena: fondo, texto suelto y salvapantallas -->
+                    <div class="d-flex align-items-center gap-1">
+                        <button type="button" id="hmDockBgMedia" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmBgMediaModal" title="Fondo animado o imagen en pantalla externa" aria-label="Fondo animado">
+                            <i class="bi bi-film"></i>
+                        </button>
+                        <button type="button" id="hmDockCustomText" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmCustomSlideModal" title="Publicar texto personalizado en pantalla externa" aria-label="Texto personalizado">
+                            <i class="bi bi-chat-square-text"></i>
+                        </button>
+                        <button type="button" id="hmDockClear" class="hm-dock-btn" title="Mostrar salvapantallas en pantalla externa" aria-label="Salvapantallas">
+                            <i class="bi bi-image"></i>
+                        </button>
+                    </div>
+                    <span class="hm-dock-divider" aria-hidden="true"></span>
+
+                    <!-- Ventanas -->
+                    <div class="d-flex align-items-center gap-1">
+                        <a id="hmDockGoSource" href="#" class="hm-dock-btn text-decoration-none d-none d-md-inline-flex" title="Ir al visor origen">
+                            <i class="bi bi-box-arrow-up-right"></i>
+                        </a>
+                        <button type="button" id="hmDockOpenExternal" class="hm-dock-btn hm-dock-btn-live" title="Abrir o enfocar Pantalla Externa" aria-label="Pantalla Externa">
+                            <i class="bi bi-display"></i>
+                        </button>
+                    </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php
+$bgMediaDir   = dirname(__DIR__, 3) . '/public/assets/img';
+$bgMediaItems = [];
+if (is_dir($bgMediaDir)) {
+    $allowedVideo = ['mp4', 'webm'];
+    $allowedImg   = ['gif', 'webp', 'jpg', 'jpeg', 'png'];
+    foreach (scandir($bgMediaDir) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..') {
+            continue;
+        }
+        $full = $bgMediaDir . '/' . $entry;
+        if (!is_file($full)) {
+            continue;
+        }
+        $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedVideo, true) && !in_array($ext, $allowedImg, true)) {
+            continue;
+        }
+        $ver = @filemtime($full) ?: '1';
+        $bgMediaItems[] = [
+            'file' => $entry,
+            'ext'  => strtoupper($ext),
+            'type' => in_array($ext, $allowedVideo, true) ? 'video' : 'image',
+            'url'  => $baseUrl . '/assets/img/' . rawurlencode($entry) . '?v=' . $ver,
+        ];
+    }
+    usort($bgMediaItems, static fn(array $a, array $b): int => strcasecmp($a['file'], $b['file']));
+}
+?>
+<!-- Modal para elegir fondo animado o imagen desde public/assets/img/ para el visor externo -->
+<div class="modal fade" id="hmBgMediaModal" tabindex="-1" aria-labelledby="hmBgMediaModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="hmBgMediaModalLabel">
+                    <i class="bi bi-film me-2 text-primary"></i>Fondo del visor externo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="hmBgOverlayRange" class="form-label small fw-semibold mb-0">Oscurecimiento sobre el fondo (legibilidad)</label>
+                        <span id="hmBgOverlayLabel" class="small font-monospace text-muted">35%</span>
+                    </div>
+                    <input type="range" id="hmBgOverlayRange" class="form-range" min="0" max="80" step="5" value="35">
+                </div>
+
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="hmBgBlurRange" class="form-label small fw-semibold mb-0">Difuminado del fondo (blur)</label>
+                        <span id="hmBgBlurLabel" class="small font-monospace text-muted">0px</span>
+                    </div>
+                    <input type="range" id="hmBgBlurRange" class="form-range" min="0" max="20" step="1" value="0">
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="hmBgShadowCheck" checked>
+                    <label class="form-check-label small fw-semibold" for="hmBgShadowCheck">Sombra en el texto</label>
+                </div>
+
+                <div class="list-group" id="hmBgMediaList" style="max-height: 300px; overflow-y: auto;">
+                    <button type="button" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-2 hm-bg-media-option"
+                            data-bg-file="" data-bg-type="" data-bg-url="">
+                        <span class="d-flex align-items-center gap-2 min-w-0">
+                            <i class="bi bi-slash-circle text-secondary"></i>
+                            <span class="small fw-semibold">Sin fondo (usar color sólido)</span>
+                        </span>
+                        <i class="bi bi-check2 text-primary hm-bg-media-check d-none"></i>
+                    </button>
+                    <?php foreach ($bgMediaItems as $bgItem): ?>
+                        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-2 hm-bg-media-option"
+                                data-bg-file="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>"
+                                data-bg-type="<?= htmlspecialchars($bgItem['type'], ENT_QUOTES, 'UTF-8') ?>"
+                                data-bg-url="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>">
+                            <span class="d-flex align-items-center gap-2 min-w-0">
+                                <?php if ($bgItem['type'] === 'video'): ?>
+                                    <span class="d-inline-flex align-items-center justify-content-center rounded bg-primary-subtle text-primary flex-shrink-0" style="width: 42px; height: 28px;">
+                                        <i class="bi bi-play-btn-fill"></i>
+                                    </span>
+                                <?php else: ?>
+                                    <img src="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="" class="rounded flex-shrink-0 border" style="width: 42px; height: 28px; object-fit: cover;">
+                                <?php endif; ?>
+                                <span class="min-w-0">
+                                    <span class="d-block small fw-semibold text-truncate"><?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="badge rounded-pill text-bg-light border text-secondary" style="font-size: 0.65rem;"><?= htmlspecialchars($bgItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
+                                </span>
+                            </span>
+                            <i class="bi bi-check2 text-primary hm-bg-media-check d-none"></i>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+                <div class="form-text mt-2">
+                    Sube archivos <code>.mp4</code>, <code>.webm</code>, <code>.gif</code>, <code>.webp</code>, <code>.jpg</code> o <code>.png</code> en <code>public/assets/img/</code> para que aparezcan aquí automáticamente.
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -373,6 +496,7 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     const EXT_SONG_FONT_KEY  = 'himnario_external_song_font_size';
     const EXT_BIBLE_FONT_KEY = 'himnario_external_bible_font_size';
+    const EXT_BG_MEDIA_KEY   = 'himnario_external_bg_media';
     const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     const DEFAULT_EXT_FONT   = <?= (int) max(20, min(140, (new \App\Repositories\ParameterRepository())->getInt('PROYECTOR_FONT_SIZE', 68))) ?>;
     const PROJECTOR_URL      = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
@@ -385,9 +509,11 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
     const btnPrev       = document.getElementById('hmDockPrev');
     const btnNext       = document.getElementById('hmDockNext');
     const scrollGroup   = document.getElementById('hmDockScrollGroup');
+    const divScroll     = document.getElementById('hmDockDivScroll');
     const btnScrollUp   = document.getElementById('hmDockScrollUp');
     const btnScrollDown = document.getElementById('hmDockScrollDown');
     const fontGroup     = document.getElementById('hmDockFontGroup');
+    const divFont       = document.getElementById('hmDockDivFont');
     const btnFontDown = document.getElementById('hmDockFontDown');
     const btnFontUp   = document.getElementById('hmDockFontUp');
     const fontLabelEl = document.getElementById('hmDockFontLabel');
@@ -458,7 +584,9 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                 scrollGroup.classList.add('d-none');
                 scrollGroup.classList.remove('d-flex');
             }
+            if (divScroll) divScroll.classList.add('d-none');
             if (fontGroup) fontGroup.classList.add('d-none');
+            if (divFont) divFont.classList.add('d-none');
             if (btnClear) btnClear.classList.add('d-none');
             if (linkSource) {
                 linkSource.classList.add('d-none');
@@ -502,7 +630,9 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
             scrollGroup.classList.toggle('d-none', !isBible);
             scrollGroup.classList.toggle('d-flex', isBible);
         }
+        if (divScroll) divScroll.classList.toggle('d-none', !isBible);
         if (fontGroup) fontGroup.classList.remove('d-none');
+        if (divFont) divFont.classList.remove('d-none');
         if (fontLabelEl) {
             fontLabelEl.textContent = `${getExternalFontSize(isBible ? 'bible' : 'song')}px`;
         }
@@ -659,24 +789,44 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
     btnScrollDown?.addEventListener('click', () => scrollExternalProjector(1));
     btnFontDown?.addEventListener('click', () => changeExternalFontSize(-4));
     btnFontUp?.addEventListener('click', () => changeExternalFontSize(4));
-    function computeDockAccent(bgHex) {
-        const clean = String(bgHex || '').replace('#', '');
-        if (clean.length !== 6) return '#fbbf24';
+    function computeDockAccent(textHex) {
+        const clean = String(textHex || '').replace('#', '');
+        if (clean.length !== 6) return '#e2e8f0';
         const r = parseInt(clean.slice(0, 2), 16);
         const g = parseInt(clean.slice(2, 4), 16);
         const b = parseInt(clean.slice(4, 6), 16);
         const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        return lum < 0.5 ? '#fbbf24' : '#4f46e5';
+        const rn = r / 255, gn = g / 255, bn = b / 255;
+        const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+        let h = 0, s = 0;
+        const l = ((max + min) / 2) * 100;
+        if (max !== min) {
+            const d = max - min;
+            s = (l > 50 ? d / (2 - max - min) : d / (max + min)) * 100;
+            if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+            else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+            else h = ((rn - gn) / d + 4) * 60;
+        }
+        const isDark = lum < 0.5;
+        if (s > 20) {
+            const nextL = isDark ? Math.max(8, l - 12) : Math.min(95, l + 12);
+            return `hsl(${Math.round(h)}, ${Math.round(Math.min(100, s + 6))}%, ${Math.round(nextL)}%)`;
+        }
+        if (isDark) {
+            return l <= 15 ? '#1e293b' : `hsl(222, 20%, ${Math.round(Math.max(8, l - 12))}%)`;
+        }
+        return l >= 94 ? '#e2e8f0' : `hsl(210, 20%, ${Math.round(Math.min(96, l + 12))}%)`;
     }
 
     function publishCustomSlide(heading, body) {
         let prefs = null;
         try { prefs = JSON.parse(localStorage.getItem('himnario_projector_prefs') || 'null'); } catch {}
-        const bgColor    = prefs?.bg_color || '#0f172a';
-        const textColor  = prefs?.text_color || '#f8fafc';
-        const fontFamily = prefs?.font_family || 'system';
-        const firstLine  = body.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
-        const uid        = `custom:${Date.now()}`;
+        const bgColor     = prefs?.bg_color || '#0f172a';
+        const textColor   = prefs?.text_color || '#f8fafc';
+        const accentColor = /^#[0-9a-f]{6}$/i.test(prefs?.accent_color || '') ? prefs.accent_color : computeDockAccent(textColor);
+        const fontFamily  = prefs?.font_family || 'system';
+        const firstLine   = body.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
+        const uid         = `custom:${Date.now()}`;
 
         const payload = {
             type: 'SLIDE_STATE',
@@ -705,7 +855,7 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                 text_color: textColor,
                 font_size: getExternalFontSize('song'),
                 font_family: fontFamily,
-                accent_color: computeDockAccent(bgColor),
+                accent_color: accentColor,
             },
         };
 
@@ -766,6 +916,97 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
         projectorIsOpen = true;
         renderDock(alreadyOpen ? currentLivePayload : null);
     }
+
+    const bgOverlayRange = document.getElementById('hmBgOverlayRange');
+    const bgOverlayLabel = document.getElementById('hmBgOverlayLabel');
+    const bgBlurRange    = document.getElementById('hmBgBlurRange');
+    const bgBlurLabel    = document.getElementById('hmBgBlurLabel');
+    const bgShadowCheck  = document.getElementById('hmBgShadowCheck');
+    const bgMediaOptions = document.querySelectorAll('.hm-bg-media-option');
+
+    function loadExternalBgMedia() {
+        try {
+            const raw = localStorage.getItem(EXT_BG_MEDIA_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function syncBgMediaModalUI() {
+        const current = loadExternalBgMedia();
+        const activeFile = current?.file || '';
+        const overlayVal = typeof current?.overlay === 'number' ? current.overlay : 35;
+        const blurVal    = typeof current?.blur === 'number' ? current.blur : 0;
+        const shadowVal  = current?.shadow !== false;
+        if (bgOverlayRange) bgOverlayRange.value = String(overlayVal);
+        if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlayVal}%`;
+        if (bgBlurRange) bgBlurRange.value = String(blurVal);
+        if (bgBlurLabel) bgBlurLabel.textContent = `${blurVal}px`;
+        if (bgShadowCheck) bgShadowCheck.checked = shadowVal;
+        bgMediaOptions.forEach(btn => {
+            const isSelected = (btn.dataset.bgFile || '') === activeFile;
+            btn.classList.toggle('active', isSelected);
+            btn.querySelector('.hm-bg-media-check')?.classList.toggle('d-none', !isSelected);
+        });
+    }
+
+    function saveAndBroadcastBgMedia(media) {
+        try {
+            if (media && media.url) {
+                localStorage.setItem(EXT_BG_MEDIA_KEY, JSON.stringify(media));
+            } else {
+                localStorage.removeItem(EXT_BG_MEDIA_KEY);
+            }
+        } catch {}
+        try { dockChannel?.postMessage({ type: 'EXTERNAL_BG_MEDIA', media: media || null, timestamp: Date.now() }); } catch {}
+        syncBgMediaModalUI();
+    }
+
+    bgMediaOptions.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const file = btn.dataset.bgFile || '';
+            const type = btn.dataset.bgType || '';
+            const url  = btn.dataset.bgUrl || '';
+            if (!file || !url) {
+                saveAndBroadcastBgMedia(null);
+                return;
+            }
+            const overlay = Number(bgOverlayRange?.value ?? 35);
+            const blur    = Number(bgBlurRange?.value ?? 0);
+            const shadow  = bgShadowCheck ? bgShadowCheck.checked : true;
+            saveAndBroadcastBgMedia({ file, type, url, overlay, blur, shadow });
+        });
+    });
+
+    bgOverlayRange?.addEventListener('input', () => {
+        const overlay = Number(bgOverlayRange.value || 0);
+        if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlay}%`;
+        const current = loadExternalBgMedia();
+        if (current && current.url) {
+            saveAndBroadcastBgMedia({ ...current, overlay });
+        }
+    });
+
+    bgBlurRange?.addEventListener('input', () => {
+        const blur = Number(bgBlurRange.value || 0);
+        if (bgBlurLabel) bgBlurLabel.textContent = `${blur}px`;
+        const current = loadExternalBgMedia();
+        if (current && current.url) {
+            saveAndBroadcastBgMedia({ ...current, blur });
+        }
+    });
+
+    bgShadowCheck?.addEventListener('change', () => {
+        const shadow = bgShadowCheck.checked;
+        const current = loadExternalBgMedia();
+        if (current && current.url) {
+            saveAndBroadcastBgMedia({ ...current, shadow });
+        }
+    });
+
+    document.getElementById('hmBgMediaModal')?.addEventListener('show.bs.modal', syncBgMediaModalUI);
+    syncBgMediaModalUI();
 
     btnNavOpenExternal?.addEventListener('click', () => openOrFocusExternalProjector(true));
     btnClear?.addEventListener('click', clearToScreensaver);
