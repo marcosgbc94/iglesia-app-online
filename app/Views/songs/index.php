@@ -230,7 +230,7 @@ ob_start();
                 <thead>
                     <tr>
                         <?php if ($showBulkCol): ?>
-                            <th style="width: 42px;" class="text-center d-none d-md-table-cell">
+                            <th style="width: 38px;" class="text-center hm-col-check">
                                 <input class="form-check-input" type="checkbox" id="selectAllVisible" title="Seleccionar visibles">
                             </th>
                         <?php endif; ?>
@@ -264,7 +264,7 @@ ob_start();
                                 data-is-favorite="<?= $isFav ? '1' : '0' ?>"
                                 data-is-note="<?= $isNote ? '1' : '0' ?>">
                                 <?php if ($showBulkCol): ?>
-                                    <td class="text-center d-none d-md-table-cell">
+                                    <td class="text-center hm-col-check">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
                                     </td>
                                 <?php endif; ?>

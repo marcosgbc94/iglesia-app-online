@@ -2,18 +2,26 @@
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
 $isEdit    = $editUser !== null;
-$actionUrl = $isEdit ? $baseUrl . '/users/update/' . $editUser['id'] : $baseUrl . '/users/store';
+$actionUrl   = $isEdit ? $baseUrl . '/users/update/' . $editUser['id'] : $baseUrl . '/users/store';
+$breadcrumbs = [
+    ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
+    ['label' => 'Configuraciones', 'url' => $baseUrl . '/configuraciones'],
+    ['label' => $isEdit ? ('Editar Usuario: ' . ($editUser['usuario'] ?? '')) : 'Nuevo Usuario', 'url' => null],
+];
 ob_start();
 ?>
+
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a Configuraciones" aria-label="Volver a Configuraciones">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
 
 <div class="hm-page-header">
     <h1 class="hm-page-title">
         <i class="bi <?= $isEdit ? 'bi-person-gear' : 'bi-person-plus' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Usuario: ' . htmlspecialchars($editUser['usuario'], ENT_QUOTES, 'UTF-8') : 'Crear Nuevo Usuario' ?>
     </h1>
-    <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a Configuraciones" aria-label="Volver a Configuraciones">
-        <i class="bi bi-arrow-left"></i>
-    </a>
 </div>
 
 <?php if (!empty($success)): ?>

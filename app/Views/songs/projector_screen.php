@@ -40,8 +40,8 @@ $configJson = json_encode($config, $jsonFlags);
     <title><?= htmlspecialchars($title ?? 'Pantalla de Proyección', ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . '/hymnal-icon.ico', ENT_QUOTES, 'UTF-8') ?>">
     <link rel="shortcut icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . '/hymnal-icon.ico', ENT_QUOTES, 'UTF-8') ?>">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/bootstrap.min.css', ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/bootstrap-icons.min.css', ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css?v=' . $cssVersion, ENT_QUOTES, 'UTF-8') ?>">
     <style>
         html, body {
@@ -151,8 +151,25 @@ $configJson = json_encode($config, $jsonFlags);
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    const PREFS_STORAGE_KEY  = 'himnario_projector_prefs';
+    const EXT_SONG_FONT_KEY  = 'himnario_external_song_font_size';
+    const EXT_BIBLE_FONT_KEY = 'himnario_external_bible_font_size';
+    const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     const DEFAULT_TITLE      = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
     const defaultConfig      = <?= $configJson ?>;
+
+    const FONT_FAMILIES = {
+        system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+        arial:      'Arial, "Helvetica Neue", Helvetica, sans-serif',
+        verdana:    'Verdana, Geneva, Tahoma, sans-serif',
+        trebuchet:  '"Trebuchet MS", "Segoe UI", sans-serif',
+        elegante:   'Optima, Candara, "Segoe UI", sans-serif',
+        palatino:   '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
+        georgia:    'Georgia, Cambria, "Times New Roman", Times, serif',
+        times:      '"Times New Roman", Times, Georgia, serif',
+        manuscrita: '"Segoe Script", "Apple Chancery", "Brush Script MT", cursive',
+        monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
+    };
 
     const stage       = document.getElementById('externalStage');
     const screensaver = document.getElementById('externalScreensaver');
@@ -161,11 +178,36 @@ $configJson = json_encode($config, $jsonFlags);
     const fsBtn       = document.getElementById('btnExternalFullscreen');
     const fsIcon      = document.getElementById('iconExternalFs');
 
-    let currentBgColor   = defaultConfig.bg_color || '#0f172a';
-    let currentTextColor = defaultConfig.text_color || '#f8fafc';
-    let baseFontSize     = Number(defaultConfig.font_size) || 68;
-    let currentAccent    = '#fbbf24';
-    let currentKind      = 'lyric';
+    function getSavedFontFamily() {
+        try {
+            const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (parsed?.font_family && FONT_FAMILIES[parsed.font_family]) {
+                return parsed.font_family;
+            }
+        } catch {}
+        return 'system';
+    }
+
+    function getExternalFontSize(source) {
+        const isBible  = source === 'bible';
+        const key      = isBible ? EXT_BIBLE_FONT_KEY : EXT_SONG_FONT_KEY;
+        const fallback = Number(defaultConfig.projector_font_size) || Number(defaultConfig.font_size) || 68;
+        const min      = isBible ? 20 : 24;
+        try {
+            const parsed = Number(localStorage.getItem(key) || 0);
+            if (parsed >= min && parsed <= 140) return parsed;
+        } catch {}
+        return fallback;
+    }
+
+    let currentBgColor    = defaultConfig.bg_color || '#0f172a';
+    let currentTextColor  = defaultConfig.text_color || '#f8fafc';
+    let currentFontFamily = getSavedFontFamily();
+    let currentSource     = 'song';
+    let baseFontSize      = getExternalFontSize('song');
+    let currentAccent     = '#fbbf24';
+    let currentKind       = 'lyric';
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -216,6 +258,9 @@ $configJson = json_encode($config, $jsonFlags);
         stage.style.backgroundColor = currentBgColor;
         stage.style.color = currentTextColor;
         stage.style.setProperty('--stage-accent', currentAccent);
+        if (lyricsEl) {
+            lyricsEl.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
+        }
     }
 
     let fitRafId = null;
@@ -299,9 +344,12 @@ $configJson = json_encode($config, $jsonFlags);
         }
 
         const item       = payload.slide;
+        const nextSource = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
+        const extFont    = getExternalFontSize(nextSource);
+        const nextFamily = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
         const slideUid   = String(payload.slide_uid || '');
         const contentKey = String(item.texto_html || item.texto || item.titulo || '');
-        const stamp      = `${slideUid}|${item.kind || ''}|${contentKey}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${payload.style?.font_size || ''}|${payload.style?.accent_color || ''}`;
+        const stamp      = `${slideUid}|${item.kind || ''}|${contentKey}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}`;
         if (stamp === lastRenderedStamp) return;
         lastRenderedStamp = stamp;
 
@@ -314,13 +362,16 @@ $configJson = json_encode($config, $jsonFlags);
             viewport.style.display = 'flex';
         }
 
+        currentSource     = nextSource;
+        baseFontSize      = extFont;
+        currentFontFamily = nextFamily;
+
         if (payload.style) {
             currentBgColor   = payload.style.bg_color || currentBgColor;
             currentTextColor = payload.style.text_color || currentTextColor;
-            baseFontSize     = Number(payload.style.font_size) || baseFontSize;
             currentAccent    = payload.style.accent_color || currentAccent;
-            applyColors();
         }
+        applyColors();
 
         currentKind = item.kind || 'lyric';
         viewport.classList.toggle('is-scrollable', currentKind === 'verse');
@@ -390,6 +441,18 @@ $configJson = json_encode($config, $jsonFlags);
         try { channel?.postMessage({ type: 'PROJECTOR_STATUS', open: false, timestamp: Date.now() }); } catch {}
     }
 
+    let lastScrollCmdId = '';
+    function scrollViewportBy(direction, cmdId = '') {
+        if (cmdId && cmdId === lastScrollCmdId) return;
+        if (cmdId) lastScrollCmdId = cmdId;
+        if (!viewport || !viewport.classList.contains('is-scrollable')) return;
+        const maxScroll = viewport.scrollHeight - viewport.clientHeight;
+        if (maxScroll <= 0) return;
+        const step   = Math.max(60, Math.round(viewport.clientHeight * 0.28));
+        const target = Math.max(0, Math.min(maxScroll, viewport.scrollTop + Number(direction || 0) * step));
+        viewport.scrollTo({ top: target, behavior: 'smooth' });
+    }
+
     function handleMessage(msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'SLIDE_STATE') {
@@ -398,8 +461,17 @@ $configJson = json_encode($config, $jsonFlags);
         } else if (msg.type === 'CLEAR_SCREEN') {
             renderScreensaver();
             lastRawStorage = null;
+        } else if (msg.type === 'EXTERNAL_FONT_SIZE') {
+            if (!msg.source || msg.source === currentSource) {
+                baseFontSize = getExternalFontSize(currentSource);
+                lastRenderedStamp = '';
+                fitLyrics();
+                scheduleFitLyrics();
+            }
         } else if (msg.type === 'PING_PROJECTOR') {
             markProjectorOpen();
+        } else if (msg.type === 'SCROLL_STEP') {
+            scrollViewportBy(msg.direction, msg.cmd_id || '');
         } else if (msg.type === 'SCROLL_SYNC' && viewport.classList.contains('is-scrollable')) {
             const maxScroll = viewport.scrollHeight - viewport.clientHeight;
             if (maxScroll > 0) {
@@ -484,6 +556,30 @@ $configJson = json_encode($config, $jsonFlags);
 
     // Respaldo inmediato vía evento storage usando event.newValue directamente
     window.addEventListener('storage', (event) => {
+        if (event.key === PREFS_STORAGE_KEY) {
+            currentFontFamily = getSavedFontFamily();
+            lastRenderedStamp = '';
+            applyColors();
+            fitLyrics();
+            scheduleFitLyrics();
+            return;
+        }
+        if (event.key === EXT_SONG_FONT_KEY || event.key === EXT_BIBLE_FONT_KEY) {
+            baseFontSize = getExternalFontSize(currentSource);
+            lastRenderedStamp = '';
+            fitLyrics();
+            scheduleFitLyrics();
+            return;
+        }
+        if (event.key === SCROLL_CMD_KEY && event.newValue) {
+            try {
+                const cmd = JSON.parse(event.newValue);
+                if (cmd && cmd.type === 'SCROLL_STEP') {
+                    scrollViewportBy(cmd.direction, cmd.cmd_id || '');
+                }
+            } catch {}
+            return;
+        }
         if (event.key !== LIVE_STATE_KEY) return;
         const raw = event.newValue;
         lastRawStorage = raw;

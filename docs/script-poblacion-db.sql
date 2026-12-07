@@ -30,8 +30,9 @@ INSERT INTO `parametro` (`clave`, `valor`, `descripcion`, `activo`, `vigencia`) 
 ('MAX_CARACTERES_LINEA', '45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)', 1, 1),
 ('PROYECTOR_BG_COLOR', '#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 ('PROYECTOR_TEXT_COLOR', '#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
-('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector de canciones', 1, 1),
-('BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el proyector de Biblia', 1, 1),
+('HIMNARIO_FONT_SIZE', '68', 'Tamaño base de letra (px) en el visor local del Himnario', 1, 1),
+('BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el visor local de Biblia', 1, 1),
+('PROYECTOR_FONT_SIZE', '68', 'Tamaño base de letra (px) en el proyector (visor externo)', 1, 1),
 ('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg', 'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo', 1, 1);
 
 -- --------------------------------------------------------

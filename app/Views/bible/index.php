@@ -14,19 +14,19 @@ $configJson = json_encode($config, $jsonFlags);
 ob_start();
 ?>
 
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
+       target="himnario_canciones_tab"
+       class="btn btn-outline-secondary btn-sm"
+       title="Volver a Canciones" aria-label="Volver a Canciones">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
+
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="26" height="26" class="me-2 align-text-bottom" style="object-fit: contain;">Biblia</h1>
         <p class="text-muted small mb-0">Agrega capítulos desde el versículo deseado, cambia entre instancias abiertas y proyecta en la misma pantalla externa.</p>
-    </div>
-
-    <div class="d-flex flex-wrap gap-2">
-        <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
-           target="himnario_canciones_tab"
-           class="btn btn-outline-secondary btn-sm"
-           title="Volver a Canciones" aria-label="Volver a Canciones">
-            <i class="bi bi-arrow-left"></i>
-        </a>
     </div>
 </div>
 
@@ -141,7 +141,12 @@ ob_start();
                     <span class="small fw-semibold text-truncate" id="chapterSidebarTitle">
                         <i class="bi bi-collection me-1 text-primary"></i>Capítulo
                     </span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary" id="chapterSlideCount">0</span>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button" id="btnLocateCurrentVerse" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Ir al versículo actual" aria-label="Ir al versículo actual" disabled>
+                            <i class="bi bi-geo-alt"></i>
+                        </button>
+                        <span class="badge rounded-pill text-bg-light border text-secondary" id="chapterSlideCount">0</span>
+                    </div>
                 </div>
                 <div class="hm-slides-sidebar-wrap">
                     <div class="hm-slides-sidebar p-2" id="chapterSlidesList" role="listbox" aria-label="Versículos del capítulo"></div>
@@ -174,6 +179,9 @@ ob_start();
                         <button type="button" id="btnPrev" class="hm-circle-btn" title="Versículo anterior (Flecha Izquierda)" aria-label="Anterior" disabled>
                             <i class="bi bi-chevron-left"></i>
                         </button>
+                        <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar al primer versículo" aria-label="Reiniciar al primer versículo" disabled>
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
                         <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente versículo (Flecha Derecha)" aria-label="Siguiente" disabled>
                             <i class="bi bi-chevron-right"></i>
                         </button>
@@ -182,12 +190,6 @@ ob_start();
                     <div class="d-flex align-items-center gap-2">
                         <button type="button" id="btnCopyBibleSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar versículo actual" aria-label="Copiar versículo actual" disabled>
                             <i class="bi bi-clipboard"></i>
-                        </button>
-                        <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
-                            <i class="bi bi-dash-lg"></i>
-                        </button>
-                        <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
-                            <i class="bi bi-plus-lg"></i>
                         </button>
                         <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
                             <i class="bi bi-display"></i>
@@ -224,6 +226,22 @@ ob_start();
                         </div>
 
                         <div class="d-flex align-items-center gap-2">
+                            <label for="fontFamilySelect" class="small fw-semibold text-muted mb-0">Fuente</label>
+                            <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 165px;" title="Elegir fuente de letra del visor">
+                                <option value="system">Sistema</option>
+                                <option value="arial">Arial</option>
+                                <option value="verdana">Verdana</option>
+                                <option value="trebuchet">Trebuchet MS</option>
+                                <option value="elegante">Elegante moderna</option>
+                                <option value="palatino">Palatino</option>
+                                <option value="georgia">Georgia (Serif)</option>
+                                <option value="times">Times New Roman</option>
+                                <option value="manuscrita">Manuscrita</option>
+                                <option value="monospace">Monoespaciada</option>
+                            </select>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
                             <span class="small fw-semibold text-muted">Tamaño Biblia</span>
                             <button type="button" id="btnFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Disminuir tamaño de Biblia" aria-label="Disminuir tamaño">
                                 <i class="bi bi-dash"></i>
@@ -254,6 +272,7 @@ ob_start();
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     let lastSavedListUid     = '';
     const BIBLE_URL         = <?= json_encode($baseUrl . '/biblia', $jsonFlags) ?>;
     const ORIGINAL_TITLE    = document.title;
@@ -286,6 +305,7 @@ ob_start();
 
     const bgColorPicker       = document.getElementById('bgColorPicker');
     const textColorPicker     = document.getElementById('textColorPicker');
+    const fontFamilySelect    = document.getElementById('fontFamilySelect');
     const fontSizeLabel       = document.getElementById('fontSizeLabel');
 
     const booksCache          = {};
@@ -326,6 +346,19 @@ ob_start();
         }
     }
 
+    const FONT_FAMILIES = {
+        system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+        arial:      'Arial, "Helvetica Neue", Helvetica, sans-serif',
+        verdana:    'Verdana, Geneva, Tahoma, sans-serif',
+        trebuchet:  '"Trebuchet MS", "Segoe UI", sans-serif',
+        elegante:   'Optima, Candara, "Segoe UI", sans-serif',
+        palatino:   '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
+        georgia:    'Georgia, Cambria, "Times New Roman", Times, serif',
+        times:      '"Times New Roman", Times, Georgia, serif',
+        manuscrita: '"Segoe Script", "Apple Chancery", "Brush Script MT", cursive',
+        monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
+    };
+
     function saveColorPrefs() {
         try {
             const existing = loadColorPrefs() || {};
@@ -333,6 +366,7 @@ ob_start();
                 ...existing,
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
+                font_family: currentFontFamily,
             }));
         } catch {}
     }
@@ -352,10 +386,11 @@ ob_start();
         } catch {}
     }
 
-    const savedColors    = loadColorPrefs();
-    let bibleFontSize    = loadBibleFontSize();
-    let currentBgColor   = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
-    let currentTextColor = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
+    const savedColors     = loadColorPrefs();
+    let bibleFontSize     = loadBibleFontSize();
+    let currentBgColor    = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor  = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
+    let currentFontFamily = (savedColors?.font_family && FONT_FAMILIES[savedColors.font_family]) ? savedColors.font_family : 'system';
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -476,6 +511,12 @@ ob_start();
             el.classList.toggle('is-live', isLive);
         });
 
+        document.querySelectorAll('#bibleSimpleBody .hm-bible-simple-verse').forEach((el) => {
+            const idx = Number(el.dataset.verseIdx);
+            const isLive = (liveUid !== '' && inst) ? (liveUid === getVerseUid(inst, idx)) : false;
+            el.classList.toggle('is-live', isLive);
+        });
+
         document.title = isBibleLive
             ? `📽️ Proyectando · ${ORIGINAL_TITLE}`
             : ORIGINAL_TITLE;
@@ -533,6 +574,7 @@ ob_start();
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
                 font_size: bibleFontSize,
+                font_family: currentFontFamily,
                 accent_color: computeAccentColor(currentBgColor, currentTextColor),
             },
         };
@@ -574,8 +616,10 @@ ob_start();
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', accentColor);
+        if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
+        if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
         if (shouldBroadcast) {
             broadcastLiveState();
         }
@@ -777,7 +821,7 @@ ob_start();
                 saveInstancesState();
                 renderInstancesBar();
                 renderChapterSlides();
-                updateStage(currentViewMode === 'presentation');
+                updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
                 await syncSelectorsToInstance(inst);
             });
 
@@ -791,7 +835,7 @@ ob_start();
                 saveInstancesState();
                 renderInstancesBar();
                 renderChapterSlides();
-                updateStage(currentViewMode === 'presentation');
+                updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
                 const nextActive = getActiveInstance();
                 if (nextActive) {
                     await syncSelectorsToInstance(nextActive);
@@ -848,9 +892,11 @@ ob_start();
 
     function updateStage(shouldBroadcast = true) {
         const inst    = getActiveInstance();
-        const btnPrev = document.getElementById('btnPrev');
-        const btnNext = document.getElementById('btnNext');
-        const btnCopy = document.getElementById('btnCopyBibleSlide');
+        const btnPrev    = document.getElementById('btnPrev');
+        const btnRestart = document.getElementById('btnRestart');
+        const btnNext    = document.getElementById('btnNext');
+        const btnCopy    = document.getElementById('btnCopyBibleSlide');
+        const btnLocate  = document.getElementById('btnLocateCurrentVerse');
         renderSimpleView();
 
         if (!inst || !inst.verses[inst.currentVerseIndex]) {
@@ -858,8 +904,10 @@ ob_start();
             stageCounter.textContent   = '0 / 0';
             stageLyrics.innerHTML      = `<div class="stage-outro"><div class="stage-outro-title" style="font-size: 0.7em; letter-spacing: 0.08em;">BIBLIA</div><div class="stage-outro-sub">Elige un libro, capítulo y versículo arriba y presiona Agregar</div></div>`;
             if (btnPrev) btnPrev.disabled = true;
+            if (btnRestart) btnRestart.disabled = true;
             if (btnNext) btnNext.disabled = true;
             if (btnCopy) btnCopy.disabled = true;
+            if (btnLocate) btnLocate.disabled = true;
             applyVerseFontSize();
             return;
         }
@@ -878,8 +926,10 @@ ob_start();
         if (stageViewport) stageViewport.scrollTop = 0;
 
         if (btnPrev) btnPrev.disabled = inst.currentVerseIndex === 0;
+        if (btnRestart) btnRestart.disabled = inst.currentVerseIndex === 0;
         if (btnNext) btnNext.disabled = inst.currentVerseIndex === inst.verses.length - 1;
         if (btnCopy) btnCopy.disabled = false;
+        if (btnLocate) btnLocate.disabled = false;
 
         const isDesktop = window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
         document.querySelectorAll('#chapterSlidesList .hm-slide-item').forEach((el, idx) => {
@@ -930,7 +980,7 @@ ob_start();
         saveInstancesState();
         renderInstancesBar();
         renderChapterSlides();
-        updateStage(currentViewMode === 'presentation');
+        updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
         if (currentViewMode === 'simple') {
             scrollActiveSimpleVerseIntoView();
         }
@@ -943,8 +993,9 @@ ob_start();
             inst.currentVerseIndex++;
             saveInstancesState();
             renderInstancesBar();
-            updateStage();
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
             syncSelectorsToInstance(inst);
+            if (currentViewMode === 'simple') scrollActiveSimpleVerseIntoView();
         }
     }
 
@@ -955,34 +1006,79 @@ ob_start();
             inst.currentVerseIndex--;
             saveInstancesState();
             renderInstancesBar();
-            updateStage();
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
             syncSelectorsToInstance(inst);
+            if (currentViewMode === 'simple') scrollActiveSimpleVerseIntoView();
         }
+    }
+
+    function restartSlide() {
+        const inst = getActiveInstance();
+        if (!inst || inst.currentVerseIndex === 0) return;
+        inst.currentVerseIndex = 0;
+        saveInstancesState();
+        renderInstancesBar();
+        updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        syncSelectorsToInstance(inst);
+        if (currentViewMode === 'simple') scrollActiveSimpleVerseIntoView();
     }
 
     function changeBibleFontSize(delta) {
         bibleFontSize = Math.max(20, Math.min(140, bibleFontSize + delta));
         saveBibleFontSize();
         applyVerseFontSize();
-        broadcastLiveState();
+    }
+
+    function isBibleLiveOnExternal() {
+        if (!isExternalProjectorOpen()) return false;
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+            return Boolean(saved && saved.type === 'SLIDE_STATE' && saved.slide && (saved.source === 'bible' || saved.slide.kind === 'verse'));
+        } catch {
+            return false;
+        }
+    }
+
+    function sendExternalScrollStep(direction) {
+        const cmd = {
+            type: 'SCROLL_STEP',
+            direction: direction > 0 ? 1 : -1,
+            cmd_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: Date.now(),
+        };
+        try { localStorage.setItem(SCROLL_CMD_KEY, JSON.stringify(cmd)); } catch {}
+        try { syncChannel?.postMessage(cmd); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(cmd);
+                } else {
+                    externalWindow.postMessage(cmd, window.location.origin);
+                }
+            }
+        } catch {}
     }
 
     function broadcastScrollPosition() {
         if (!stageViewport) return;
         const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
-        const ratio = maxScroll > 0 ? stageViewport.scrollTop / maxScroll : 0;
+        if (maxScroll <= 0) return;
+        const ratio = stageViewport.scrollTop / maxScroll;
         try {
             syncChannel?.postMessage({ type: 'SCROLL_SYNC', ratio });
         } catch {}
     }
 
     function scrollStageBy(direction) {
+        if (isBibleLiveOnExternal()) {
+            sendExternalScrollStep(direction);
+            return;
+        }
         if (!stageViewport) return;
         const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
         if (maxScroll <= 0) return;
         const step = Math.max(48, Math.round(stageViewport.clientHeight * 0.28));
         stageViewport.scrollTop = Math.max(0, Math.min(maxScroll, stageViewport.scrollTop + direction * step));
-        broadcastScrollPosition();
     }
 
     stageViewport?.addEventListener('scroll', broadcastScrollPosition);
@@ -1066,6 +1162,12 @@ ob_start();
                 const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
                 syncLiveHighlight(saved);
             } catch { syncLiveHighlight(null); }
+        } else if (event.key === COLOR_STORAGE_KEY) {
+            const updated = loadColorPrefs();
+            if (updated?.font_family && FONT_FAMILIES[updated.font_family]) {
+                currentFontFamily = updated.font_family;
+                applyColors(false);
+            }
         }
     });
 
@@ -1088,10 +1190,15 @@ ob_start();
     document.getElementById('btnOpenProjectorStage')?.addEventListener('click', openExternalProjector);
     document.getElementById('btnNext')?.addEventListener('click', nextSlide);
     document.getElementById('btnPrev')?.addEventListener('click', prevSlide);
+    document.getElementById('btnRestart')?.addEventListener('click', restartSlide);
+    document.getElementById('btnLocateCurrentVerse')?.addEventListener('click', () => {
+        const activeEl = chapterSlidesList?.querySelector('.hm-slide-item.active');
+        if (!activeEl || !chapterSlidesList) return;
+        const targetTop = Math.max(0, activeEl.offsetTop - Math.round((chapterSlidesList.clientHeight - activeEl.offsetHeight) / 2));
+        chapterSlidesList.scrollTo({ top: targetTop, behavior: 'smooth' });
+    });
     document.getElementById('btnFontUp')?.addEventListener('click', () => changeBibleFontSize(4));
     document.getElementById('btnFontDown')?.addEventListener('click', () => changeBibleFontSize(-4));
-    document.getElementById('btnFontUpStage')?.addEventListener('click', () => changeBibleFontSize(4));
-    document.getElementById('btnFontDownStage')?.addEventListener('click', () => changeBibleFontSize(-4));
 
     async function copyToClipboard(text) {
         const content = String(text ?? '');
@@ -1154,6 +1261,13 @@ ob_start();
         saveColorPrefs();
     });
 
+    fontFamilySelect?.addEventListener('change', (e) => {
+        const nextFont = e.target.value;
+        currentFontFamily = FONT_FAMILIES[nextFont] ? nextFont : 'system';
+        saveColorPrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
     document.querySelectorAll('.hm-color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
             currentBgColor   = dot.dataset.bg || currentBgColor;
@@ -1168,9 +1282,10 @@ ob_start();
             localStorage.removeItem(COLOR_STORAGE_KEY);
             localStorage.removeItem(BIBLE_FONT_KEY);
         } catch {}
-        currentBgColor   = defaultConfig.bg_color || '#0f172a';
-        currentTextColor = defaultConfig.text_color || '#f8fafc';
-        bibleFontSize    = Number(defaultConfig.bible_font_size) || 52;
+        currentBgColor    = defaultConfig.bg_color || '#0f172a';
+        currentTextColor  = defaultConfig.text_color || '#f8fafc';
+        currentFontFamily = 'system';
+        bibleFontSize     = Number(defaultConfig.bible_font_size) || 52;
         applyColors();
         applyVerseFontSize();
     });
@@ -1191,25 +1306,26 @@ ob_start();
         requestAnimationFrame(applyVerseFontSize);
     });
 
-    // Teclado: Izquierda/Derecha cambian versículo, Arriba/Abajo mueven scroll de ambos visores, F pantalla completa (solo en modo Presentación)
+    // Teclado: Izquierda/Derecha cambian versículo siempre (Vista Simple y Presentación); Arriba/Abajo mueven scroll en Presentación o en visor externo abierto; F pantalla completa local
     document.addEventListener('keydown', (e) => {
-        if (currentViewMode !== 'presentation') return;
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        const isPresentation = currentViewMode === 'presentation';
+        const externalOpen   = isExternalProjectorOpen();
 
-        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || e.key === ' '))) {
             e.preventDefault();
             nextSlide();
-        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        } else if (e.key === 'ArrowLeft' || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
             e.preventDefault();
             prevSlide();
-        } else if (e.key === 'ArrowDown') {
+        } else if (e.key === 'ArrowDown' && (isPresentation || isBibleLiveOnExternal())) {
             e.preventDefault();
             scrollStageBy(1);
-        } else if (e.key === 'ArrowUp') {
+        } else if (e.key === 'ArrowUp' && (isPresentation || isBibleLiveOnExternal())) {
             e.preventDefault();
             scrollStageBy(-1);
-        } else if (e.key.toLowerCase() === 'f') {
+        } else if (e.key.toLowerCase() === 'f' && isPresentation) {
             e.preventDefault();
             document.getElementById('btnFullscreen')?.click();
         }
@@ -1311,7 +1427,7 @@ ob_start();
                 inst.currentVerseIndex = idx;
                 saveInstancesState();
                 renderInstancesBar();
-                updateStage(false);
+                updateStage(isExternalProjectorOpen());
                 syncSelectorsToInstance(inst);
             });
 

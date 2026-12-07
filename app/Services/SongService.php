@@ -540,11 +540,12 @@ final class SongService
 
     public function getProjectorConfig(): array
     {
-        $bgColor          = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
-        $textColor        = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
-        $fontSize         = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
-        $bibleFontSize    = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
-        $screensaverImage = basename(trim((string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
+        $bgColor           = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+        $textColor         = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $projectorFontSize = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+        $himnarioFontSize  = $this->paramRepo->getInt('HIMNARIO_FONT_SIZE', $projectorFontSize);
+        $bibleFontSize     = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
+        $screensaverImage  = basename(trim((string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
@@ -552,8 +553,11 @@ final class SongService
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $textColor)) {
             $textColor = '#f8fafc';
         }
-        if ($fontSize < 24 || $fontSize > 140) {
-            $fontSize = 68;
+        if ($projectorFontSize < 20 || $projectorFontSize > 140) {
+            $projectorFontSize = 68;
+        }
+        if ($himnarioFontSize < 20 || $himnarioFontSize > 140) {
+            $himnarioFontSize = 68;
         }
         if ($bibleFontSize < 20 || $bibleFontSize > 140) {
             $bibleFontSize = 52;
@@ -563,11 +567,13 @@ final class SongService
         }
 
         return [
-            'bg_color'          => $bgColor,
-            'text_color'        => $textColor,
-            'font_size'         => $fontSize,
-            'bible_font_size'   => $bibleFontSize,
-            'screensaver_image' => $screensaverImage,
+            'bg_color'            => $bgColor,
+            'text_color'          => $textColor,
+            'font_size'           => $himnarioFontSize,
+            'himnario_font_size'  => $himnarioFontSize,
+            'bible_font_size'     => $bibleFontSize,
+            'projector_font_size' => $projectorFontSize,
+            'screensaver_image'   => $screensaverImage,
         ];
     }
 

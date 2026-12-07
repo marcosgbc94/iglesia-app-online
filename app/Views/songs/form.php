@@ -85,16 +85,34 @@ if (!empty($song['mix_children'])) {
 }
 
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$breadcrumbs = [
+    ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
+];
+if ($isEdit) {
+    $breadcrumbs[] = [
+        'label' => $formatSongTitle((string) ($song['titulo'] ?? 'Canción')),
+        'url'   => $baseUrl . '/songs/slides/' . (int) $song['id'],
+    ];
+    $breadcrumbs[] = ['label' => 'Editar', 'url' => null];
+} else {
+    $breadcrumbs[] = ['label' => 'Nueva Canción', 'url' => null];
+}
 ob_start();
 ?>
+
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
 
 <div class="hm-page-header">
     <h1 class="hm-page-title">
         <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
         <?= $isEdit ? 'Editar Canción (v' . (int) $song['version'] . ')' : 'Nueva Canción' ?>
     </h1>
-    <div class="d-flex align-items-center gap-2">
-        <?php if ($isEdit): ?>
+    <?php if ($isEdit): ?>
+        <div class="d-flex align-items-center gap-2">
             <button type="button"
                     id="btnToggleSongFavorite"
                     class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
@@ -104,11 +122,8 @@ ob_start();
                 <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?> me-1"></i>
                 <span class="hm-fav-label"><?= !empty($isFavorite) ? 'Favorita' : 'Favorito' ?></span>
             </button>
-        <?php endif; ?>
-        <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
-            <i class="bi bi-arrow-left"></i>
-        </a>
-    </div>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if (!empty($error)): ?>

@@ -4,11 +4,17 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="hm-page-header">
-    <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Catálogo de Autores / Intérpretes</h1>
+<div class="mb-3">
     <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
         <i class="bi bi-arrow-left"></i>
     </a>
+</div>
+
+<div class="hm-page-header">
+    <div>
+        <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Autores / Intérpretes</h1>
+        <p class="text-muted small mb-0">Administra el catálogo de autores, intérpretes y ministerios del himnario.</p>
+    </div>
 </div>
 
 <?php if (!empty($success)): ?>
@@ -22,7 +28,10 @@ ob_start();
     <!-- Formulario rápido de creación -->
     <div class="col-lg-4">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white fw-semibold">Nuevo Autor o Intérprete</div>
+            <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                <i class="bi bi-plus-circle text-primary"></i>
+                <span>Nuevo Autor / Intérprete</span>
+            </div>
             <div class="card-body">
                 <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
                     <?= \App\Core\Csrf::field() ?>
@@ -45,10 +54,10 @@ ob_start();
     <!-- Tabla de autores -->
     <div class="col-lg-8">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold">Autores / Intérpretes registrados</span>
-                    <span class="badge bg-light text-dark border" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
+                    <span>Autores / Intérpretes registrados</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
                 </div>
                 <div class="input-group input-group-sm" style="max-width: 240px;">
                     <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
@@ -59,8 +68,8 @@ ob_start();
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm" id="authorsCatalogTable">
                     <thead class="table-light">
                         <tr>
-                            <th style="min-width: 180px;">Nombre</th>
-                            <th class="text-center">Canciones</th>
+                            <th>Nombre</th>
+                            <th class="text-center d-none d-md-table-cell">Canciones</th>
                             <th>Estado</th>
                             <th class="text-end">Acciones</th>
                         </tr>
@@ -74,7 +83,7 @@ ob_start();
                             <?php foreach ($authors as $a): ?>
                                 <tr class="author-catalog-row">
                                     <td class="fw-semibold"><?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td class="text-center text-nowrap">
+                                    <td class="text-center text-nowrap d-none d-md-table-cell">
                                         <span class="badge bg-light text-dark border"><?= (int) $a['total_canciones'] ?></span>
                                     </td>
                                     <td class="text-nowrap">

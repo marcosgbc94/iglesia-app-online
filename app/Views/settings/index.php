@@ -4,14 +4,17 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
+
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-gear me-2 text-primary"></i>Configuraciones</h1>
         <p class="text-muted small mb-0">Administra los parámetros del Himnario y descarga respaldos de la base de datos.</p>
     </div>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
 </div>
 
 <?php if (!empty($success)): ?>
@@ -46,7 +49,8 @@ ob_start();
                             $clave     = (string) $param['clave'];
                             $valor     = (string) $param['valor'];
                             $isColor   = str_contains($clave, 'COLOR');
-                            $isNumeric = in_array($clave, ['MAX_CARACTERES_LINEA', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
+                            $isFontSize = in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
+                            $isNumeric  = $isFontSize || $clave === 'MAX_CARACTERES_LINEA';
                             ?>
                             <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
                                   method="POST"
@@ -81,8 +85,8 @@ ob_start();
                                             <input type="number"
                                                    name="valor"
                                                    class="form-control form-control-sm text-end"
-                                                   min="<?= in_array($clave, ['PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true) ? '20' : '0' ?>"
-                                                   max="<?= in_array($clave, ['PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true) ? '140' : '200' ?>"
+                                                   min="<?= $isFontSize ? '20' : '0' ?>"
+                                                   max="<?= $isFontSize ? '140' : '200' ?>"
                                                    step="1"
                                                    required
                                                    style="max-width: 110px;"

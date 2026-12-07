@@ -46,14 +46,17 @@ $maxTone  = !empty($byTone) ? max(1, (int) $byTone[0]['total']) : 1;
 ob_start();
 ?>
 
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
+
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</h1>
         <p class="text-muted small mb-0"><?= $isAdmin ? 'Resumen general del Himnario, actividad de proyección y estado de las tablas.' : 'Resumen general del Himnario y actividad de proyección.' ?></p>
     </div>
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
 </div>
 
 <!-- Fila 1: Tarjetas KPI principales -->

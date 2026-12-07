@@ -27,6 +27,21 @@ final class SettingsController extends Controller
         $churchService = new ChurchService();
 
         $paramRepo->ensureDefault(
+            'HIMNARIO_FONT_SIZE',
+            '68',
+            'Tamaño base de letra (px) en el visor local del Himnario'
+        );
+        $paramRepo->ensureDefault(
+            'BIBLIA_FONT_SIZE',
+            '52',
+            'Tamaño base de letra (px) en el visor local de Biblia'
+        );
+        $paramRepo->ensureDefault(
+            'PROYECTOR_FONT_SIZE',
+            '68',
+            'Tamaño base de letra (px) en el proyector (visor externo)'
+        );
+        $paramRepo->ensureDefault(
             'PROYECTOR_SALVAPANTALLAS',
             'salvapantallas.svg',
             'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo'
@@ -77,7 +92,7 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El máximo de caracteres por línea debe ser un número entero entre 0 y 200.';
                 $this->redirect('/configuraciones');
             }
-        } elseif ($clave === 'PROYECTOR_FONT_SIZE' || $clave === 'BIBLIA_FONT_SIZE') {
+        } elseif (in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true)) {
             if (!ctype_digit($valor) || (int) $valor < 20 || (int) $valor > 140) {
                 $_SESSION['flash_error'] = 'El tamaño base de fuente debe estar entre 20 y 140 px.';
                 $this->redirect('/configuraciones');

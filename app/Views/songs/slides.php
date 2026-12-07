@@ -44,8 +44,23 @@ $slidesJson       = json_encode($formattedSlides, $jsonFlags);
 $configJson       = json_encode($config, $jsonFlags);
 $songMetaJson     = json_encode($songMeta, $jsonFlags);
 $praiseExportJson = json_encode($praiseExport ?? ['praise' => []], $jsonFlags);
+$breadcrumbs = [
+    ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
+];
+if ($isDeletedSong) {
+    $breadcrumbs[] = ['label' => 'Eliminadas', 'url' => $baseUrl . '/songs?eliminadas=1'];
+}
+$breadcrumbs[] = ['label' => $formattedTitle, 'url' => null];
 ob_start();
 ?>
+
+<!-- Botón Volver arriba a la izquierda -->
+<div class="mb-3">
+    <a href="<?= htmlspecialchars($baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs'), ENT_QUOTES, 'UTF-8') ?>"
+       class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+</div>
 
 <!-- Encabezado y acciones -->
 <div class="hm-page-header">
@@ -81,17 +96,18 @@ ob_start();
         <button type="button"
                 id="btnCopyFullSong"
                 class="btn btn-outline-secondary btn-sm"
-                title="Copiar alabanza completa al portapapeles">
-            <i class="bi bi-clipboard me-1"></i>Copiar
+                title="Copiar alabanza completa al portapapeles"
+                aria-label="Copiar alabanza completa">
+            <i class="bi bi-clipboard"></i>
         </button>
         <?php if (!$isDeletedSong): ?>
             <button type="button"
                     id="btnToggleSlideFavorite"
                     class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
                     aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>"
-                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
-                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?> me-1"></i>
-                <span class="hm-fav-label"><?= !empty($isFavorite) ? 'Favorita' : 'Favorito' ?></span>
+                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>"
+                    aria-label="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
+                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
             </button>
         <?php endif; ?>
         <?php if ($isDeletedSong && $isAdmin): ?>
@@ -105,8 +121,9 @@ ob_start();
         <?php endif; ?>
         <?php if ($canEdit): ?>
             <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
-               class="btn btn-primary btn-sm">
-                <i class="bi bi-pencil-square me-1"></i>Editar
+               class="btn btn-primary btn-sm"
+               title="Editar canción" aria-label="Editar canción">
+                <i class="bi bi-pencil-square"></i>
             </a>
         <?php endif; ?>
         <div class="dropdown">
@@ -151,10 +168,6 @@ ob_start();
                 <?php endif; ?>
             </ul>
         </div>
-        <a href="<?= htmlspecialchars($baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs'), ENT_QUOTES, 'UTF-8') ?>"
-           class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
-            <i class="bi bi-arrow-left"></i>
-        </a>
     </div>
 </div>
 
@@ -205,7 +218,8 @@ if ($simpleAuthors !== '') {
         </div>
         <div id="simpleViewBody" class="card-body p-3 p-md-4 hm-simple-view-body">
             <?php $lastSimpleMixTitle = ''; ?>
-            <?php foreach ($formattedSlides as $sl): ?>
+            <?php $simpleSlideNum = 0; ?>
+            <?php foreach ($formattedSlides as $slIdx => $sl): ?>
                 <?php
                 $slTitle = trim((string) ($sl['titulo'] ?? ''));
                 if ($isMix && $slTitle !== '' && $slTitle !== $lastSimpleMixTitle):
@@ -222,16 +236,23 @@ if ($simpleAuthors !== '') {
                     </div>
                 <?php endif; ?>
                 <?php
-                $slSection = trim((string) ($sl['seccion'] ?? ''));
-                $slText    = trim((string) ($sl['texto'] ?? ''));
+                $slSection     = trim((string) ($sl['seccion'] ?? ''));
+                $slText        = trim((string) ($sl['texto'] ?? ''));
                 if ($slText === '') continue;
-                $slHtml    = preg_replace('/(\/+)/', '<span class="hm-simple-slash">$1</span>', htmlspecialchars($slText, ENT_QUOTES, 'UTF-8'));
+                $simpleSlideNum++;
+                $stageSlideIdx = $isNoteType ? $slIdx : ($slIdx + 1);
+                $slHtml        = preg_replace('/(\/+)/', '<span class="hm-simple-slash">$1</span>', htmlspecialchars($slText, ENT_QUOTES, 'UTF-8'));
                 ?>
-                <div class="hm-simple-block">
-                    <?php if ($slSection !== ''): ?>
-                        <div class="hm-simple-section"><?= htmlspecialchars($slSection, ENT_QUOTES, 'UTF-8') ?></div>
-                    <?php endif; ?>
-                    <div class="hm-simple-lyrics"><?= $slHtml ?></div>
+                <div class="hm-simple-block" data-stage-idx="<?= (int) $stageSlideIdx ?>">
+                    <div class="hm-simple-block-content">
+                        <div class="hm-simple-section">
+                            <span>#<?= $simpleSlideNum ?></span><?php if ($slSection !== ''): ?> &middot; <?= htmlspecialchars($slSection, ENT_QUOTES, 'UTF-8') ?><?php endif; ?>
+                        </div>
+                        <div class="hm-simple-lyrics"><?= $slHtml ?></div>
+                    </div>
+                    <button type="button" class="hm-simple-copy-btn" title="Copiar diapositiva <?= $simpleSlideNum ?>" aria-label="Copiar diapositiva <?= $simpleSlideNum ?>">
+                        <i class="bi bi-clipboard"></i>
+                    </button>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -243,9 +264,14 @@ if ($simpleAuthors !== '') {
     <!-- Columna izquierda: listado vertical de diapositivas -->
     <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
         <div class="card h-100 d-flex flex-column">
-            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center flex-shrink-0">
+            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
                 <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
-                <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" id="btnLocateCurrentSlide" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Ir a la diapositiva actual" aria-label="Ir a la diapositiva actual">
+                        <i class="bi bi-geo-alt"></i>
+                    </button>
+                    <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
+                </div>
             </div>
             <div class="hm-slides-sidebar-wrap">
                 <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
@@ -277,6 +303,9 @@ if ($simpleAuthors !== '') {
                     <button type="button" id="btnPrev" class="hm-circle-btn" title="Diapositiva anterior (Flecha Izquierda)" aria-label="Anterior">
                         <i class="bi bi-chevron-left"></i>
                     </button>
+                    <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar a la primera diapositiva" aria-label="Reiniciar a la primera diapositiva">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
                     <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente diapositiva (Flecha Derecha)" aria-label="Siguiente">
                         <i class="bi bi-chevron-right"></i>
                     </button>
@@ -285,12 +314,6 @@ if ($simpleAuthors !== '') {
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
                         <i class="bi bi-clipboard"></i>
-                    </button>
-                    <button type="button" id="btnFontDownStage" class="hm-circle-btn hm-circle-btn-sm" title="Reducir tamaño de letra" aria-label="Reducir texto">
-                        <i class="bi bi-dash-lg"></i>
-                    </button>
-                    <button type="button" id="btnFontUpStage" class="hm-circle-btn hm-circle-btn-sm" title="Aumentar tamaño de letra" aria-label="Aumentar texto">
-                        <i class="bi bi-plus-lg"></i>
                     </button>
                     <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
                         <i class="bi bi-display"></i>
@@ -326,6 +349,23 @@ if ($simpleAuthors !== '') {
                         <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
                                value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
                                title="Elegir color de texto">
+                    </div>
+
+                    <!-- Fuente del visor -->
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="fontFamilySelect" class="small fw-semibold text-muted mb-0">Fuente</label>
+                        <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 165px;" title="Elegir fuente de letra del visor">
+                            <option value="system">Sistema</option>
+                            <option value="arial">Arial</option>
+                            <option value="verdana">Verdana</option>
+                            <option value="trebuchet">Trebuchet MS</option>
+                            <option value="elegante">Elegante moderna</option>
+                            <option value="palatino">Palatino</option>
+                            <option value="georgia">Georgia (Serif)</option>
+                            <option value="times">Times New Roman</option>
+                            <option value="manuscrita">Manuscrita</option>
+                            <option value="monospace">Monoespaciada</option>
+                        </select>
                     </div>
 
                     <!-- Tamaño base de fuente -->
@@ -500,34 +540,50 @@ $modifierLabel = $modifierName !== ''
         }
     }
 
+    const FONT_FAMILIES = {
+        system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+        arial:      'Arial, "Helvetica Neue", Helvetica, sans-serif',
+        verdana:    'Verdana, Geneva, Tahoma, sans-serif',
+        trebuchet:  '"Trebuchet MS", "Segoe UI", sans-serif',
+        elegante:   'Optima, Candara, "Segoe UI", sans-serif',
+        palatino:   '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
+        georgia:    'Georgia, Cambria, "Times New Roman", Times, serif',
+        times:      '"Times New Roman", Times, Georgia, serif',
+        manuscrita: '"Segoe Script", "Apple Chancery", "Brush Script MT", cursive',
+        monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
+    };
+
     function savePrefs() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
                 font_size: baseFontSize,
+                font_family: currentFontFamily,
             }));
         } catch {}
     }
 
     const savedPrefs = loadPrefs();
-    let currentIndex     = 0;
-    let baseFontSize     = Number(savedPrefs?.font_size) || Number(defaultConfig.font_size) || 68;
-    let currentBgColor   = savedPrefs?.bg_color || defaultConfig.bg_color || '#0f172a';
-    let currentTextColor = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
+    let currentIndex      = 0;
+    let baseFontSize      = Number(savedPrefs?.font_size) || Number(defaultConfig.font_size) || 68;
+    let currentBgColor    = savedPrefs?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor  = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
+    let currentFontFamily = (savedPrefs?.font_family && FONT_FAMILIES[savedPrefs.font_family]) ? savedPrefs.font_family : 'system';
 
-    const stageContainer  = document.getElementById('stageContainer');
-    const stageViewport   = document.getElementById('stageViewport');
-    const stageSongMeta   = document.getElementById('stageSongMeta');
-    const stageToneBadge  = document.getElementById('stageToneBadge');
-    const stageCounter    = document.getElementById('stageCounter');
-    const stageLyrics     = document.getElementById('stageLyrics');
-    const thumbsList      = document.getElementById('thumbsList');
-    const iconFullscreen  = document.getElementById('iconFullscreen');
+    const stageContainer   = document.getElementById('stageContainer');
+    const stageViewport    = document.getElementById('stageViewport');
+    const stageSongMeta    = document.getElementById('stageSongMeta');
+    const stageToneBadge   = document.getElementById('stageToneBadge');
+    const stageCounter     = document.getElementById('stageCounter');
+    const stageLyrics      = document.getElementById('stageLyrics');
+    const thumbsList       = document.getElementById('thumbsList');
+    const iconFullscreen   = document.getElementById('iconFullscreen');
 
-    const bgColorPicker   = document.getElementById('bgColorPicker');
-    const textColorPicker = document.getElementById('textColorPicker');
-    const fontSizeLabel   = document.getElementById('fontSizeLabel');
+    const bgColorPicker    = document.getElementById('bgColorPicker');
+    const textColorPicker  = document.getElementById('textColorPicker');
+    const fontFamilySelect = document.getElementById('fontFamilySelect');
+    const fontSizeLabel    = document.getElementById('fontSizeLabel');
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -607,6 +663,12 @@ $modifierLabel = $modifierName !== ''
             if (isLive) thisSongIsLive = true;
         });
 
+        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-stage-idx]').forEach((el) => {
+            const idx = Number(el.dataset.stageIdx);
+            const isLive = liveUid !== '' && liveUid === getSlideUid(idx);
+            el.classList.toggle('is-live', isLive);
+        });
+
         document.title = (projectorOpen && thisSongIsLive)
             ? `📽️ Proyectando · ${ORIGINAL_TITLE}`
             : ORIGINAL_TITLE;
@@ -652,6 +714,7 @@ $modifierLabel = $modifierName !== ''
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
                 font_size: baseFontSize,
+                font_family: currentFontFamily,
                 accent_color: computeAccentColor(currentBgColor, currentTextColor),
             },
         };
@@ -678,8 +741,10 @@ $modifierLabel = $modifierName !== ''
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', accentColor);
+        if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
+        if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
         if (shouldBroadcast) {
             broadcastLiveState();
         }
@@ -825,9 +890,11 @@ $modifierLabel = $modifierName !== ''
         void stageLyrics.offsetWidth;
         stageLyrics.classList.add('hm-slide-fade');
 
-        const btnPrev = document.getElementById('btnPrev');
-        const btnNext = document.getElementById('btnNext');
+        const btnPrev    = document.getElementById('btnPrev');
+        const btnRestart = document.getElementById('btnRestart');
+        const btnNext    = document.getElementById('btnNext');
         if (btnPrev) btnPrev.disabled = currentIndex === 0;
+        if (btnRestart) btnRestart.disabled = currentIndex === 0;
         if (btnNext) btnNext.disabled = currentIndex === stageSlides.length - 1;
 
         const isDesktop = window.matchMedia && window.matchMedia('(min-width: 992px)').matches;
@@ -845,23 +912,49 @@ $modifierLabel = $modifierName !== ''
             }
         });
 
+        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-stage-idx]').forEach((el) => {
+            el.classList.toggle('is-active', Number(el.dataset.stageIdx) === currentIndex);
+        });
+
         if (shouldBroadcast) {
             broadcastLiveState();
+        } else {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
+                syncLiveHighlight(saved);
+            } catch { syncLiveHighlight(null); }
         }
         requestAnimationFrame(fitLyricsToStage);
+    }
+
+    function scrollActiveSimpleBlockIntoView() {
+        const activeBlock = simpleViewBody?.querySelector('.hm-simple-block.is-active');
+        if (activeBlock) {
+            requestAnimationFrame(() => activeBlock.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+        }
     }
 
     function nextSlide() {
         if (currentIndex < stageSlides.length - 1) {
             currentIndex++;
-            updateStage();
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            if (currentViewMode === 'simple') scrollActiveSimpleBlockIntoView();
         }
     }
 
     function prevSlide() {
         if (currentIndex > 0) {
             currentIndex--;
-            updateStage();
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            if (currentViewMode === 'simple') scrollActiveSimpleBlockIntoView();
+        }
+    }
+
+    function restartSlide() {
+        if (currentIndex !== 0) {
+            currentIndex = 0;
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            if (currentViewMode === 'simple') scrollActiveSimpleBlockIntoView();
         }
     }
 
@@ -869,7 +962,6 @@ $modifierLabel = $modifierName !== ''
         baseFontSize = Math.max(24, Math.min(140, baseFontSize + delta));
         savePrefs();
         fitLyricsToStage();
-        broadcastLiveState();
     }
 
     function openExternalProjector() {
@@ -948,6 +1040,13 @@ $modifierLabel = $modifierName !== ''
                 const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
                 syncLiveHighlight(saved);
             } catch { syncLiveHighlight(null); }
+        } else if (event.key === STORAGE_KEY) {
+            const updatedPrefs = loadPrefs();
+            if (updatedPrefs?.font_family && FONT_FAMILIES[updatedPrefs.font_family]) {
+                currentFontFamily = updatedPrefs.font_family;
+                applyColors(false);
+                requestAnimationFrame(fitLyricsToStage);
+            }
         }
     });
 
@@ -955,10 +1054,15 @@ $modifierLabel = $modifierName !== ''
     document.getElementById('btnOpenProjectorStage')?.addEventListener('click', openExternalProjector);
     document.getElementById('btnNext')?.addEventListener('click', nextSlide);
     document.getElementById('btnPrev')?.addEventListener('click', prevSlide);
+    document.getElementById('btnRestart')?.addEventListener('click', restartSlide);
+    document.getElementById('btnLocateCurrentSlide')?.addEventListener('click', () => {
+        const activeEl = thumbsList?.querySelector('.hm-slide-item.active');
+        if (!activeEl || !thumbsList) return;
+        const targetTop = Math.max(0, activeEl.offsetTop - Math.round((thumbsList.clientHeight - activeEl.offsetHeight) / 2));
+        thumbsList.scrollTo({ top: targetTop, behavior: 'smooth' });
+    });
     document.getElementById('btnFontUp')?.addEventListener('click', () => changeBaseFontSize(4));
     document.getElementById('btnFontDown')?.addEventListener('click', () => changeBaseFontSize(-4));
-    document.getElementById('btnFontUpStage')?.addEventListener('click', () => changeBaseFontSize(4));
-    document.getElementById('btnFontDownStage')?.addEventListener('click', () => changeBaseFontSize(-4));
 
     bgColorPicker?.addEventListener('input', (e) => {
         currentBgColor = e.target.value;
@@ -972,6 +1076,14 @@ $modifierLabel = $modifierName !== ''
         savePrefs();
     });
 
+    fontFamilySelect?.addEventListener('change', (e) => {
+        const nextFont = e.target.value;
+        currentFontFamily = FONT_FAMILIES[nextFont] ? nextFont : 'system';
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        requestAnimationFrame(fitLyricsToStage);
+    });
+
     document.querySelectorAll('.hm-color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
             currentBgColor   = dot.dataset.bg || currentBgColor;
@@ -983,9 +1095,10 @@ $modifierLabel = $modifierName !== ''
 
     document.getElementById('btnResetStyle')?.addEventListener('click', () => {
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        currentBgColor   = defaultConfig.bg_color || '#0f172a';
-        currentTextColor = defaultConfig.text_color || '#f8fafc';
-        baseFontSize     = Number(defaultConfig.font_size) || 68;
+        currentBgColor    = defaultConfig.bg_color || '#0f172a';
+        currentTextColor  = defaultConfig.text_color || '#f8fafc';
+        currentFontFamily = 'system';
+        baseFontSize      = Number(defaultConfig.font_size) || 68;
         applyColors();
         fitLyricsToStage();
     });
@@ -1006,19 +1119,20 @@ $modifierLabel = $modifierName !== ''
         requestAnimationFrame(fitLyricsToStage);
     });
 
-    // Navegación por teclado (izquierda / derecha / espacio / F) solo en modo Presentación
+    // Navegación por teclado: Izquierda/Derecha funcionan siempre (Vista Simple y Presentación); Espacio/RePág/AvPág en Presentación o con visor externo abierto
     document.addEventListener('keydown', (e) => {
-        if (currentViewMode !== 'presentation') return;
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        const isPresentation = currentViewMode === 'presentation';
+        const externalOpen   = isExternalProjectorOpen();
 
-        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || e.key === ' '))) {
             e.preventDefault();
             nextSlide();
-        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        } else if (e.key === 'ArrowLeft' || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
             e.preventDefault();
             prevSlide();
-        } else if (e.key.toLowerCase() === 'f') {
+        } else if (e.key.toLowerCase() === 'f' && isPresentation) {
             e.preventDefault();
             document.getElementById('btnFullscreen')?.click();
         }
@@ -1133,11 +1247,13 @@ $modifierLabel = $modifierName !== ''
         const copied = await copyToClipboard(text);
         if (!copied) return;
         if (copyFullTimer) clearTimeout(copyFullTimer);
-        btnCopyFullSong.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
+        btnCopyFullSong.innerHTML = '<i class="bi bi-check2"></i>';
+        btnCopyFullSong.title = '¡Copiado!';
         btnCopyFullSong.classList.remove('btn-outline-secondary');
         btnCopyFullSong.classList.add('btn-success');
         copyFullTimer = setTimeout(() => {
-            btnCopyFullSong.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copiar';
+            btnCopyFullSong.innerHTML = '<i class="bi bi-clipboard"></i>';
+            btnCopyFullSong.title = 'Copiar alabanza completa al portapapeles';
             btnCopyFullSong.classList.remove('btn-success');
             btnCopyFullSong.classList.add('btn-outline-secondary');
         }, 1800);
@@ -1201,14 +1317,12 @@ $modifierLabel = $modifierName !== ''
             const isFav = Boolean(data.is_favorite);
             btnToggleSlideFavorite.classList.toggle('is-favorite', isFav);
             btnToggleSlideFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
-            btnToggleSlideFavorite.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+            const favLabel = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+            btnToggleSlideFavorite.title = favLabel;
+            btnToggleSlideFavorite.setAttribute('aria-label', favLabel);
             const icon = btnToggleSlideFavorite.querySelector('i');
             if (icon) {
-                icon.className = isFav ? 'bi bi-heart-fill me-1' : 'bi bi-heart me-1';
-            }
-            const label = btnToggleSlideFavorite.querySelector('.hm-fav-label');
-            if (label) {
-                label.textContent = isFav ? 'Favorita' : 'Favorito';
+                icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
             }
         } catch {
             // Ignorar error transitorio de red
@@ -1262,6 +1376,38 @@ $modifierLabel = $modifierName !== ''
             requestAnimationFrame(fitLyricsToStage);
         }
     }
+
+    simpleViewBody?.addEventListener('click', async (e) => {
+        const copyBtn = e.target.closest('.hm-simple-copy-btn');
+        if (copyBtn) {
+            e.stopPropagation();
+            const block = copyBtn.closest('.hm-simple-block[data-stage-idx]');
+            if (!block) return;
+            const idx  = Number(block.dataset.stageIdx);
+            const item = stageSlides[idx];
+            if (!item) return;
+            const section = (item.seccion || '').trim();
+            const body    = (item.texto || '').trim();
+            const text    = section ? `[${section}]\n${body}` : body;
+            const copied  = await copyToClipboard(text);
+            if (!copied) return;
+            const origTitle = copyBtn.title;
+            copyBtn.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+            copyBtn.title = '¡Copiado!';
+            setTimeout(() => {
+                copyBtn.innerHTML = '<i class="bi bi-clipboard"></i>';
+                copyBtn.title = origTitle;
+            }, 1500);
+            return;
+        }
+
+        const block = e.target.closest('.hm-simple-block[data-stage-idx]');
+        if (!block) return;
+        const idx = Number(block.dataset.stageIdx);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= stageSlides.length) return;
+        currentIndex = idx;
+        updateStage(isExternalProjectorOpen());
+    });
 
     btnModeSimple?.addEventListener('click', () => setViewMode('simple'));
     btnModePresentation?.addEventListener('click', () => setViewMode('presentation'));
