@@ -73,7 +73,7 @@ final class UserRepository
                 FROM usuario u
                 INNER JOIN rol r ON r.id = u.id_rol
                 WHERE u.vigencia = 1
-                ORDER BY u.usuario ASC';
+                ORDER BY (u.ultimo_ingreso IS NULL) ASC, u.ultimo_ingreso DESC, u.usuario ASC';
 
         return $this->db->query($sql)->fetchAll();
     }

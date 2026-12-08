@@ -95,17 +95,16 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <?php endif; ?>
             </ul>
 
-            <div class="d-flex flex-column flex-xl-row align-items-stretch align-items-xl-center gap-2 pt-2 pt-xl-0 mt-2 mt-xl-0 flex-shrink-0">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="dropdown flex-grow-1 flex-xl-grow-0">
+            <div class="d-flex flex-nowrap align-items-center justify-content-between justify-content-xl-end gap-2 pt-2 pt-xl-0 mt-2 mt-xl-0 flex-shrink-0">
+                <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+                    <div class="dropdown flex-shrink-0">
                         <button type="button" id="hmThemeDropdownBtn"
-                                class="btn btn-outline-secondary btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1 hm-theme-btn"
+                                class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center hm-theme-btn"
                                 data-bs-toggle="dropdown" aria-expanded="false"
                                 title="Cambiar tema (Claro / Oscuro / Sistema)" aria-label="Cambiar tema">
                             <i id="hmThemeIcon" class="bi bi-circle-half"></i>
-                            <span class="d-xl-none small" id="hmThemeLabel">Tema: Sistema</span>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="hmThemeDropdownBtn">
+                        <ul class="dropdown-menu dropdown-menu-start dropdown-menu-xl-end shadow-sm" aria-labelledby="hmThemeDropdownBtn">
                             <li>
                                 <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3 hm-theme-option" data-theme-value="light">
                                     <span><i class="bi bi-sun-fill me-2 text-warning"></i>Claro</span>
@@ -149,9 +148,9 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <?php endif; ?>
                 </div>
 
-                <div class="d-flex align-items-center justify-content-center justify-content-xl-start gap-1">
+                <div class="d-flex align-items-center gap-1 min-w-0">
                     <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
-                       class="hm-user-pill text-decoration-none <?= $isNavActive('/profile') ? 'active' : '' ?>"
+                       class="hm-user-pill text-decoration-none min-w-0 <?= $isNavActive('/profile') ? 'active' : '' ?>"
                        title="<?= htmlspecialchars($fullName . ' · Mi Cuenta', ENT_QUOTES, 'UTF-8') ?>">
                         <i class="bi bi-person-circle flex-shrink-0"></i>
                         <span class="text-truncate"><?= htmlspecialchars($user['rol_nombre'] ?? 'Usuario', ENT_QUOTES, 'UTF-8') ?></span>
@@ -234,8 +233,8 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
 
 <footer class="hm-footer mt-auto">
     <div class="container py-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
-            <div>
+        <div class="d-flex justify-content-between align-items-center gap-3">
+            <div class="min-w-0">
                 <div class="small fw-semibold">
                     <i class="bi bi-music-note-beamed me-1 text-primary"></i>Himnario &middot; Desarrollado por <strong>Marcos Bustos Castillo</strong>
                 </div>

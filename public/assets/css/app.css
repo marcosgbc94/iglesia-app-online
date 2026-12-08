@@ -1423,16 +1423,10 @@ body.has-live-dock {
     border-radius: 50%;
     color: var(--hm-muted);
     background-color: transparent;
+    width: 36px;
     min-width: 36px;
     height: 36px;
-    padding: 0 0.45rem;
-}
-
-@media (max-width: 1199.98px) {
-    #hmThemeDropdownBtn.hm-theme-btn {
-        border-radius: 999px;
-        padding: 0 0.75rem;
-    }
+    padding: 0;
 }
 
 .hm-theme-btn:hover,
