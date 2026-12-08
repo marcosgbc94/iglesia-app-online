@@ -19,7 +19,11 @@ ob_start();
 <div class="row g-4">
     <!-- Tarjeta 1: Edición de datos del usuario -->
     <div class="col-md-6">
-        <form action="<?= htmlspecialchars($baseUrl . '/profile/update', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100">
+        <form action="<?= htmlspecialchars($baseUrl . '/profile/update', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100"
+              data-confirm="¿Guardar los cambios de tus datos personales?"
+              data-confirm-title="Guardar datos"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
                 <i class="bi bi-person-vcard me-2 text-primary"></i>Datos Personales
@@ -64,7 +68,11 @@ ob_start();
 
     <!-- Tarjeta 2: Cambio de clave -->
     <div class="col-md-6">
-        <form action="<?= htmlspecialchars($baseUrl . '/profile/password', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100">
+        <form action="<?= htmlspecialchars($baseUrl . '/profile/password', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100"
+              data-confirm="¿Actualizar tu contraseña actual?"
+              data-confirm-title="Actualizar contraseña"
+              data-confirm-ok="Actualizar"
+              data-confirm-variant="warning">
             <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
                 <i class="bi bi-shield-lock me-2 text-warning"></i>Cambiar Contraseña

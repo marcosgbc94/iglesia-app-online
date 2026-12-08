@@ -25,7 +25,11 @@ ob_start();
                 <span>Nuevo Tipo</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/song-types/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
+                <form action="<?= htmlspecialchars($baseUrl . '/song-types/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+                      data-confirm="¿Registrar este nuevo tipo de canción?"
+                      data-confirm-title="Guardar tipo"
+                      data-confirm-ok="Guardar"
+                      data-confirm-variant="primary">
                     <?= \App\Core\Csrf::field() ?>
                     <div class="mb-3">
                         <label for="nombre" class="form-label small fw-semibold">Nombre del Tipo *</label>
@@ -95,7 +99,10 @@ ob_start();
 
                                             <form action="<?= htmlspecialchars($baseUrl . '/song-types/delete/' . $t['id'], ENT_QUOTES, 'UTF-8') ?>"
                                                   method="POST" class="d-inline"
-                                                  onsubmit="return confirm('¿Eliminar este tipo de canción?');">
+                                                  data-confirm="¿Seguro que deseas eliminar este tipo de canción?"
+                                                  data-confirm-title="Eliminar tipo"
+                                                  data-confirm-ok="Eliminar"
+                                                  data-confirm-variant="danger">
                                                 <?= \App\Core\Csrf::field() ?>
                                                 <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
                                                     <i class="bi bi-trash"></i>
@@ -116,7 +123,11 @@ ob_start();
 <!-- Modal Edición -->
 <div class="modal fade" id="editTypeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form id="editTypeForm" method="POST" class="modal-content">
+        <form id="editTypeForm" method="POST" class="modal-content"
+              data-confirm="¿Guardar los cambios de este tipo de canción?"
+              data-confirm-title="Guardar cambios"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold">Editar Tipo de Canción</h5>

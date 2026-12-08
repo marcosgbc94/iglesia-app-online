@@ -27,7 +27,11 @@ ob_start();
                 <span>Nuevo Tag / Tópico</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/tags/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
+                <form action="<?= htmlspecialchars($baseUrl . '/tags/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+                      data-confirm="¿Registrar este nuevo tag o tópico?"
+                      data-confirm-title="Guardar tag"
+                      data-confirm-ok="Guardar"
+                      data-confirm-variant="primary">
                     <?= \App\Core\Csrf::field() ?>
                     <div class="mb-3">
                         <label for="tag_nombre" class="form-label small fw-semibold">Nombre del Tag / Tópico *</label>
@@ -128,7 +132,10 @@ ob_start();
 
                                             <form action="<?= htmlspecialchars($baseUrl . '/tags/delete/' . $tg['id'], ENT_QUOTES, 'UTF-8') ?>"
                                                   method="POST" class="d-inline"
-                                                  onsubmit="return confirm('¿Eliminar este tag o tópico?');">
+                                                  data-confirm="¿Seguro que deseas eliminar este tag o tópico?"
+                                                  data-confirm-title="Eliminar tag"
+                                                  data-confirm-ok="Eliminar"
+                                                  data-confirm-variant="danger">
                                                 <?= \App\Core\Csrf::field() ?>
                                                 <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
                                                     <i class="bi bi-trash"></i>
@@ -149,7 +156,11 @@ ob_start();
 <!-- Modal Edición Tag / Tópico -->
 <div class="modal fade" id="editTagModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form id="editTagForm" method="POST" class="modal-content">
+        <form id="editTagForm" method="POST" class="modal-content"
+              data-confirm="¿Guardar los cambios de este tag o tópico?"
+              data-confirm-title="Guardar cambios"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold">Editar Tag / Tópico</h5>

@@ -48,7 +48,11 @@ ob_start();
                             ?>
                             <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
                                   method="POST"
-                                  class="border rounded-3 p-3 bg-light bg-opacity-50">
+                                  class="border rounded-3 p-3 bg-light bg-opacity-50"
+                                  data-confirm="¿Guardar el nuevo valor para este parámetro?"
+                                  data-confirm-title="Guardar parámetro"
+                                  data-confirm-ok="Guardar"
+                                  data-confirm-variant="primary">
                                 <?= \App\Core\Csrf::field() ?>
                                 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
                                     <div class="flex-grow-1">
@@ -151,7 +155,10 @@ ob_start();
                 <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/import-js', ENT_QUOTES, 'UTF-8') ?>"
                       method="POST"
                       enctype="multipart/form-data"
-                      onsubmit="return confirm('¿Confirmas importar las canciones desde este archivo .js?');">
+                      data-confirm="¿Confirmas importar las canciones desde este archivo .js?"
+                      data-confirm-title="Importar canciones"
+                      data-confirm-ok="Importar"
+                      data-confirm-variant="warning">
                     <?= \App\Core\Csrf::field() ?>
 
                     <div class="mb-3">
@@ -385,7 +392,11 @@ ob_start();
 <!-- Modal Datos de la Iglesia (registro único) -->
 <div class="modal fade" id="churchModal" tabindex="-1" aria-labelledby="churchModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form action="<?= htmlspecialchars($baseUrl . '/churches/save', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="modal-content">
+        <form action="<?= htmlspecialchars($baseUrl . '/churches/save', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="modal-content"
+              data-confirm="¿Guardar los datos de la iglesia?"
+              data-confirm-title="Guardar iglesia"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold" id="churchModalLabel">

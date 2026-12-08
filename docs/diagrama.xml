@@ -246,6 +246,12 @@
 <row name="eliminable" null="0" autoincrement="0">
 <datatype>BOOLEAN</datatype>
 <default>'false'</default></row>
+<row name="borrador" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'false'</default></row>
+<row name="visible" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>

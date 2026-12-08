@@ -58,8 +58,10 @@ final class BackupService
 
     public function getDashboardStats(?int $onlyUserId = null): array
     {
+        \App\Repositories\SongRepository::ensureStatusColumns($this->db);
+
         $totalSongs = (int) $this->db->query(
-            'SELECT COUNT(*) FROM cancion WHERE activo = 1 AND vigencia = 1'
+            'SELECT COUNT(*) FROM cancion WHERE activo = 1 AND vigencia = 1 AND borrador = 0'
         )->fetchColumn();
 
         $totalAuthors = (int) $this->db->query(
@@ -80,11 +82,11 @@ final class BackupService
             $totalTags = 0;
         }
 
-        // Conteo por tipo de canción (Alabanza, Coro, Himno, Mix, etc.)
+        // Conteo por tipo de canción (Alabanza, Coro, Himno, Mix, etc.; excluye borradores)
         $byType = $this->db->query(
             'SELECT tc.id, tc.nombre, COUNT(c.id) AS total
              FROM tipo_cancion tc
-             LEFT JOIN cancion c ON c.id_tipo_cancion = tc.id AND c.activo = 1 AND c.vigencia = 1
+             LEFT JOIN cancion c ON c.id_tipo_cancion = tc.id AND c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0
              WHERE tc.vigencia = 1 AND tc.activo = 1
              GROUP BY tc.id, tc.nombre
              ORDER BY total DESC, tc.nombre ASC'
@@ -104,14 +106,14 @@ final class BackupService
             }
         }
 
-        // Distribución por tono (top 8 tonos más usados)
+        // Distribución por tono (top 8 tonos más usados; excluye borradores)
         $byTone = [];
         try {
             $byTone = $this->db->query(
                 'SELECT t.nombre AS tono, COUNT(c.id) AS total
                  FROM cancion c
                  INNER JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
-                 WHERE c.activo = 1 AND c.vigencia = 1
+                 WHERE c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0
                  GROUP BY t.id, t.nombre
                  ORDER BY total DESC, t.orden ASC
                  LIMIT 8'
@@ -120,20 +122,20 @@ final class BackupService
             $byTone = [];
         }
 
-        // Vistas totales y Top canciones más vistas
+        // Vistas totales y Top canciones más vistas (excluye borradores; sí incluye ocultas)
         $totalViews      = 0;
         $topViewed       = [];
         $viewsAvailable  = true;
         try {
             $totalViews = (int) $this->db->query(
-                'SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE activo = 1 AND vigencia = 1'
+                'SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE activo = 1 AND vigencia = 1 AND borrador = 0'
             )->fetchColumn();
 
             $topViewed = $this->db->query(
                 'SELECT c.id, c.codigo, c.titulo, c.vistas, tc.nombre AS tipo_nombre
                  FROM cancion c
                  INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-                 WHERE c.activo = 1 AND c.vigencia = 1
+                 WHERE c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0
                  ORDER BY c.vistas DESC, c.titulo ASC
                  LIMIT 10'
             )->fetchAll();
@@ -141,12 +143,12 @@ final class BackupService
             $viewsAvailable = false;
         }
 
-        // Últimas canciones ingresadas
+        // Últimas canciones ingresadas (excluye borradores)
         $recentSongs = $this->db->query(
             'SELECT c.id, c.codigo, c.titulo, c.fecha_cre, tc.nombre AS tipo_nombre
              FROM cancion c
              INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-             WHERE c.activo = 1 AND c.vigencia = 1
+             WHERE c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0
              ORDER BY c.fecha_cre DESC, c.id DESC
              LIMIT 6'
         )->fetchAll();

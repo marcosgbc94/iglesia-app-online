@@ -6,6 +6,8 @@ $canViewSongInfo = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $currentUserId   = \App\Core\Auth::id();
 $isOwner         = $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
 $isDeletedSong   = (int) ($song['vigencia'] ?? 1) === 0 || (int) ($song['activo'] ?? 1) === 0;
+$isDraftSong     = !$isDeletedSong && (int) ($song['borrador'] ?? 0) === 1;
+$isHiddenSong    = !$isDeletedSong && (int) ($song['visible'] ?? 1) === 0;
 $canEdit         = !$isDeletedSong && $canViewSongInfo && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin || $isOwner);
 $config     = $projectorConfig ?? [
     'bg_color'   => '#0f172a',
@@ -50,9 +52,11 @@ $breadcrumbs = [
 ];
 if ($isDeletedSong) {
     $breadcrumbs[] = ['label' => 'Eliminadas', 'url' => $baseUrl . '/songs?eliminadas=1'];
+} elseif ($isDraftSong) {
+    $breadcrumbs[] = ['label' => 'Borradores', 'url' => $baseUrl . '/songs?borradores=1'];
 }
 $breadcrumbs[] = ['label' => $formattedTitle, 'url' => null];
-$backUrl       = $baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs');
+$backUrl       = $baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : ($isDraftSong ? '/songs?borradores=1' : '/songs'));
 $backTitle     = 'Volver';
 ob_start();
 ?>
@@ -79,8 +83,23 @@ if (!empty($song['numero'])) {
                     Tono: <?= htmlspecialchars($song['tono'], ENT_QUOTES, 'UTF-8') ?>
                 </span>
             <?php endif; ?>
-            <?php if ($isMix): ?>
-                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-medium" style="font-size: 0.72rem;">MIX</span>
+            <?php if ($isDraftSong): ?>
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-medium" style="font-size: 0.72rem;"><i class="bi bi-file-earmark-text me-1"></i>Borrador</span>
+                <?php if ($isAdmin): ?>
+                    <?php
+                    $draftOwnerName  = trim((string) ($song['creado_por_nombre'] ?? ''));
+                    $draftOwnerUser  = trim((string) ($song['creado_por_usuario'] ?? ''));
+                    $draftOwnerLabel = $draftOwnerName !== ''
+                        ? ($draftOwnerUser !== '' ? "{$draftOwnerName} (@{$draftOwnerUser})" : $draftOwnerName)
+                        : ($draftOwnerUser !== '' ? "@{$draftOwnerUser}" : 'Sin usuario');
+                    ?>
+                    <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal" style="font-size: 0.72rem;" title="Propietario del borrador">
+                        <i class="bi bi-person me-1"></i><?= htmlspecialchars($draftOwnerLabel, ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if ($isHiddenSong): ?>
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border fw-medium" style="font-size: 0.72rem;" title="Solo visible para el creador y el Administrador"><i class="bi bi-eye-slash me-1"></i>Oculta</span>
             <?php endif; ?>
             <?php if ($isDeletedSong): ?>
                 <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fw-medium" style="font-size: 0.72rem;">Eliminada</span>
@@ -123,7 +142,10 @@ if (!empty($song['numero'])) {
         <?php endif; ?>
         <?php if ($isDeletedSong && $isAdmin): ?>
             <form action="<?= htmlspecialchars($baseUrl . '/songs/restore/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0"
-                  onsubmit="return confirm('¿Restablecer esta canción al himnario activo?');">
+                  data-confirm="¿Restablecer esta canción al himnario activo?"
+                  data-confirm-title="Restablecer canción"
+                  data-confirm-ok="Restablecer"
+                  data-confirm-variant="success">
                 <?= \App\Core\Csrf::field() ?>
                 <button type="submit" class="btn btn-success btn-sm">
                     <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
@@ -578,6 +600,19 @@ $modifierLabel = $modifierName !== ''
                                         <span class="fw-semibold"><?= number_format((int) ($song['vistas'] ?? 0)) ?></span>
                                     </div>
                                 <?php endif; ?>
+                                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                    <span class="text-muted">Estado y Visibilidad</span>
+                                    <span class="d-flex flex-wrap justify-content-end gap-1">
+                                        <?php if ($isDraftSong): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Borrador</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Publicada</span>
+                                        <?php endif; ?>
+                                        <span class="badge <?= !$isHiddenSong ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
+                                            <?= !$isHiddenSong ? 'Visible para todos' : 'Solo creador y Admin' ?>
+                                        </span>
+                                    </span>
+                                </div>
                                 <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
                                     <span class="text-muted">Permisos Editores</span>
                                     <span class="d-flex flex-wrap justify-content-end gap-1">
@@ -1139,7 +1174,7 @@ $modifierLabel = $modifierName !== ''
             'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
         );
         if (!externalWindow) {
-            alert('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.');
+            window.hmToast?.('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.', 'warning');
             return;
         }
         setTimeout(broadcastLiveState, 350);

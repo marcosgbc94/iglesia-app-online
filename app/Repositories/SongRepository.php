@@ -10,14 +10,38 @@ use Throwable;
 
 final class SongRepository
 {
-    private static bool $mixColumnsEnsured = false;
+    private static bool $mixColumnsEnsured    = false;
+    private static bool $statusColumnsEnsured = false;
     private PDO $db;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
         $this->ensureMixColumns();
+        self::ensureStatusColumns($this->db);
         TagRepository::ensureTables($this->db);
+    }
+
+    public static function ensureStatusColumns(PDO $db): void
+    {
+        if (self::$statusColumnsEnsured) {
+            return;
+        }
+
+        try {
+            $hasBorrador = $db->query("SHOW COLUMNS FROM cancion LIKE 'borrador'")->fetch();
+            if ($hasBorrador === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `borrador` TINYINT(1) NOT NULL DEFAULT 0 AFTER `eliminable`');
+            }
+            $hasVisible = $db->query("SHOW COLUMNS FROM cancion LIKE 'visible'")->fetch();
+            if ($hasVisible === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `visible` TINYINT(1) NOT NULL DEFAULT 1 AFTER `borrador`');
+            }
+        } catch (Throwable) {
+            // Continuar sin interrumpir si ya existen o la tabla aún no fue migrada
+        }
+
+        self::$statusColumnsEnsured = true;
     }
 
     private function ensureMixColumns(): void
@@ -43,8 +67,19 @@ final class SongRepository
         self::$mixColumnsEnsured = true;
     }
 
-    public function findAllActive(): array
+    public function findAllActive(?int $viewerUserId = null, bool $isAdmin = false): array
     {
+        $visibilitySql = '';
+        $params        = [];
+        if (!$isAdmin) {
+            if ($viewerUserId !== null && $viewerUserId > 0) {
+                $visibilitySql       = ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
+                $params['viewer_id'] = $viewerUserId;
+            } else {
+                $visibilitySql = ' AND c.visible = 1';
+            }
+        }
+
         $sql = 'SELECT 
                     c.id,
                     c.codigo,
@@ -57,6 +92,8 @@ final class SongRepository
                     c.usuario_cre,
                     c.editable,
                     c.eliminable,
+                    c.borrador,
+                    c.visible,
                     tc.nombre AS tipo_nombre,
                     GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
                     GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
@@ -70,10 +107,83 @@ final class SongRepository
                 LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
                 WHERE c.vigencia = 1
                   AND c.activo = 1
+                  AND c.borrador = 0' . $visibilitySql . '
                 GROUP BY c.id
                 ORDER BY c.titulo ASC';
 
-        return $this->db->query($sql)->fetchAll();
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function findAllDrafts(?int $viewerUserId = null, bool $isAdmin = false): array
+    {
+        $ownerSql = '';
+        $params   = [];
+        if (!$isAdmin) {
+            if ($viewerUserId === null || $viewerUserId <= 0) {
+                return [];
+            }
+            $ownerSql            = ' AND c.usuario_cre = :viewer_id';
+            $params['viewer_id'] = $viewerUserId;
+        }
+
+        $sql = 'SELECT 
+                    c.id,
+                    c.codigo,
+                    c.titulo,
+                    c.id_tono,
+                    t.nombre AS tono,
+                    c.pagina,
+                    c.numero,
+                    c.version,
+                    c.usuario_cre,
+                    u_cre.usuario AS creado_por_usuario,
+                    TRIM(CONCAT_WS(" ", u_cre.nombres, u_cre.paterno)) AS creado_por_nombre,
+                    c.fecha_cre,
+                    c.fecha_mod,
+                    c.editable,
+                    c.eliminable,
+                    c.borrador,
+                    c.visible,
+                    tc.nombre AS tipo_nombre,
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
+                    GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
+                    GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
+                FROM cancion c
+                INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
+                LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
+                LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                LEFT JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
+                WHERE c.vigencia = 1
+                  AND c.activo = 1
+                  AND c.borrador = 1' . $ownerSql . '
+                GROUP BY c.id
+                ORDER BY COALESCE(c.fecha_mod, c.fecha_cre) DESC, c.id DESC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function countDrafts(?int $viewerUserId = null, bool $isAdmin = false): int
+    {
+        if ($isAdmin) {
+            return (int) $this->db->query(
+                'SELECT COUNT(*) FROM cancion WHERE vigencia = 1 AND activo = 1 AND borrador = 1'
+            )->fetchColumn();
+        }
+        if ($viewerUserId === null || $viewerUserId <= 0) {
+            return 0;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM cancion WHERE vigencia = 1 AND activo = 1 AND borrador = 1 AND usuario_cre = :viewer_id'
+        );
+        $stmt->execute(['viewer_id' => $viewerUserId]);
+        return (int) $stmt->fetchColumn();
     }
 
     public function findAllDeleted(): array
@@ -91,6 +201,8 @@ final class SongRepository
                     c.fecha_mod,
                     c.editable,
                     c.eliminable,
+                    c.borrador,
+                    c.visible,
                     tc.nombre AS tipo_nombre,
                     GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
                     GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
@@ -262,11 +374,11 @@ final class SongRepository
             $sql = 'INSERT INTO cancion (
                         id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
                         obs, contenido, version, fecha_cre, usuario_cre,
-                        activo, vigencia, editable, eliminable
+                        activo, vigencia, editable, eliminable, borrador, visible
                     ) VALUES (
                         :id_tipo_cancion, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :contenido, 1, CURDATE(), :usuario_cre,
-                        1, 1, :editable, :eliminable
+                        1, 1, :editable, :eliminable, :borrador, :visible
                     )';
 
             $stmt = $this->db->prepare($sql);
@@ -282,6 +394,8 @@ final class SongRepository
                 'usuario_cre'     => $userId,
                 'editable'        => $data['editable'],
                 'eliminable'      => $data['eliminable'],
+                'borrador'        => (int) ($data['borrador'] ?? 0),
+                'visible'         => (int) ($data['visible'] ?? 1),
             ]);
 
             $songId = (int) $this->db->lastInsertId();
@@ -316,7 +430,9 @@ final class SongRepository
                         fecha_mod       = CURDATE(),
                         usuario_mod     = :usuario_mod,
                         editable        = :editable,
-                        eliminable      = :eliminable
+                        eliminable      = :eliminable,
+                        borrador        = :borrador,
+                        visible         = :visible
                     WHERE id = :id AND vigencia = 1';
 
             $stmt = $this->db->prepare($sql);
@@ -332,6 +448,8 @@ final class SongRepository
                 'usuario_mod'     => $userId,
                 'editable'        => $data['editable'],
                 'eliminable'      => $data['eliminable'],
+                'borrador'        => (int) ($data['borrador'] ?? 0),
+                'visible'         => (int) ($data['visible'] ?? 1),
                 'id'              => $songId,
             ]);
 
@@ -389,19 +507,34 @@ final class SongRepository
         }
     }
 
-    public function searchBySlideContent(string $query): array
+    public function searchBySlideContent(string $query, ?int $viewerUserId = null, bool $isAdmin = false): array
     {
-        $like = '%' . $query . '%';
+        $like   = '%' . $query . '%';
+        $params = ['term' => $like];
 
-        // Canciones individuales cuyo contenido coincide (insensible a tildes)
+        $visDirect = '';
+        $visMix    = '';
+        if (!$isAdmin) {
+            if ($viewerUserId !== null && $viewerUserId > 0) {
+                $visDirect           = ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
+                $visMix              = ' AND (mix_song.visible = 1 OR mix_song.usuario_cre = :viewer_id)';
+                $params['viewer_id'] = $viewerUserId;
+            } else {
+                $visDirect = ' AND c.visible = 1';
+                $visMix    = ' AND mix_song.visible = 1';
+            }
+        }
+
+        // Canciones individuales cuyo contenido coincide (insensible a tildes; excluye borradores)
         $sqlDirect = 'SELECT c.id, c.contenido
                       FROM cancion c
                       WHERE c.vigencia = 1
                         AND c.activo = 1
+                        AND c.borrador = 0' . $visDirect . '
                         AND c.contenido COLLATE utf8mb4_unicode_ci LIKE :term';
 
         $stmt = $this->db->prepare($sqlDirect);
-        $stmt->execute(['term' => $like]);
+        $stmt->execute($params);
         $results = [];
 
         foreach ($stmt->fetchAll() as $row) {
@@ -412,7 +545,7 @@ final class SongRepository
         $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id,
                           COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") AS contenido
                    FROM cancion_mix cm
-                   INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1
+                   INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1 AND mix_song.borrador = 0' . $visMix . '
                    LEFT JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
                    WHERE cm.vigencia = 1
                      AND cm.activo = 1
@@ -420,7 +553,7 @@ final class SongRepository
                      AND COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") COLLATE utf8mb4_unicode_ci LIKE :term';
 
         $stmtMix = $this->db->prepare($sqlMix);
-        $stmtMix->execute(['term' => $like]);
+        $stmtMix->execute($params);
         foreach ($stmtMix->fetchAll() as $row) {
             $mixId = (int) $row['mix_id'];
             if (!isset($results[$mixId])) {
@@ -514,7 +647,7 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    public function getAvailableSongsForMix(?int $excludeSongId = null): array
+    public function getAvailableSongsForMix(?int $excludeSongId = null, ?int $viewerUserId = null, bool $isAdmin = false): array
     {
         $sql = "SELECT c.id,
                        c.codigo,
@@ -532,9 +665,18 @@ final class SongRepository
                 LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
                 WHERE c.vigencia = 1
                   AND c.activo = 1
+                  AND c.borrador = 0
                   AND LOWER(tc.nombre) != 'mix'";
 
         $params = [];
+        if (!$isAdmin) {
+            if ($viewerUserId !== null && $viewerUserId > 0) {
+                $sql .= ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
+                $params['viewer_id'] = $viewerUserId;
+            } else {
+                $sql .= ' AND c.visible = 1';
+            }
+        }
         if ($excludeSongId !== null) {
             $sql .= ' AND c.id != :exclude_id';
             $params['exclude_id'] = $excludeSongId;

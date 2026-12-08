@@ -5,11 +5,13 @@ $isEdit      = $song !== null;
 $actionUrl   = $isEdit ? $baseUrl . '/songs/update/' . $song['id'] : $baseUrl . '/songs/store';
 $selectedIds    = array_map('intval', $song['author_ids'] ?? []);
 $selectedTagIds = array_map('intval', $song['tag_ids'] ?? []);
-$isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
-$canEditRole   = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
-$currentUserId = \App\Core\Auth::id();
-$isOwner       = $isEdit && $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
-$canDelete     = $isEdit && $canEditRole && ($isAdmin || $isOwner || (int) ($song['eliminable'] ?? 0) === 1);
+$isAdmin          = \App\Core\Auth::hasRole(['Administrador']);
+$canEditRole      = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
+$currentUserId    = \App\Core\Auth::id();
+$isOwner          = $isEdit && $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
+$isDraft          = $isEdit && (int) ($song['borrador'] ?? 0) === 1;
+$canToggleVisible = !$isEdit || $isAdmin || $isOwner;
+$canDelete        = $isEdit && $canEditRole && ($isAdmin || $isOwner || (int) ($song['eliminable'] ?? 0) === 1);
 $currentToneId   = (int) ($song['id_tono'] ?? 0);
 $maxChars        = (int) ($maxCharsPerLine ?? 45);
 $projectorConfig = $projectorConfig ?? [
@@ -89,6 +91,9 @@ $breadcrumbs = [
     ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
 ];
 if ($isEdit) {
+    if ($isDraft) {
+        $breadcrumbs[] = ['label' => 'Borradores', 'url' => $baseUrl . '/songs?borradores=1'];
+    }
     $breadcrumbs[] = [
         'label' => $formatSongTitle((string) ($song['titulo'] ?? 'Canción')),
         'url'   => $baseUrl . '/songs/slides/' . (int) $song['id'],
@@ -97,16 +102,36 @@ if ($isEdit) {
 } else {
     $breadcrumbs[] = ['label' => 'Nueva Canción', 'url' => null];
 }
-$backUrl   = $baseUrl . '/songs';
+$backUrl   = $baseUrl . ($isDraft ? '/songs?borradores=1' : '/songs');
 $backTitle = 'Volver';
 ob_start();
 ?>
 
+<?php
+$draftOwnerName  = trim((string) ($song['creado_por_nombre'] ?? ''));
+$draftOwnerUser  = trim((string) ($song['creado_por_usuario'] ?? ''));
+$draftOwnerLabel = $draftOwnerName !== ''
+    ? ($draftOwnerUser !== '' ? "{$draftOwnerName} (@{$draftOwnerUser})" : $draftOwnerName)
+    : ($draftOwnerUser !== '' ? "@{$draftOwnerUser}" : '');
+?>
 <div class="hm-page-header">
-    <h1 class="hm-page-title">
-        <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
-        <?= $isEdit ? 'Editar Canción' : 'Nueva Canción' ?>
-    </h1>
+    <div>
+        <h1 class="hm-page-title d-flex flex-wrap align-items-center gap-2">
+            <span>
+                <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i><?= $isEdit ? 'Editar Canción' : 'Nueva Canción' ?>
+            </span>
+            <?php if ($isDraft): ?>
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-medium" style="font-size: 0.72rem;">
+                    <i class="bi bi-file-earmark-text me-1"></i>Borrador
+                </span>
+                <?php if ($isAdmin && $draftOwnerLabel !== ''): ?>
+                    <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal" style="font-size: 0.72rem;" title="Propietario del borrador">
+                        <i class="bi bi-person me-1"></i><?= htmlspecialchars($draftOwnerLabel, ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                <?php endif; ?>
+            <?php endif; ?>
+        </h1>
+    </div>
     <div class="d-flex align-items-center gap-1">
         <button type="button"
                 id="btnOpenFormatGuide"
@@ -372,9 +397,26 @@ ob_start();
                         </div>
                     </div>
 
-                    <?php if ($isAdmin): ?>
+                    <?php if ($canToggleVisible): ?>
                         <div class="row g-3 mt-1">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
+                                <label class="hm-permission-box" for="visible">
+                                    <div class="d-flex align-items-center justify-content-between gap-3 w-100">
+                                        <span class="small fw-medium d-flex align-items-center gap-1">
+                                            <span>Visible para todos</span>
+                                            <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               title="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."
+                                               aria-label="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."></i>
+                                        </span>
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="visible" name="visible"
+                                                   <?= (!$isEdit || (int) ($song['visible'] ?? 1) === 1) ? 'checked' : '' ?>>
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                            <div class="col-md-4">
                                 <label class="hm-permission-box" for="editable">
                                     <div class="d-flex align-items-center justify-content-between gap-3 w-100">
                                         <span class="small fw-medium d-flex align-items-center gap-1">
@@ -391,7 +433,7 @@ ob_start();
                                     </div>
                                 </label>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="hm-permission-box" for="eliminable">
                                     <div class="d-flex align-items-center justify-content-between gap-3 w-100">
                                         <span class="small fw-medium d-flex align-items-center gap-1">
@@ -523,13 +565,39 @@ ob_start();
         <div class="col-12 d-flex flex-wrap justify-content-end align-items-center gap-2 pt-1">
             <?php if ($canDelete): ?>
                 <button type="submit" form="deleteSongForm" class="hm-ghost-action-btn"
-                        onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
+                        data-confirm="¿Seguro que deseas eliminar esta canción?"
+                        data-confirm-title="Eliminar canción"
+                        data-confirm-ok="Eliminar"
+                        data-confirm-variant="danger">
                     <i class="bi bi-trash me-1"></i>Eliminar Canción
                 </button>
             <?php endif; ?>
-            <button type="submit" class="btn btn-primary px-4">
-                <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
-            </button>
+            <?php if (!$isEdit || $isDraft): ?>
+                <button type="submit" name="save_mode" value="draft" class="btn btn-outline-secondary px-3"
+                        data-confirm="¿Guardar esta canción como borrador? No aparecerá en buscadores ni en estadísticas hasta que la publiques."
+                        data-confirm-title="Guardar borrador"
+                        data-confirm-ok="Guardar borrador"
+                        data-confirm-variant="warning">
+                    <i class="bi bi-file-earmark-text me-1"></i><?= $isDraft ? 'Guardar Borrador' : 'Guardar como Borrador' ?>
+                </button>
+            <?php endif; ?>
+            <?php if ($isDraft): ?>
+                <button type="submit" name="save_mode" value="publish" class="btn btn-success px-4"
+                        data-confirm="¿Publicar este borrador en el himnario?"
+                        data-confirm-title="Publicar canción"
+                        data-confirm-ok="Publicar"
+                        data-confirm-variant="success">
+                    <i class="bi bi-send-check me-1"></i>Publicar Canción
+                </button>
+            <?php else: ?>
+                <button type="submit" name="save_mode" value="publish" class="btn btn-primary px-4"
+                        data-confirm="<?= $isEdit ? '¿Guardar los cambios realizados en esta canción?' : '¿Registrar esta nueva canción en el himnario?' ?>"
+                        data-confirm-title="<?= $isEdit ? 'Guardar cambios' : 'Registrar canción' ?>"
+                        data-confirm-ok="<?= $isEdit ? 'Guardar' : 'Registrar' ?>"
+                        data-confirm-variant="primary">
+                    <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 </form>
@@ -3043,7 +3111,7 @@ ob_start();
             const res  = await fetch(`${SONG_CONTENT_URL_BASE}${id}`, { headers: { 'Accept': 'application/json' } });
             const data = await res.json();
             if (!res.ok || !data.ok || !data.song) {
-                alert(data.error || 'No se pudo cargar la letra de la alabanza seleccionada.');
+                window.hmToast?.(data.error || 'No se pudo cargar la letra de la alabanza seleccionada.', 'danger');
                 return;
             }
 
@@ -3061,7 +3129,7 @@ ob_start();
             renderMixList('content');
             pushLyricsHistory();
         } catch {
-            alert('Error de conexión al cargar la alabanza seleccionada.');
+            window.hmToast?.('Error de conexión al cargar la alabanza seleccionada.', 'danger');
         } finally {
             btnAddMixSong.disabled = false;
             btnAddMixSong.innerHTML = originalHtml;

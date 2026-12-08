@@ -41,12 +41,27 @@ final class SongService
         return $this->favoriteRepo->isFavorite($userId, $songId);
     }
 
+    private function assertCanAccessSong(array $song): void
+    {
+        $isAdmin = Auth::hasRole(['Administrador']);
+        $isOwner = Auth::id() !== null && (int) ($song['usuario_cre'] ?? 0) === Auth::id();
+
+        if ((int) ($song['borrador'] ?? 0) === 1 && !$isAdmin && !$isOwner) {
+            throw new RuntimeException('No tienes permiso para acceder a este borrador.');
+        }
+
+        if ((int) ($song['visible'] ?? 1) !== 1 && !$isAdmin && !$isOwner) {
+            throw new RuntimeException('Esta canción no está visible para tu usuario.');
+        }
+    }
+
     public function toggleFavorite(int $songId, int $userId): array
     {
         $song = $this->repo->findById($songId);
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La canción solicitada no existe.');
         }
+        $this->assertCanAccessSong($song);
 
         $isFavorite = $this->favoriteRepo->toggle($userId, $songId);
 
@@ -64,7 +79,17 @@ final class SongService
 
     public function listSongs(): array
     {
-        return $this->repo->findAllActive();
+        return $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']));
+    }
+
+    public function listDraftSongs(): array
+    {
+        return $this->repo->findAllDrafts(Auth::id(), Auth::hasRole(['Administrador']));
+    }
+
+    public function countDraftSongs(): int
+    {
+        return $this->repo->countDrafts(Auth::id(), Auth::hasRole(['Administrador']));
     }
 
     public function listDeletedSongs(): array
@@ -89,7 +114,7 @@ final class SongService
         }
 
         $normQuery  = TextFormat::normalizeForSearch($cleanQuery);
-        $candidates = $this->repo->searchBySlideContent($cleanQuery);
+        $candidates = $this->repo->searchBySlideContent($cleanQuery, Auth::id(), Auth::hasRole(['Administrador']));
         $matchedIds = [];
         $snippets   = [];
 
@@ -128,6 +153,8 @@ final class SongService
             throw new RuntimeException('La canción solicitada no existe.');
         }
 
+        $this->assertCanAccessSong($song);
+
         $isOwner = Auth::id() !== null && (int) ($song['usuario_cre'] ?? 0) === Auth::id();
         if ((int) $song['editable'] !== 1 && !Auth::hasRole(['Administrador']) && !$isOwner) {
             throw new RuntimeException('Esta canción está bloqueada contra edición.');
@@ -140,19 +167,17 @@ final class SongService
     {
         $clean = $this->validateAndNormalize($input, null);
 
-        // Si quien crea la canción no es Administrador (no ve los switches de bloqueo),
-        // la canción queda editable y eliminable por defecto para que pueda gestionarla
-        if (!Auth::hasRole(['Administrador'])) {
-            $clean['data']['editable']   = 1;
-            $clean['data']['eliminable'] = 1;
-        }
+        $clean['data']['borrador'] = (($input['save_mode'] ?? '') === 'draft') ? 1 : 0;
+        $clean['data']['visible']  = isset($input['visible']) ? 1 : 0;
 
         $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
         (new UserRepository())->incrementChanges($userId);
 
-        Logger::info('Canción creada', [
+        Logger::info($clean['data']['borrador'] === 1 ? 'Borrador de canción creado' : 'Canción creada', [
             'id_cancion' => $songId,
             'codigo'     => $clean['data']['codigo'],
+            'borrador'   => $clean['data']['borrador'],
+            'visible'    => $clean['data']['visible'],
             'usuario_id' => $userId,
         ]);
 
@@ -162,13 +187,23 @@ final class SongService
     public function updateSong(int $songId, array $input, int $userId): void
     {
         $existing = $this->getSongForEdit($songId);
-        $clean = $this->validateAndNormalize($input, $existing);
+        $clean    = $this->validateAndNormalize($input, $existing);
+        $isAdmin  = Auth::hasRole(['Administrador']);
+        $isOwner  = (int) ($existing['usuario_cre'] ?? 0) === $userId;
 
-        // Solo un Administrador puede alterar los flags editable/eliminable; otros roles conservan el actual
-        if (!Auth::hasRole(['Administrador'])) {
+        // Solo el creador o el Administrador pueden cambiar visibilidad, editable y eliminable
+        if ($isAdmin || $isOwner) {
+            $clean['data']['visible'] = isset($input['visible']) ? 1 : 0;
+        } else {
             $clean['data']['editable']   = (int) $existing['editable'];
             $clean['data']['eliminable'] = (int) $existing['eliminable'];
+            $clean['data']['visible']    = (int) ($existing['visible'] ?? 1);
         }
+
+        // Solo una canción que ya es borrador puede mantenerse como borrador o publicarse;
+        // una canción ya publicada nunca vuelve a borrador
+        $wasDraft = (int) ($existing['borrador'] ?? 0) === 1;
+        $clean['data']['borrador'] = ($wasDraft && (($input['save_mode'] ?? '') === 'draft')) ? 1 : 0;
 
         $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
         (new UserRepository())->incrementChanges($userId);
@@ -176,6 +211,8 @@ final class SongService
         Logger::info('Canción actualizada', [
             'id_cancion' => $songId,
             'version'    => (int) $existing['version'] + 1,
+            'borrador'   => $clean['data']['borrador'],
+            'visible'    => $clean['data']['visible'],
             'usuario_id' => $userId,
         ]);
     }
@@ -187,6 +224,8 @@ final class SongService
         if ($song === null) {
             throw new RuntimeException('Canción no encontrada.');
         }
+
+        $this->assertCanAccessSong($song);
 
         $isOwner = (int) ($song['usuario_cre'] ?? 0) === $userId;
         if ((int) $song['eliminable'] !== 1 && !Auth::hasRole(['Administrador']) && !$isOwner) {
@@ -298,6 +337,8 @@ final class SongService
                 'contenido'       => $contenido,
                 'editable'        => isset($input['editable']) ? 1 : 0,
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
+                'borrador'        => 0,
+                'visible'         => isset($input['visible']) ? 1 : 0,
             ],
             'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
             'tag_ids'      => is_array($input['tags'] ?? null) ? $input['tags'] : [],
@@ -364,6 +405,7 @@ final class SongService
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La alabanza seleccionada no existe.');
         }
+        $this->assertCanAccessSong($song);
 
         return [
             'id'        => (int) $song['id'],
@@ -395,6 +437,10 @@ final class SongService
 
     public function registerView(int $songId): void
     {
+        $song = $this->repo->findById($songId);
+        if ($song !== null && (int) ($song['borrador'] ?? 0) === 1) {
+            return;
+        }
         $this->repo->incrementViews($songId);
     }
 
@@ -406,6 +452,7 @@ final class SongService
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
         }
+        $this->assertCanAccessSong($song);
 
         $mixChildren = $this->repo->findMixChildren($songId);
         $isMix = !empty($mixChildren);
@@ -588,7 +635,7 @@ final class SongService
             'types'               => $this->repo->getActiveTypes(),
             'authors'             => $this->repo->getActiveAuthors(),
             'tags'                => $this->repo->getActiveTags(),
-            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId),
+            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador'])),
             'tones'               => $this->repo->getActiveTones(),
             'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter(),
             'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE),
@@ -598,9 +645,11 @@ final class SongService
     public function buildWindowDataExport(array $songIds = [], bool $exportAll = false): array
     {
         $authorsBySongId = [];
+        $viewerId        = Auth::id();
+        $isAdmin         = Auth::hasRole(['Administrador']);
 
         if ($exportAll) {
-            $allSongs = $this->repo->findAllActive();
+            $allSongs = $this->repo->findAllActive($viewerId, $isAdmin);
             $songIds  = [];
             foreach ($allSongs as $s) {
                 $id = (int) $s['id'];
@@ -613,7 +662,7 @@ final class SongService
                 static fn(int $id): bool => $id > 0
             )));
             if (!empty($songIds)) {
-                foreach ($this->repo->findAllActive() as $s) {
+                foreach ($this->repo->findAllActive($viewerId, $isAdmin) as $s) {
                     $authorsBySongId[(int) $s['id']] = (string) ($s['autores'] ?? '');
                 }
             }
@@ -641,6 +690,7 @@ final class SongService
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
         }
+        $this->assertCanAccessSong($song);
 
         $mixChildren = $this->repo->findMixChildren($songId);
         $isMix       = !empty($mixChildren);

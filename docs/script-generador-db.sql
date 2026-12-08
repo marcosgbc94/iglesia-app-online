@@ -139,6 +139,8 @@ CREATE TABLE `cancion` (
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   `editable` BOOLEAN NOT NULL DEFAULT TRUE,
   `eliminable` BOOLEAN NOT NULL DEFAULT FALSE,
+  `borrador` BOOLEAN NOT NULL DEFAULT FALSE,
+  `visible` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
   KEY `fk_cancion_tipo` (`id_tipo_cancion`),
   KEY `fk_cancion_tono` (`id_tono`),

@@ -178,6 +178,11 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
             ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
             ['label' => 'Eliminadas', 'url' => null],
         ];
+    } elseif ($currentUri === '/songs' && !empty($_GET['borradores'])) {
+        $breadcrumbs = [
+            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
+            ['label' => 'Borradores', 'url' => null],
+        ];
     }
 }
 if (!isset($backUrl) && count($breadcrumbs) >= 2) {
@@ -893,7 +898,7 @@ if (is_dir($bgMediaDir)) {
         }
         const win = window.open(PROJECTOR_URL, 'himnario_proyector_externo', 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no');
         if (!win) {
-            alert('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.');
+            window.hmToast?.('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.', 'warning');
             return;
         }
         navExternalWin = win;
@@ -1181,6 +1186,237 @@ if (is_dir($bgMediaDir)) {
 })();
 </script>
 
+<!-- Modal global de confirmación -->
+<div class="modal fade hm-confirm-modal" id="hmConfirmModal" tabindex="-1" aria-labelledby="hmConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
+        <div class="modal-content hm-confirm-content border-0 shadow-lg">
+            <div class="modal-body text-center px-4 pt-4 pb-3">
+                <div id="hmConfirmIconWrap" class="hm-confirm-icon hm-confirm-icon-primary mx-auto mb-3">
+                    <i id="hmConfirmIcon" class="bi bi-question-circle"></i>
+                </div>
+                <h5 class="modal-title h6 fw-bold mb-2" id="hmConfirmTitle">Confirmar acción</h5>
+                <p id="hmConfirmMessage" class="small text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer border-0 justify-content-center gap-2 px-4 pt-1 pb-4">
+                <button type="button" id="hmConfirmCancelBtn" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="hmConfirmOkBtn" class="btn btn-primary btn-sm px-4">Confirmar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Contenedor global de notificaciones Toast -->
+<div id="hmToastContainer" class="toast-container hm-toast-container position-fixed p-3" aria-live="polite" aria-atomic="true"></div>
+
 <script src="<?= htmlspecialchars($baseUrl . '/assets/js/bootstrap.bundle.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script>
+(() => {
+    const toastContainer = document.getElementById('hmToastContainer');
+    const TOAST_META = {
+        success: { icon: 'bi-check-circle-fill',        cls: 'hm-toast-success', title: 'Listo' },
+        danger:  { icon: 'bi-exclamation-triangle-fill', cls: 'hm-toast-danger',  title: 'Error' },
+        error:   { icon: 'bi-exclamation-triangle-fill', cls: 'hm-toast-danger',  title: 'Error' },
+        warning: { icon: 'bi-exclamation-circle-fill',  cls: 'hm-toast-warning', title: 'Atención' },
+        info:    { icon: 'bi-info-circle-fill',         cls: 'hm-toast-info',    title: 'Información' },
+    };
+
+    window.hmToast = function (message, type = 'success', options = {}) {
+        if (!toastContainer || !message) return null;
+        const meta  = TOAST_META[type] || TOAST_META.info;
+        const delay = typeof options.delay === 'number' ? options.delay : (type === 'danger' || type === 'error' ? 5500 : 4000);
+
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast hm-toast ${meta.cls} border-0`;
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        toastEl.setAttribute('aria-atomic', 'true');
+
+        const bodyWrap = document.createElement('div');
+        bodyWrap.className = 'd-flex align-items-center gap-2 p-3';
+
+        const iconEl = document.createElement('i');
+        iconEl.className = `bi ${meta.icon} hm-toast-icon flex-shrink-0`;
+
+        const textEl = document.createElement('div');
+        textEl.className = 'small fw-medium flex-grow-1 min-w-0';
+        textEl.textContent = String(message);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn-close ms-2 flex-shrink-0';
+        closeBtn.setAttribute('data-bs-dismiss', 'toast');
+        closeBtn.setAttribute('aria-label', 'Cerrar');
+
+        bodyWrap.appendChild(iconEl);
+        bodyWrap.appendChild(textEl);
+        bodyWrap.appendChild(closeBtn);
+        toastEl.appendChild(bodyWrap);
+        toastContainer.appendChild(toastEl);
+
+        toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+
+        if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+            const inst = new bootstrap.Toast(toastEl, { autohide: true, delay });
+            inst.show();
+            return inst;
+        }
+        toastEl.classList.add('show');
+        setTimeout(() => toastEl.remove(), delay);
+        return null;
+    };
+
+    // Convertir alertas flash principales de página en notificaciones Toast
+    document.querySelectorAll('main > .alert.alert-success, main > .alert.alert-danger').forEach(alertEl => {
+        if (alertEl.classList.contains('d-none')) return;
+        const msg = (alertEl.textContent || '').trim();
+        if (!msg) return;
+        const isError = alertEl.classList.contains('alert-danger');
+        alertEl.classList.add('d-none');
+        window.hmToast(msg, isError ? 'danger' : 'success');
+    });
+
+    // Modal global de confirmación (reemplaza confirm() del navegador)
+    const confirmModalEl = document.getElementById('hmConfirmModal');
+    const confirmTitleEl = document.getElementById('hmConfirmTitle');
+    const confirmMsgEl   = document.getElementById('hmConfirmMessage');
+    const confirmIconEl  = document.getElementById('hmConfirmIcon');
+    const confirmWrapEl  = document.getElementById('hmConfirmIconWrap');
+    const confirmOkBtn   = document.getElementById('hmConfirmOkBtn');
+    const confirmCancel  = document.getElementById('hmConfirmCancelBtn');
+
+    const CONFIRM_META = {
+        danger:  { btn: 'btn-danger',  icon: 'bi-trash3',                  wrap: 'hm-confirm-icon-danger',  ok: 'Eliminar',   title: 'Confirmar eliminación' },
+        warning: { btn: 'btn-warning', icon: 'bi-exclamation-triangle',    wrap: 'hm-confirm-icon-warning', ok: 'Continuar',  title: 'Confirmar acción' },
+        success: { btn: 'btn-success', icon: 'bi-arrow-counterclockwise',  wrap: 'hm-confirm-icon-success', ok: 'Restablecer',title: 'Confirmar acción' },
+        primary: { btn: 'btn-primary', icon: 'bi-check2-circle',           wrap: 'hm-confirm-icon-primary', ok: 'Guardar',    title: 'Confirmar guardado' },
+    };
+
+    window.hmConfirm = function (opts = {}) {
+        const config = typeof opts === 'string' ? { message: opts } : (opts || {});
+        const variant = CONFIRM_META[config.variant] ? config.variant : 'primary';
+        const meta    = CONFIRM_META[variant];
+
+        if (!confirmModalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
+            return Promise.resolve(window.confirm(config.message || '¿Confirmas esta acción?'));
+        }
+
+        confirmTitleEl.textContent = config.title || meta.title;
+        confirmMsgEl.textContent   = config.message || '¿Deseas continuar con esta acción?';
+        confirmOkBtn.textContent   = config.confirmText || meta.ok;
+        confirmCancel.textContent  = config.cancelText || 'Cancelar';
+        confirmOkBtn.className     = `btn ${meta.btn} btn-sm px-4`;
+        confirmWrapEl.className    = `hm-confirm-icon ${meta.wrap} mx-auto mb-3`;
+        confirmIconEl.className    = `bi ${config.icon || meta.icon}`;
+
+        return new Promise((resolve) => {
+            let resolved = false;
+            const modal = bootstrap.Modal.getOrCreateInstance(confirmModalEl);
+
+            const cleanup = () => {
+                confirmOkBtn.removeEventListener('click', onConfirm);
+                confirmModalEl.removeEventListener('hidden.bs.modal', onHidden);
+                confirmModalEl.removeEventListener('shown.bs.modal', onShown);
+            };
+            const onShown = () => {
+                // Si hay otro modal abierto debajo, elevar el backdrop de este confirmador
+                const backdrops = document.querySelectorAll('.modal-backdrop');
+                if (backdrops.length > 1) {
+                    backdrops[backdrops.length - 1].style.zIndex = '1080';
+                }
+                confirmOkBtn.focus();
+            };
+            const onConfirm = () => {
+                resolved = true;
+                cleanup();
+                modal.hide();
+                resolve(true);
+            };
+            const onHidden = () => {
+                if (!resolved) {
+                    cleanup();
+                    resolve(false);
+                }
+            };
+
+            confirmOkBtn.addEventListener('click', onConfirm);
+            confirmModalEl.addEventListener('hidden.bs.modal', onHidden);
+            confirmModalEl.addEventListener('shown.bs.modal', onShown);
+            modal.show();
+        });
+    };
+
+    // Interceptar botones submit con data-confirm (incluidos los que usan form="...")
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-confirm], input[type="submit"][data-confirm]');
+        if (!btn) return;
+        if (btn.dataset.hmConfirmed === '1') {
+            delete btn.dataset.hmConfirmed;
+            return;
+        }
+        const form = btn.form || btn.closest('form');
+        if (!form) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+            return;
+        }
+
+        window.hmConfirm({
+            title: btn.dataset.confirmTitle || '',
+            message: btn.dataset.confirm || '',
+            confirmText: btn.dataset.confirmOk || '',
+            variant: btn.dataset.confirmVariant || 'danger',
+        }).then((confirmed) => {
+            if (!confirmed) return;
+            btn.dataset.hmConfirmed = '1';
+            form.dataset.hmConfirmed = '1';
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(btn);
+            } else {
+                form.submit();
+            }
+        });
+    }, true);
+
+    // Interceptar formularios con data-confirm
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.dataset.hmConfirmed === '1') {
+            delete form.dataset.hmConfirmed;
+            return;
+        }
+        if (!form.dataset.confirm) return;
+
+        // Si el submitter tiene su propio data-confirm, ya fue manejado por el listener de click
+        if (e.submitter && e.submitter.dataset && e.submitter.dataset.confirm) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+            return;
+        }
+
+        const submitter = e.submitter || null;
+        window.hmConfirm({
+            title: form.dataset.confirmTitle || '',
+            message: form.dataset.confirm || '',
+            confirmText: form.dataset.confirmOk || '',
+            variant: form.dataset.confirmVariant || 'primary',
+        }).then((confirmed) => {
+            if (!confirmed) return;
+            form.dataset.hmConfirmed = '1';
+            if (submitter && typeof form.requestSubmit === 'function') {
+                form.requestSubmit(submitter);
+            } else {
+                form.submit();
+            }
+        });
+    }, true);
+})();
+</script>
 </body>
 </html>

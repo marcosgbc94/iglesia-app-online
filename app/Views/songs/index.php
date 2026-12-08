@@ -5,8 +5,10 @@ $canEdit       = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
 $currentUserId = \App\Core\Auth::id();
 $showDeleted   = !empty($showDeleted) && $isAdmin;
+$showDrafts    = !$showDeleted && !empty($showDrafts) && $canEdit;
 $deletedCount   = (int) ($deletedCount ?? 0);
-$showBulkCol    = !$showDeleted;
+$draftCount     = (int) ($draftCount ?? 0);
+$showBulkCol    = !$showDeleted && !$showDrafts;
 $favoriteMap    = array_flip(array_map('intval', $favoriteIds ?? []));
 $favoritesCount = 0;
 $notesCount     = 0;
@@ -38,6 +40,8 @@ ob_start();
         <h1 class="hm-page-title">
             <?php if ($showDeleted): ?>
                 <i class="bi bi-trash3 me-2 text-danger"></i>Canciones Eliminadas
+            <?php elseif ($showDrafts): ?>
+                <i class="bi bi-file-earmark-text me-2 text-warning-emphasis"></i>Borradores
             <?php else: ?>
                 <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="26" height="26" class="me-2 align-text-bottom" style="object-fit: contain;">Himnario
             <?php endif; ?>
@@ -46,12 +50,18 @@ ob_start();
     </div>
 
     <div class="d-flex flex-wrap align-items-center gap-2">
-        <?php if ($isAdmin): ?>
-            <?php if ($showDeleted): ?>
-                <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a canciones activas">
-                    <i class="bi bi-arrow-left me-1"></i>Ver activas
+        <?php if ($showDeleted || $showDrafts): ?>
+            <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a canciones activas">
+                <i class="bi bi-arrow-left me-1"></i>Ver activas
+            </a>
+        <?php else: ?>
+            <?php if ($canEdit && $draftCount > 0): ?>
+                <a href="<?= htmlspecialchars($baseUrl . '/songs?borradores=1', ENT_QUOTES, 'UTF-8') ?>" class="btn hm-btn-draft btn-sm" title="Ver borradores guardados">
+                    <i class="bi bi-file-earmark-text me-1"></i>Borradores
+                    <span class="badge rounded-pill hm-btn-draft-badge ms-1"><?= $draftCount ?></span>
                 </a>
-            <?php else: ?>
+            <?php endif; ?>
+            <?php if ($isAdmin): ?>
                 <a href="<?= htmlspecialchars($baseUrl . '/songs?eliminadas=1', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-danger btn-sm" title="Ver canciones eliminadas">
                     <i class="bi bi-trash3 me-1"></i>Eliminadas
                     <?php if ($deletedCount > 0): ?>
@@ -127,6 +137,11 @@ ob_start();
         <i class="bi bi-info-circle"></i>
         <span>Estás viendo las canciones eliminadas. Puedes abrir su visor normalmente o presionar <strong>Restablecer</strong> para devolverlas al himnario activo.</span>
     </div>
+<?php elseif ($showDrafts): ?>
+    <div class="alert alert-warning py-2 small d-flex align-items-center gap-2">
+        <i class="bi bi-file-earmark-text"></i>
+        <span>Estos borradores no aparecen en el himnario, buscadores ni estadísticas. Ábrelos para editarlos y presiona <strong>Publicar Canción</strong> cuando estén listos.</span>
+    </div>
 <?php endif; ?>
 
 <?php if (!empty($success)): ?>
@@ -160,7 +175,7 @@ ob_start();
         <!-- Filtro rápido por letra inicial del código, favoritos y notas -->
         <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código, favoritos o notas">
             <button type="button" class="hm-letter-btn hm-letter-all active" data-letter="">Todas</button>
-            <?php if (!$showDeleted): ?>
+            <?php if (!$showDeleted && !$showDrafts): ?>
                 <button type="button"
                         id="btnFilterFavorites"
                         class="hm-letter-btn hm-letter-fav"
@@ -223,7 +238,7 @@ ob_start();
                     <?php if (empty($songs)): ?>
                         <tr>
                             <td colspan="<?= $showBulkCol ? 8 : 7 ?>" class="text-center text-muted py-4">
-                                <?= $showDeleted ? 'No hay canciones eliminadas.' : 'No hay canciones registradas aún.' ?>
+                                <?= $showDeleted ? 'No hay canciones eliminadas.' : ($showDrafts ? 'No hay borradores guardados.' : 'No hay canciones registradas aún.') ?>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -261,12 +276,34 @@ ob_start();
                                     </td>
                                 <?php endif; ?>
                                 <td class="hm-col-title">
-                                    <div class="fw-semibold">
+                                    <div class="fw-semibold d-flex flex-wrap align-items-center gap-1">
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
                                            class="hm-song-title-link text-decoration-none"
                                            title="Abrir presentación">
                                             <span><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
                                         </a>
+                                        <?php if ((int) ($s['borrador'] ?? 0) === 1): ?>
+                                            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal" style="font-size: 0.68rem;">
+                                                <i class="bi bi-file-earmark-text me-1"></i>Borrador
+                                            </span>
+                                            <?php if ($isAdmin): ?>
+                                                <?php
+                                                $draftOwnerName  = trim((string) ($s['creado_por_nombre'] ?? ''));
+                                                $draftOwnerUser  = trim((string) ($s['creado_por_usuario'] ?? ''));
+                                                $draftOwnerLabel = $draftOwnerName !== ''
+                                                    ? ($draftOwnerUser !== '' ? "{$draftOwnerName} (@{$draftOwnerUser})" : $draftOwnerName)
+                                                    : ($draftOwnerUser !== '' ? "@{$draftOwnerUser}" : 'Sin usuario');
+                                                ?>
+                                                <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal" style="font-size: 0.68rem;" title="Propietario del borrador">
+                                                    <i class="bi bi-person me-1"></i><?= htmlspecialchars($draftOwnerLabel, ENT_QUOTES, 'UTF-8') ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                        <?php if ((int) ($s['visible'] ?? 1) === 0): ?>
+                                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border fw-normal" style="font-size: 0.68rem;" title="Solo visible para el creador y el Administrador">
+                                                <i class="bi bi-eye-slash me-1"></i>Oculta
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                     <div class="d-md-none hm-song-mobile-meta mt-1">
                                         <?php if (!empty($s['tono'])): ?>
@@ -325,7 +362,7 @@ ob_start();
                                 </td>
                                 <td class="text-end text-nowrap">
                                     <div class="d-inline-flex align-items-center gap-1">
-                                        <?php if (!$showDeleted): ?>
+                                        <?php if (!$showDeleted && !$showDrafts): ?>
                                             <button type="button"
                                                     class="hm-back-btn hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
                                                     data-fav-song-id="<?= (int) $s['id'] ?>"
@@ -340,7 +377,10 @@ ob_start();
                                                     form="restoreForm_<?= (int) $s['id'] ?>"
                                                     class="btn btn-success btn-sm"
                                                     title="Restablecer canción al himnario activo"
-                                                    onclick="return confirm('¿Restablecer esta canción al himnario activo?');">
+                                                    data-confirm="¿Restablecer esta canción al himnario activo?"
+                                                    data-confirm-title="Restablecer canción"
+                                                    data-confirm-ok="Restablecer"
+                                                    data-confirm-variant="success">
                                                 <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
                                             </button>
                                         <?php else: ?>
@@ -357,7 +397,10 @@ ob_start();
                                                         form="deleteForm_<?= (int) $s['id'] ?>"
                                                         class="hm-back-btn hm-back-btn-danger"
                                                         title="Eliminar" aria-label="Eliminar"
-                                                        onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
+                                                        data-confirm="¿Seguro que deseas eliminar esta canción?"
+                                                        data-confirm-title="Eliminar canción"
+                                                        data-confirm-ok="Eliminar"
+                                                        data-confirm-variant="danger">
                                                     <i class="bi bi-trash"></i>
                                                 </button>
                                             <?php endif; ?>

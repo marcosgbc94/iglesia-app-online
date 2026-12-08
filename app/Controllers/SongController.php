@@ -19,17 +19,30 @@ final class SongController extends Controller
 
         $service      = new SongService();
         $isAdmin      = Auth::hasRole(['Administrador']);
+        $canEdit      = Auth::hasRole(['Administrador', 'Editor']);
         $showDeleted  = $isAdmin && (($_GET['eliminadas'] ?? '') === '1');
+        $showDrafts   = !$showDeleted && $canEdit && (($_GET['borradores'] ?? '') === '1');
         $deletedCount = $isAdmin ? $service->countDeletedSongs() : 0;
-        $favoriteIds  = $showDeleted ? [] : $service->getUserFavoriteSongIds((int) Auth::id());
+        $draftCount   = $canEdit ? $service->countDraftSongs() : 0;
+        $favoriteIds  = ($showDeleted || $showDrafts) ? [] : $service->getUserFavoriteSongIds((int) Auth::id());
+
+        $songs = $showDeleted
+            ? $service->listDeletedSongs()
+            : ($showDrafts ? $service->listDraftSongs() : $service->listSongs());
+
+        $pageTitle = $showDeleted
+            ? 'Canciones Eliminadas'
+            : ($showDrafts ? 'Borradores' : 'Himnario');
 
         $this->view('songs/index', [
-            'title'        => $showDeleted ? 'Canciones Eliminadas' : 'Himnario',
+            'title'        => $pageTitle,
             'user'         => Auth::user(),
-            'songs'        => $showDeleted ? $service->listDeletedSongs() : $service->listSongs(),
+            'songs'        => $songs,
             'favoriteIds'  => $favoriteIds,
             'showDeleted'  => $showDeleted,
+            'showDrafts'   => $showDrafts,
             'deletedCount' => $deletedCount,
+            'draftCount'   => $draftCount,
             'success'      => $this->pullFlash('flash_success'),
             'error'        => $this->pullFlash('flash_error'),
         ]);
@@ -103,9 +116,12 @@ final class SongController extends Controller
         try {
             $service = new SongService();
             $service->createSong($_POST, Auth::id());
+            $isDraft = (($_POST['save_mode'] ?? '') === 'draft');
 
-            $_SESSION['flash_success'] = 'Canción registrada correctamente.';
-            $this->redirect('/songs');
+            $_SESSION['flash_success'] = $isDraft
+                ? 'Borrador guardado correctamente.'
+                : 'Canción registrada correctamente.';
+            $this->redirect($isDraft ? '/songs?borradores=1' : '/songs');
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect('/songs/create');
@@ -150,11 +166,21 @@ final class SongController extends Controller
         $songId = (int) $id;
 
         try {
-            $service = new SongService();
+            $service  = new SongService();
+            $existing = $service->getSongForEdit($songId);
+            $wasDraft = (int) ($existing['borrador'] ?? 0) === 1;
+            $stayDraft = $wasDraft && (($_POST['save_mode'] ?? '') === 'draft');
+
             $service->updateSong($songId, $_POST, Auth::id());
 
-            $_SESSION['flash_success'] = 'Canción actualizada (nueva versión guardada).';
-            $this->redirect('/songs');
+            if ($wasDraft && !$stayDraft) {
+                $_SESSION['flash_success'] = 'Canción publicada correctamente en el himnario.';
+            } elseif ($stayDraft) {
+                $_SESSION['flash_success'] = 'Borrador actualizado correctamente.';
+            } else {
+                $_SESSION['flash_success'] = 'Canción actualizada (nueva versión guardada).';
+            }
+            $this->redirect($stayDraft ? '/songs?borradores=1' : '/songs');
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect("/songs/edit/{$songId}");

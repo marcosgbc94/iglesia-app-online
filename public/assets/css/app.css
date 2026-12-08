@@ -2592,3 +2592,156 @@ body {
     background-color: rgba(16, 185, 129, 0.16);
     border-left-color: #10b981;
 }
+
+/* Modal global de confirmación */
+.hm-confirm-modal {
+    z-index: 1085;
+}
+
+.hm-confirm-content {
+    border-radius: 16px;
+}
+
+.hm-confirm-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+}
+
+.hm-confirm-icon-primary {
+    background-color: var(--hm-primary-soft);
+    color: var(--hm-primary);
+}
+
+.hm-confirm-icon-danger {
+    background-color: rgba(220, 38, 38, 0.12);
+    color: #dc2626;
+}
+
+.hm-confirm-icon-warning {
+    background-color: rgba(245, 158, 11, 0.15);
+    color: #d97706;
+}
+
+.hm-confirm-icon-success {
+    background-color: rgba(16, 185, 129, 0.14);
+    color: #059669;
+}
+
+[data-bs-theme="dark"] .hm-confirm-icon-danger {
+    background-color: rgba(248, 113, 113, 0.16);
+    color: #f87171;
+}
+
+[data-bs-theme="dark"] .hm-confirm-icon-warning {
+    background-color: rgba(251, 191, 36, 0.16);
+    color: #fbbf24;
+}
+
+[data-bs-theme="dark"] .hm-confirm-icon-success {
+    background-color: rgba(52, 211, 153, 0.16);
+    color: #34d399;
+}
+
+/* Notificaciones Toast flotantes */
+.hm-toast-container {
+    top: 68px;
+    right: 0;
+    z-index: 1090;
+    max-width: 380px;
+    width: 100%;
+    pointer-events: none;
+}
+
+.hm-toast {
+    pointer-events: auto;
+    border-radius: 12px;
+    background-color: var(--hm-surface);
+    color: var(--hm-ink);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+    border-left: 4px solid var(--hm-primary) !important;
+    overflow: hidden;
+}
+
+.hm-toast-icon {
+    font-size: 1.1rem;
+}
+
+.hm-toast-success {
+    border-left-color: #10b981 !important;
+}
+
+.hm-toast-success .hm-toast-icon {
+    color: #10b981;
+}
+
+.hm-toast-danger {
+    border-left-color: #ef4444 !important;
+}
+
+.hm-toast-danger .hm-toast-icon {
+    color: #ef4444;
+}
+
+.hm-toast-warning {
+    border-left-color: #f59e0b !important;
+}
+
+.hm-toast-warning .hm-toast-icon {
+    color: #f59e0b;
+}
+
+.hm-toast-info {
+    border-left-color: #3b82f6 !important;
+}
+
+.hm-toast-info .hm-toast-icon {
+    color: #3b82f6;
+}
+
+[data-bs-theme="dark"] .hm-toast {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Botón de borradores (ámbar suave y legible en modo claro y oscuro) */
+.hm-btn-draft {
+    color: #92400e;
+    border: 1px solid #fcd34d;
+    background-color: #fffbeb;
+}
+
+.hm-btn-draft:hover,
+.hm-btn-draft:focus-visible {
+    color: #78350f;
+    border-color: #f59e0b;
+    background-color: #fef3c7;
+}
+
+.hm-btn-draft .hm-btn-draft-badge {
+    background-color: #fde68a;
+    color: #78350f;
+}
+
+[data-bs-theme="dark"] .hm-btn-draft {
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.42);
+    background-color: rgba(217, 119, 6, 0.14);
+}
+
+[data-bs-theme="dark"] .hm-btn-draft:hover,
+[data-bs-theme="dark"] .hm-btn-draft:focus-visible {
+    color: #fde68a;
+    border-color: rgba(245, 158, 11, 0.62);
+    background-color: rgba(217, 119, 6, 0.24);
+}
+
+[data-bs-theme="dark"] .hm-btn-draft .hm-btn-draft-badge {
+    background-color: rgba(245, 158, 11, 0.28);
+    color: #fef3c7;
+}

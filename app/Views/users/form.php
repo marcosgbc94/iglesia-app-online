@@ -29,7 +29,11 @@ ob_start();
 <div class="row g-4">
     <!-- Formulario principal de datos y rol -->
     <div class="<?= $isEdit ? 'col-lg-7' : 'col-12' ?>">
-        <form action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userMainForm">
+        <form action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userMainForm"
+              data-confirm="<?= $isEdit ? '¿Guardar los cambios de este usuario?' : '¿Crear este nuevo usuario en el sistema?' ?>"
+              data-confirm-title="<?= $isEdit ? 'Guardar cambios' : 'Crear usuario' ?>"
+              data-confirm-ok="<?= $isEdit ? 'Guardar' : 'Crear' ?>"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
                 <i class="bi bi-person-vcard me-2 text-primary"></i>Información de la Cuenta
@@ -136,7 +140,11 @@ ob_start();
     <!-- Tarjeta lateral exclusiva en modo edición: reseteo de clave -->
     <?php if ($isEdit): ?>
         <div class="col-lg-5">
-            <form action="<?= htmlspecialchars($baseUrl . '/users/reset-password/' . $editUser['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userResetPwdForm">
+            <form action="<?= htmlspecialchars($baseUrl . '/users/reset-password/' . $editUser['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userResetPwdForm"
+                  data-confirm="¿Restablecer la contraseña de este usuario?"
+                  data-confirm-title="Restablecer contraseña"
+                  data-confirm-ok="Restablecer"
+                  data-confirm-variant="warning">
                 <?= \App\Core\Csrf::field() ?>
                 <div class="card-header fw-semibold">
                     <i class="bi bi-key me-2 text-warning"></i>Restablecer Contraseña

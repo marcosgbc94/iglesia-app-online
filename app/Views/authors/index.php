@@ -26,7 +26,11 @@ ob_start();
                 <span>Nuevo Autor / Intérprete</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST">
+                <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+                      data-confirm="¿Registrar este nuevo autor o intérprete?"
+                      data-confirm-title="Guardar autor"
+                      data-confirm-ok="Guardar"
+                      data-confirm-variant="primary">
                     <?= \App\Core\Csrf::field() ?>
                     <div class="mb-3">
                         <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
@@ -101,7 +105,10 @@ ob_start();
 
                                             <form action="<?= htmlspecialchars($baseUrl . '/authors/delete/' . $a['id'], ENT_QUOTES, 'UTF-8') ?>"
                                                   method="POST" class="d-inline"
-                                                  onsubmit="return confirm('¿Eliminar este autor o intérprete?');">
+                                                  data-confirm="¿Seguro que deseas eliminar este autor o intérprete?"
+                                                  data-confirm-title="Eliminar autor"
+                                                  data-confirm-ok="Eliminar"
+                                                  data-confirm-variant="danger">
                                                   <?= \App\Core\Csrf::field() ?>
                                                 <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
                                                     <i class="bi bi-trash"></i>
@@ -125,7 +132,11 @@ ob_start();
 <!-- Modal Edición -->
 <div class="modal fade" id="editAuthorModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form id="editAuthorForm" method="POST" class="modal-content">
+        <form id="editAuthorForm" method="POST" class="modal-content"
+              data-confirm="¿Guardar los cambios de este autor o intérprete?"
+              data-confirm-title="Guardar cambios"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold">Editar Autor / Intérprete</h5>
