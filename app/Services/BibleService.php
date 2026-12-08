@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\TextFormat;
 use App\Repositories\BibleRepository;
 use RuntimeException;
 
@@ -93,7 +94,7 @@ final class BibleService
         foreach ($rawVerses as $vIdx => $v) {
             $verses[] = [
                 'number'  => $vIdx + 1,
-                'title'   => trim((string) ($v['title'] ?? '')),
+                'title'   => $this->cleanVerseTitle((string) ($v['title'] ?? '')),
                 'content' => trim((string) ($v['content'] ?? '')),
             ];
         }
@@ -105,6 +106,81 @@ final class BibleService
             'book_name'  => $bookName,
             'chapter'    => $chapterIndex + 1,
             'verses'     => $verses,
+        ];
+    }
+
+    public function searchVerses(string $code, string $query, int $limit = 250): array
+    {
+        $cleanQuery = trim($query);
+        if (mb_strlen($cleanQuery, 'UTF-8') < 2) {
+            return [
+                'bible_code' => $code,
+                'bible_name' => '',
+                'query'      => $cleanQuery,
+                'total'      => 0,
+                'truncated'  => false,
+                'results'    => [],
+            ];
+        }
+
+        $meta      = $this->loadBibleJson($code);
+        $normQuery = TextFormat::normalizeForSearch($cleanQuery);
+        $books     = $meta['data']['books'] ?? [];
+        $results   = [];
+        $total     = 0;
+
+        foreach ($books as $bIdx => $book) {
+            $bookName = $this->formatBookName((string) ($book['name'] ?? ''));
+            $chapters = $book['chapters'] ?? [];
+            if (!is_array($chapters)) {
+                continue;
+            }
+
+            foreach ($chapters as $cIdx => $chapter) {
+                $rawVerses = $chapter['verses'] ?? [];
+                if (!is_array($rawVerses)) {
+                    continue;
+                }
+
+                foreach ($rawVerses as $vIdx => $v) {
+                    $rawTitle = $this->cleanVerseTitle((string) ($v['title'] ?? ''));
+                    $plain    = trim(html_entity_decode(strip_tags((string) ($v['content'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+                    $inTitle = $rawTitle !== '' && str_contains(TextFormat::normalizeForSearch($rawTitle), $normQuery);
+                    $inVerse = $plain !== '' && str_contains(TextFormat::normalizeForSearch($plain), $normQuery);
+
+                    if (!$inTitle && !$inVerse) {
+                        continue;
+                    }
+
+                    $total++;
+                    if (count($results) < $limit) {
+                        $snippet = mb_strlen($plain, 'UTF-8') > 220
+                            ? mb_substr($plain, 0, 220, 'UTF-8') . '…'
+                            : $plain;
+                        $results[] = [
+                            'book_index'    => (int) $bIdx,
+                            'book_name'     => $bookName,
+                            'chapter_index' => (int) $cIdx,
+                            'chapter'       => (int) $cIdx + 1,
+                            'verse_index'   => (int) $vIdx,
+                            'verse_number'  => (int) $vIdx + 1,
+                            'title'         => $rawTitle,
+                            'snippet'       => $snippet,
+                            'matched_in'    => ($inTitle && $inVerse) ? 'both' : ($inTitle ? 'title' : 'verse'),
+                        ];
+                    }
+                }
+            }
+        }
+
+        return [
+            'bible_code' => $meta['record']['codigo'],
+            'bible_name' => $meta['record']['nombre'],
+            'query'      => $cleanQuery,
+            'total'      => $total,
+            'truncated'  => $total > $limit,
+            'results'    => $results,
         ];
     }
 
@@ -136,6 +212,17 @@ final class BibleService
             'record' => $record,
             'data'   => $decoded,
         ];
+    }
+
+    private function cleanVerseTitle(string $rawTitle): string
+    {
+        $withSep = (string) preg_replace('/<br\s*\/?>|<\/?(?:span|p|div)\b[^>]*>/i', "\n", $rawTitle);
+        $plain   = html_entity_decode(strip_tags($withSep), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $parts   = array_values(array_filter(
+            array_map(static fn(string $p): string => trim((string) preg_replace('/\s+/u', ' ', $p)), explode("\n", $plain)),
+            static fn(string $p): bool => $p !== ''
+        ));
+        return implode(' · ', $parts);
     }
 
     private function formatBookName(string $name): string

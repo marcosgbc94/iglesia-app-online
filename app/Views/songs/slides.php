@@ -1,11 +1,12 @@
 <?php
 $scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$isAdmin       = \App\Core\Auth::hasRole(['Administrador']);
-$currentUserId = \App\Core\Auth::id();
-$isOwner       = $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
-$isDeletedSong = (int) ($song['vigencia'] ?? 1) === 0 || (int) ($song['activo'] ?? 1) === 0;
-$canEdit       = !$isDeletedSong && \App\Core\Auth::hasRole(['Administrador', 'Editor']) && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin || $isOwner);
+$isAdmin         = \App\Core\Auth::hasRole(['Administrador']);
+$canViewSongInfo = \App\Core\Auth::hasRole(['Administrador', 'Editor']);
+$currentUserId   = \App\Core\Auth::id();
+$isOwner         = $currentUserId !== null && (int) ($song['usuario_cre'] ?? 0) === $currentUserId;
+$isDeletedSong   = (int) ($song['vigencia'] ?? 1) === 0 || (int) ($song['activo'] ?? 1) === 0;
+$canEdit         = !$isDeletedSong && $canViewSongInfo && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin || $isOwner);
 $config     = $projectorConfig ?? [
     'bg_color'   => '#0f172a',
     'text_color' => '#f8fafc',
@@ -51,35 +52,45 @@ if ($isDeletedSong) {
     $breadcrumbs[] = ['label' => 'Eliminadas', 'url' => $baseUrl . '/songs?eliminadas=1'];
 }
 $breadcrumbs[] = ['label' => $formattedTitle, 'url' => null];
+$backUrl       = $baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs');
+$backTitle     = 'Volver';
 ob_start();
 ?>
 
-<!-- Botón Volver arriba a la izquierda -->
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . ($isDeletedSong ? '/songs?eliminadas=1' : '/songs'), ENT_QUOTES, 'UTF-8') ?>"
-       class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
-
 <!-- Encabezado y acciones -->
-<div class="hm-page-header">
-    <div>
+<?php
+$headerSubParts = [];
+if (!empty($song['tipo_nombre'])) {
+    $headerSubParts[] = (string) $song['tipo_nombre'];
+}
+if (!empty($song['pagina'])) {
+    $headerSubParts[] = 'Pág. ' . (int) $song['pagina'];
+}
+if (!empty($song['numero'])) {
+    $headerSubParts[] = 'N° ' . (int) $song['numero'];
+}
+?>
+<div class="hm-page-header flex-nowrap align-items-start align-items-md-center">
+    <div class="min-w-0 flex-grow-1">
         <h1 class="hm-page-title d-flex flex-wrap align-items-center gap-2">
-            <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
             <span><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
             <?php if (!empty($song['tono'])): ?>
-                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fs-6 fw-medium">
+                <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-medium" style="font-size: 0.72rem;">
                     Tono: <?= htmlspecialchars($song['tono'], ENT_QUOTES, 'UTF-8') ?>
                 </span>
             <?php endif; ?>
             <?php if ($isMix): ?>
-                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6">MIX</span>
+                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-medium" style="font-size: 0.72rem;">MIX</span>
             <?php endif; ?>
             <?php if ($isDeletedSong): ?>
-                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fs-6">Eliminada</span>
+                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fw-medium" style="font-size: 0.72rem;">Eliminada</span>
             <?php endif; ?>
         </h1>
+        <?php if (!empty($headerSubParts)): ?>
+            <div class="text-muted small mt-1">
+                <?= htmlspecialchars(implode(' · ', $headerSubParts), ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
         <?php if (!empty($song['tags']) && is_array($song['tags'])): ?>
             <div class="d-flex flex-wrap align-items-center gap-1 mt-2" aria-label="Tópicos de la canción">
                 <?php foreach ($song['tags'] as $tg): ?>
@@ -92,10 +103,10 @@ ob_start();
         <?php endif; ?>
     </div>
 
-    <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
         <button type="button"
                 id="btnCopyFullSong"
-                class="btn btn-outline-secondary btn-sm"
+                class="hm-back-btn d-none d-md-inline-flex"
                 title="Copiar alabanza completa al portapapeles"
                 aria-label="Copiar alabanza completa">
             <i class="bi bi-clipboard"></i>
@@ -103,7 +114,7 @@ ob_start();
         <?php if (!$isDeletedSong): ?>
             <button type="button"
                     id="btnToggleSlideFavorite"
-                    class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
+                    class="hm-back-btn d-none d-md-inline-flex <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
                     aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>"
                     title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>"
                     aria-label="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
@@ -121,18 +132,43 @@ ob_start();
         <?php endif; ?>
         <?php if ($canEdit): ?>
             <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
-               class="btn btn-primary btn-sm"
+               class="hm-back-btn hm-back-btn-primary d-none d-md-inline-flex"
                title="Editar canción" aria-label="Editar canción">
                 <i class="bi bi-pencil-square"></i>
             </a>
         <?php endif; ?>
         <div class="dropdown">
-            <button type="button" class="btn btn-outline-secondary btn-sm"
+            <button type="button" class="hm-back-btn"
                     data-bs-toggle="dropdown" aria-expanded="false"
                     title="Más opciones" aria-label="Más opciones">
                 <i class="bi bi-three-dots-vertical"></i>
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                <li class="d-md-none">
+                    <button type="button" id="btnCopyFullSongMobile" class="dropdown-item">
+                        <i class="bi bi-clipboard me-2 text-secondary"></i>Copiar alabanza
+                    </button>
+                </li>
+                <?php if (!$isDeletedSong): ?>
+                    <li class="d-md-none">
+                        <button type="button"
+                                id="btnToggleSlideFavoriteMobile"
+                                class="dropdown-item"
+                                aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>">
+                            <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill text-danger' : 'bi-heart text-secondary' ?> me-2"></i>
+                            <span class="hm-fav-mobile-label"><?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?></span>
+                        </button>
+                    </li>
+                <?php endif; ?>
+                <?php if ($canEdit): ?>
+                    <li class="d-md-none">
+                        <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+                           class="dropdown-item">
+                            <i class="bi bi-pencil-square me-2 text-primary"></i>Editar canción
+                        </a>
+                    </li>
+                <?php endif; ?>
+                <li class="d-md-none"><hr class="dropdown-divider"></li>
                 <li>
                     <a href="<?= htmlspecialchars($baseUrl . '/songs/export-pdf/' . $song['id'], ENT_QUOTES, 'UTF-8') ?>"
                        class="dropdown-item">
@@ -159,10 +195,12 @@ ob_start();
                             <i class="bi bi-filetype-js me-2 text-success"></i>Descargar .js
                         </a>
                     </li>
+                <?php endif; ?>
+                <?php if ($canViewSongInfo): ?>
                     <li><hr class="dropdown-divider"></li>
                     <li>
-                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#songAuditModal">
-                            <i class="bi bi-shield-check me-2 text-primary"></i>Información de auditoría
+                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#songInfoModal">
+                            <i class="bi bi-info-circle me-2 text-primary"></i>Información de la canción
                         </button>
                     </li>
                 <?php endif; ?>
@@ -171,14 +209,14 @@ ob_start();
     </div>
 </div>
 
-<!-- Selector de modo: Vista Simple / Presentación -->
-<div class="d-flex justify-content-center mb-3">
-    <div class="btn-group btn-group-sm hm-view-mode-switch" role="group" aria-label="Modo de visualización">
-        <button type="button" id="btnModeSimple" class="btn btn-outline-primary flex-fill flex-sm-grow-0" aria-pressed="false" title="Vista simple (texto completo)">
-            <i class="bi bi-file-text me-1"></i>Vista Simple
+<!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil) -->
+<div class="d-flex justify-content-end mb-3">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Modo de visualización">
+        <button type="button" id="btnModeSimple" class="btn btn-outline-dark hm-mode-btn" aria-pressed="false" title="Vista simple (texto completo)" aria-label="Vista simple">
+            <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span>
         </button>
-        <button type="button" id="btnModePresentation" class="btn btn-primary flex-fill flex-sm-grow-0" aria-pressed="true" title="Modo presentación (diapositivas)">
-            <i class="bi bi-easel me-1"></i>Presentación
+        <button type="button" id="btnModePresentation" class="btn btn-dark hm-mode-btn" aria-pressed="true" title="Modo presentación (diapositivas)" aria-label="Modo presentación">
+            <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span>
         </button>
     </div>
 </div>
@@ -268,7 +306,7 @@ if ($simpleAuthors !== '') {
                 <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <button type="button" id="btnLocateCurrentSlide" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Ir a la diapositiva actual" aria-label="Ir a la diapositiva actual">
-                        <i class="bi bi-geo-alt"></i>
+                        <i class="bi bi-crosshair"></i>
                     </button>
                     <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
                 </div>
@@ -335,12 +373,6 @@ if ($simpleAuthors !== '') {
                         <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
                                value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
                                title="Elegir color de fondo">
-                        <div class="d-flex align-items-center gap-1">
-                            <button type="button" class="hm-color-dot" data-bg="#0f172a" data-text="#f8fafc" data-accent="#fbbf24" style="background:#0f172a;" title="Azul noche"></button>
-                            <button type="button" class="hm-color-dot" data-bg="#000000" data-text="#ffffff" data-accent="#fbbf24" style="background:#000000;" title="Negro puro"></button>
-                            <button type="button" class="hm-color-dot" data-bg="#1e3a8a" data-text="#f8fafc" data-accent="#fbbf24" style="background:#1e3a8a;" title="Azul profundo"></button>
-                            <button type="button" class="hm-color-dot border" data-bg="#ffffff" data-text="#0f172a" data-accent="#4f46e5" style="background:#ffffff;" title="Fondo claro"></button>
-                        </div>
                     </div>
 
                     <!-- Color de texto -->
@@ -362,7 +394,7 @@ if ($simpleAuthors !== '') {
                     <!-- Fuente del visor -->
                     <div class="d-flex align-items-center gap-2">
                         <label for="fontFamilySelect" class="small fw-semibold text-muted mb-0">Fuente</label>
-                        <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 165px;" title="Elegir fuente de letra del visor">
+                        <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 155px;" title="Elegir fuente de letra del visor">
                             <option value="system">Sistema</option>
                             <option value="arial">Arial</option>
                             <option value="verdana">Verdana</option>
@@ -378,14 +410,32 @@ if ($simpleAuthors !== '') {
 
                     <!-- Tamaño base de fuente -->
                     <div class="d-flex align-items-center gap-2">
-                        <span class="small fw-semibold text-muted">Tamaño</span>
-                        <button type="button" id="btnFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Disminuir tamaño base" aria-label="Disminuir tamaño">
-                            <i class="bi bi-dash"></i>
-                        </button>
-                        <span id="fontSizeLabel" class="small fw-bold font-monospace" style="min-width: 44px; text-align: center;"><?= (int) $config['font_size'] ?>px</span>
-                        <button type="button" id="btnFontUp" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Aumentar tamaño base" aria-label="Aumentar tamaño">
-                            <i class="bi bi-plus"></i>
-                        </button>
+                        <label for="fontSizeSelect" class="small fw-semibold text-muted mb-0">Tamaño</label>
+                        <select id="fontSizeSelect" class="form-select form-select-sm" style="width: auto;" title="Elegir tamaño base de letra">
+                            <?php
+                            $songDefaultFont = (int) $config['font_size'];
+                            $fontSizeOptions = [24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 88, 96, 108, 120, 132, 140];
+                            if (!in_array($songDefaultFont, $fontSizeOptions, true)) {
+                                $fontSizeOptions[] = $songDefaultFont;
+                                sort($fontSizeOptions);
+                            }
+                            foreach ($fontSizeOptions as $fsOpt):
+                            ?>
+                                <option value="<?= $fsOpt ?>" <?= $fsOpt === $songDefaultFont ? 'selected' : '' ?>><?= $fsOpt ?>px</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Sombra y Negrita -->
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
+                            <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
+                            <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+                        </div>
                     </div>
 
                     <!-- Restablecer a valores de BD -->
@@ -398,19 +448,10 @@ if ($simpleAuthors !== '') {
     </div>
 </div>
 
-<?php if ($isAdmin): ?>
+<?php if ($canViewSongInfo): ?>
 <?php
-$formatAuditDate = static function (?string $rawDate): string {
-    $raw = trim((string) $rawDate);
-    if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
-        return '—';
-    }
-    $ts = strtotime($raw);
-    if ($ts === false) {
-        return $raw;
-    }
-    return strlen($raw) > 10 ? date('d/m/Y H:i', $ts) : date('d/m/Y', $ts);
-};
+$createdRel   = \App\Core\TextFormat::relativeTime($song['fecha_cre'] ?? null);
+$modifiedRel  = \App\Core\TextFormat::relativeTime($song['fecha_mod'] ?? null);
 $creatorName  = trim((string) ($song['creado_por_nombre'] ?? ''));
 $creatorUser  = trim((string) ($song['creado_por_usuario'] ?? ''));
 $creatorLabel = $creatorName !== ''
@@ -424,65 +465,133 @@ $modifierLabel = $modifierName !== ''
     ? ($modifierUser !== '' ? "{$modifierName} (@{$modifierUser})" : $modifierName)
     : ($modifierUser !== '' ? "@{$modifierUser}" : 'No registrado');
 ?>
-<div class="modal fade" id="songAuditModal" tabindex="-1" aria-labelledby="songAuditModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade" id="songInfoModal" tabindex="-1" aria-labelledby="songInfoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title h6 fw-bold" id="songAuditModalLabel">
-                    <i class="bi bi-shield-check me-2 text-primary"></i>Auditoría de la Canción
+                <h5 class="modal-title h6 fw-bold" id="songInfoModalLabel">
+                    <i class="bi bi-info-circle me-2 text-primary"></i>Información de la Canción
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <span class="hm-code-badge"><?= htmlspecialchars($song['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="fw-semibold small"><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary ms-auto">v<?= (int) ($song['version'] ?? 1) ?></span>
-                </div>
+                <div class="row g-3">
+                    <!-- Contenedor 1: Datos generales de la canción -->
+                    <div class="col-md-6">
+                        <div class="border rounded-3 overflow-hidden h-100">
+                            <div class="px-3 py-2 border-bottom bg-light bg-opacity-50 small fw-bold text-uppercase text-muted">
+                                <i class="bi bi-music-note-beamed me-1 text-primary"></i>Datos de la Canción
+                            </div>
+                            <div class="list-group list-group-flush small">
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Código</span>
+                                    <span class="fw-semibold font-monospace text-end"><?= htmlspecialchars((string) ($song['codigo'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Título</span>
+                                    <span class="fw-semibold text-end"><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Tipo</span>
+                                    <span class="fw-semibold text-end"><?= htmlspecialchars((string) ($song['tipo_nombre'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Tono</span>
+                                    <span class="fw-semibold text-end"><?= !empty($song['tono']) ? htmlspecialchars((string) $song['tono'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted fw-normal">—</span>' ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Autor / Intérprete</span>
+                                    <span class="fw-semibold text-end"><?= $simpleAuthors !== '' ? htmlspecialchars($simpleAuthors, ENT_QUOTES, 'UTF-8') : '<span class="text-muted fw-normal">—</span>' ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Página</span>
+                                    <span class="fw-semibold text-end"><?= !empty($song['pagina']) ? (int) $song['pagina'] : '<span class="text-muted fw-normal">—</span>' ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">N° Himnario</span>
+                                    <span class="fw-semibold text-end"><?= !empty($song['numero']) ? (int) $song['numero'] : '<span class="text-muted fw-normal">—</span>' ?></span>
+                                </div>
+                                <?php if (!empty($song['tags']) && is_array($song['tags'])): ?>
+                                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                        <span class="text-muted">Tags</span>
+                                        <span class="d-flex flex-wrap justify-content-end gap-1">
+                                            <?php foreach ($song['tags'] as $tg): ?>
+                                                <?php $tagBadgeCls = \App\Repositories\TagRepository::badgeClasses($tg['color'] ?? 'primary'); ?>
+                                                <span class="badge rounded-pill <?= $tagBadgeCls ?> fw-normal">#<?= htmlspecialchars((string) $tg['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php endforeach; ?>
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($song['obs'])): ?>
+                                    <div class="list-group-item">
+                                        <div class="text-muted mb-1">Observaciones</div>
+                                        <div class="text-dark"><?= htmlspecialchars((string) $song['obs'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
 
-                <div class="list-group list-group-flush small border rounded-3">
-                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
-                        <span class="text-muted"><i class="bi bi-person-plus me-1"></i>Creado por</span>
-                        <span class="fw-semibold text-end"><?= htmlspecialchars($creatorLabel, ENT_QUOTES, 'UTF-8') ?></span>
-                    </div>
-                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
-                        <span class="text-muted"><i class="bi bi-calendar-plus me-1"></i>Fecha de creación</span>
-                        <span class="fw-semibold text-end"><?= htmlspecialchars($formatAuditDate($song['fecha_cre'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
-                    </div>
-                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
-                        <span class="text-muted"><i class="bi bi-pencil-square me-1"></i>Última modificación</span>
-                        <?php if ($hasModified): ?>
-                            <span class="fw-semibold text-end">
-                                <?= htmlspecialchars($modifierLabel, ENT_QUOTES, 'UTF-8') ?><br>
-                                <span class="text-muted fw-normal"><?= htmlspecialchars($formatAuditDate($song['fecha_mod'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
-                            </span>
-                        <?php else: ?>
-                            <span class="text-muted fst-italic text-end">Sin modificaciones</span>
-                        <?php endif; ?>
-                    </div>
-                    <?php if (array_key_exists('vistas', $song)): ?>
-                        <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-                            <span class="text-muted"><i class="bi bi-eye me-1"></i>Vistas registradas</span>
-                            <span class="fw-semibold"><?= number_format((int) ($song['vistas'] ?? 0)) ?></span>
+                    <!-- Contenedor 2: Datos de auditoría -->
+                    <div class="col-md-6">
+                        <div class="border rounded-3 overflow-hidden h-100">
+                            <div class="px-3 py-2 border-bottom bg-light bg-opacity-50 small fw-bold text-uppercase text-muted">
+                                <i class="bi bi-shield-check me-1 text-primary"></i>Auditoría
+                            </div>
+                            <div class="list-group list-group-flush small">
+                                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                    <span class="text-muted">Versión</span>
+                                    <span class="fw-semibold">v<?= (int) ($song['version'] ?? 1) ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Creado por</span>
+                                    <span class="fw-semibold text-end"><?= htmlspecialchars($creatorLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Fecha de creación</span>
+                                    <span class="text-end">
+                                        <?php if ($createdRel['relative'] !== ''): ?>
+                                            <span class="fw-semibold d-block"><?= htmlspecialchars(ucfirst($createdRel['relative']), ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="text-muted" style="font-size: 0.78rem;"><?= htmlspecialchars($createdRel['exact'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php else: ?>
+                                            <span class="text-muted">—</span>
+                                        <?php endif; ?>
+                                    </span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Última modificación</span>
+                                    <?php if ($hasModified): ?>
+                                        <span class="text-end">
+                                            <span class="fw-semibold d-block"><?= htmlspecialchars($modifierLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php if ($modifiedRel['relative'] !== ''): ?>
+                                                <span class="d-block"><?= htmlspecialchars(ucfirst($modifiedRel['relative']), ENT_QUOTES, 'UTF-8') ?></span>
+                                                <span class="text-muted" style="font-size: 0.78rem;"><?= htmlspecialchars($modifiedRel['exact'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php endif; ?>
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="text-muted fst-italic text-end">Sin modificaciones</span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if (array_key_exists('vistas', $song)): ?>
+                                    <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                        <span class="text-muted">Vistas registradas</span>
+                                        <span class="fw-semibold"><?= number_format((int) ($song['vistas'] ?? 0)) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                    <span class="text-muted">Permisos Editores</span>
+                                    <span class="d-flex flex-wrap justify-content-end gap-1">
+                                        <span class="badge <?= (int) ($song['editable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
+                                            <?= (int) ($song['editable'] ?? 0) === 1 ? 'Editable' : 'Bloq. edición' ?>
+                                        </span>
+                                        <span class="badge <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
+                                            <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'Eliminable' : 'Bloq. eliminación' ?>
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
                         </div>
-                    <?php endif; ?>
-                    <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-                        <span class="text-muted"><i class="bi bi-lock me-1"></i>Permisos para Editores</span>
-                        <span class="d-flex gap-1">
-                            <span class="badge <?= (int) ($song['editable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
-                                <?= (int) ($song['editable'] ?? 0) === 1 ? 'Editable' : 'Bloq. edición' ?>
-                            </span>
-                            <span class="badge <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border' ?>">
-                                <?= (int) ($song['eliminable'] ?? 0) === 1 ? 'Eliminable' : 'Bloq. eliminación' ?>
-                            </span>
-                        </span>
                     </div>
-                    <?php if (!empty($song['obs'])): ?>
-                        <div class="list-group-item">
-                            <div class="text-muted mb-1"><i class="bi bi-chat-left-text me-1"></i>Observaciones</div>
-                            <div class="text-dark"><?= htmlspecialchars((string) $song['obs'], ENT_QUOTES, 'UTF-8') ?></div>
-                        </div>
-                    <?php endif; ?>
                 </div>
             </div>
             <div class="modal-footer py-2">
@@ -495,7 +604,8 @@ $modifierLabel = $modifierName !== ''
 
 <script>
 (() => {
-    const STORAGE_KEY        = 'himnario_projector_prefs';
+    const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
+    const STORAGE_KEY        = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
@@ -504,6 +614,7 @@ $modifierLabel = $modifierName !== ''
     const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
     const SONG_ID        = <?= (int) $song['id'] ?>;
     const SONG_URL       = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
+    const BACK_URL       = <?= json_encode($backUrl, $jsonFlags) ?>;
     const ORIGINAL_TITLE = document.title;
     const diapositivas   = <?= $slidesJson ?>;
     const defaultConfig  = <?= $configJson ?>;
@@ -583,6 +694,8 @@ $modifierLabel = $modifierName !== ''
                 accent_color: currentAccentColor,
                 font_size: baseFontSize,
                 font_family: currentFontFamily,
+                text_shadow: currentTextShadow,
+                text_bold: currentTextBold,
             }));
         } catch {}
     }
@@ -594,6 +707,8 @@ $modifierLabel = $modifierName !== ''
     let currentTextColor   = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
     let currentAccentColor = isValidHexColor(savedPrefs?.accent_color) ? savedPrefs.accent_color : defaultAccentForBg(currentBgColor);
     let currentFontFamily  = (savedPrefs?.font_family && FONT_FAMILIES[savedPrefs.font_family]) ? savedPrefs.font_family : 'system';
+    let currentTextShadow  = Boolean(savedPrefs?.text_shadow);
+    let currentTextBold    = savedPrefs?.text_bold !== false;
 
     const stageContainer    = document.getElementById('stageContainer');
     const stageViewport     = document.getElementById('stageViewport');
@@ -608,7 +723,9 @@ $modifierLabel = $modifierName !== ''
     const textColorPicker   = document.getElementById('textColorPicker');
     const accentColorPicker = document.getElementById('accentColorPicker');
     const fontFamilySelect  = document.getElementById('fontFamilySelect');
-    const fontSizeLabel    = document.getElementById('fontSizeLabel');
+    const fontSizeSelect    = document.getElementById('fontSizeSelect');
+    const textShadowSwitch  = document.getElementById('textShadowSwitch');
+    const textBoldSwitch    = document.getElementById('textBoldSwitch');
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -749,6 +866,8 @@ $modifierLabel = $modifierName !== ''
                 font_size: baseFontSize,
                 font_family: currentFontFamily,
                 accent_color: currentAccentColor,
+                text_shadow: currentTextShadow,
+                text_bold: currentTextBold,
             },
         };
 
@@ -773,11 +892,15 @@ $modifierLabel = $modifierName !== ''
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', currentAccentColor);
+        stageContainer.classList.toggle('has-text-shadow', currentTextShadow);
+        stageContainer.classList.toggle('is-text-normal', !currentTextBold);
         if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
         if (accentColorPicker) accentColorPicker.value = currentAccentColor;
         if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
+        if (textShadowSwitch) textShadowSwitch.checked = currentTextShadow;
+        if (textBoldSwitch) textBoldSwitch.checked = currentTextBold;
         if (shouldBroadcast) {
             broadcastLiveState();
         }
@@ -816,8 +939,15 @@ $modifierLabel = $modifierName !== ''
             stageLyrics.style.fontSize = `${best}px`;
         }
 
-        if (fontSizeLabel) {
-            fontSizeLabel.textContent = `${baseFontSize}px`;
+        if (fontSizeSelect) {
+            const valStr = String(baseFontSize);
+            if (!Array.from(fontSizeSelect.options).some(o => o.value === valStr)) {
+                const opt = document.createElement('option');
+                opt.value = valStr;
+                opt.textContent = `${baseFontSize}px`;
+                fontSizeSelect.appendChild(opt);
+            }
+            fontSizeSelect.value = valStr;
         }
     }
 
@@ -1080,6 +1210,8 @@ $modifierLabel = $modifierName !== ''
                 if (isValidHexColor(updatedPrefs.text_color)) currentTextColor = updatedPrefs.text_color;
                 if (isValidHexColor(updatedPrefs.accent_color)) currentAccentColor = updatedPrefs.accent_color;
                 if (updatedPrefs.font_family && FONT_FAMILIES[updatedPrefs.font_family]) currentFontFamily = updatedPrefs.font_family;
+                currentTextShadow = Boolean(updatedPrefs.text_shadow);
+                currentTextBold   = updatedPrefs.text_bold !== false;
                 applyColors(false);
                 requestAnimationFrame(fitLyricsToStage);
             }
@@ -1097,8 +1229,14 @@ $modifierLabel = $modifierName !== ''
         const targetTop = Math.max(0, activeEl.offsetTop - Math.round((thumbsList.clientHeight - activeEl.offsetHeight) / 2));
         thumbsList.scrollTo({ top: targetTop, behavior: 'smooth' });
     });
-    document.getElementById('btnFontUp')?.addEventListener('click', () => changeBaseFontSize(4));
-    document.getElementById('btnFontDown')?.addEventListener('click', () => changeBaseFontSize(-4));
+    fontSizeSelect?.addEventListener('change', (e) => {
+        const parsed = Number(e.target.value || 0);
+        if (parsed >= 24 && parsed <= 140) {
+            baseFontSize = parsed;
+            savePrefs();
+            fitLyricsToStage();
+        }
+    });
 
     bgColorPicker?.addEventListener('input', (e) => {
         currentBgColor = e.target.value;
@@ -1126,14 +1264,16 @@ $modifierLabel = $modifierName !== ''
         requestAnimationFrame(fitLyricsToStage);
     });
 
-    document.querySelectorAll('.hm-color-dot').forEach(dot => {
-        dot.addEventListener('click', () => {
-            currentBgColor     = dot.dataset.bg || currentBgColor;
-            currentTextColor   = dot.dataset.text || currentTextColor;
-            currentAccentColor = dot.dataset.accent || defaultAccentForBg(currentBgColor);
-            applyColors();
-            savePrefs();
-        });
+    textShadowSwitch?.addEventListener('change', () => {
+        currentTextShadow = Boolean(textShadowSwitch.checked);
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textBoldSwitch?.addEventListener('change', () => {
+        currentTextBold = Boolean(textBoldSwitch.checked);
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
     });
 
     document.getElementById('btnResetStyle')?.addEventListener('click', () => {
@@ -1142,6 +1282,8 @@ $modifierLabel = $modifierName !== ''
         currentTextColor   = defaultConfig.text_color || '#f8fafc';
         currentAccentColor = defaultAccentForBg(currentBgColor);
         currentFontFamily  = 'system';
+        currentTextShadow  = false;
+        currentTextBold    = true;
         baseFontSize       = Number(defaultConfig.font_size) || 68;
         applyColors();
         fitLyricsToStage();
@@ -1165,6 +1307,14 @@ $modifierLabel = $modifierName !== ''
 
     // Navegación por teclado: Izquierda/Derecha funcionan siempre (Vista Simple y Presentación); Espacio/RePág/AvPág en Presentación o con visor externo abierto
     document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (document.fullscreenElement) return;
+            if (document.querySelector('.modal.show, .dropdown-menu.show')) return;
+            e.preventDefault();
+            window.location.href = BACK_URL;
+            return;
+        }
+
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         const isPresentation = currentViewMode === 'presentation';
@@ -1284,24 +1434,35 @@ $modifierLabel = $modifierName !== ''
         return section ? `[${section}]\n${body}` : body;
     }
 
-    const btnCopyFullSong = document.getElementById('btnCopyFullSong');
+    const btnCopyFullSong       = document.getElementById('btnCopyFullSong');
+    const btnCopyFullSongMobile = document.getElementById('btnCopyFullSongMobile');
     let copyFullTimer = null;
-    btnCopyFullSong?.addEventListener('click', async () => {
+    async function handleCopyFullSong() {
         const text = buildFullSongText();
         const copied = await copyToClipboard(text);
         if (!copied) return;
         if (copyFullTimer) clearTimeout(copyFullTimer);
-        btnCopyFullSong.innerHTML = '<i class="bi bi-check2"></i>';
-        btnCopyFullSong.title = '¡Copiado!';
-        btnCopyFullSong.classList.remove('btn-outline-secondary');
-        btnCopyFullSong.classList.add('btn-success');
+        if (btnCopyFullSong) {
+            btnCopyFullSong.innerHTML = '<i class="bi bi-check2"></i>';
+            btnCopyFullSong.title = '¡Copiado!';
+            btnCopyFullSong.classList.add('text-success');
+        }
+        if (btnCopyFullSongMobile) {
+            btnCopyFullSongMobile.innerHTML = '<i class="bi bi-check2 me-2 text-success"></i>¡Copiado!';
+        }
         copyFullTimer = setTimeout(() => {
-            btnCopyFullSong.innerHTML = '<i class="bi bi-clipboard"></i>';
-            btnCopyFullSong.title = 'Copiar alabanza completa al portapapeles';
-            btnCopyFullSong.classList.remove('btn-success');
-            btnCopyFullSong.classList.add('btn-outline-secondary');
+            if (btnCopyFullSong) {
+                btnCopyFullSong.innerHTML = '<i class="bi bi-clipboard"></i>';
+                btnCopyFullSong.title = 'Copiar alabanza completa al portapapeles';
+                btnCopyFullSong.classList.remove('text-success');
+            }
+            if (btnCopyFullSongMobile) {
+                btnCopyFullSongMobile.innerHTML = '<i class="bi bi-clipboard me-2 text-secondary"></i>Copiar alabanza';
+            }
         }, 1800);
-    });
+    }
+    btnCopyFullSong?.addEventListener('click', handleCopyFullSong);
+    btnCopyFullSongMobile?.addEventListener('click', handleCopyFullSong);
 
     const btnCopyCurrentSlide = document.getElementById('btnCopyCurrentSlide');
     let copySlideTimer = null;
@@ -1341,11 +1502,15 @@ $modifierLabel = $modifierName !== ''
 
     const FAVORITE_URL           = <?= json_encode($baseUrl . '/songs/favorite/' . (int) $song['id'], $jsonFlags) ?>;
     const CSRF_TOKEN             = <?= json_encode(\App\Core\Csrf::token(), $jsonFlags) ?>;
-    const btnToggleSlideFavorite = document.getElementById('btnToggleSlideFavorite');
+    const btnToggleSlideFavorite       = document.getElementById('btnToggleSlideFavorite');
+    const btnToggleSlideFavoriteMobile = document.getElementById('btnToggleSlideFavoriteMobile');
+    let favToggleBusy = false;
 
-    btnToggleSlideFavorite?.addEventListener('click', async () => {
-        if (btnToggleSlideFavorite.disabled) return;
-        btnToggleSlideFavorite.disabled = true;
+    async function handleToggleSlideFavorite() {
+        if (favToggleBusy) return;
+        favToggleBusy = true;
+        if (btnToggleSlideFavorite) btnToggleSlideFavorite.disabled = true;
+        if (btnToggleSlideFavoriteMobile) btnToggleSlideFavoriteMobile.disabled = true;
         try {
             const formData = new FormData();
             formData.append('_token', CSRF_TOKEN);
@@ -1358,26 +1523,38 @@ $modifierLabel = $modifierName !== ''
             const data = await res.json();
             if (!res.ok || !data.ok) return;
 
-            const isFav = Boolean(data.is_favorite);
-            btnToggleSlideFavorite.classList.toggle('is-favorite', isFav);
-            btnToggleSlideFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+            const isFav    = Boolean(data.is_favorite);
             const favLabel = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
-            btnToggleSlideFavorite.title = favLabel;
-            btnToggleSlideFavorite.setAttribute('aria-label', favLabel);
-            const icon = btnToggleSlideFavorite.querySelector('i');
-            if (icon) {
-                icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
+
+            if (btnToggleSlideFavorite) {
+                btnToggleSlideFavorite.classList.toggle('is-favorite', isFav);
+                btnToggleSlideFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+                btnToggleSlideFavorite.title = favLabel;
+                btnToggleSlideFavorite.setAttribute('aria-label', favLabel);
+                const icon = btnToggleSlideFavorite.querySelector('i');
+                if (icon) icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
+            }
+            if (btnToggleSlideFavoriteMobile) {
+                btnToggleSlideFavoriteMobile.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+                const mIcon = btnToggleSlideFavoriteMobile.querySelector('i');
+                if (mIcon) mIcon.className = `bi ${isFav ? 'bi-heart-fill text-danger' : 'bi-heart text-secondary'} me-2`;
+                const mLabel = btnToggleSlideFavoriteMobile.querySelector('.hm-fav-mobile-label');
+                if (mLabel) mLabel.textContent = favLabel;
             }
         } catch {
             // Ignorar error transitorio de red
         } finally {
-            btnToggleSlideFavorite.disabled = false;
+            favToggleBusy = false;
+            if (btnToggleSlideFavorite) btnToggleSlideFavorite.disabled = false;
+            if (btnToggleSlideFavoriteMobile) btnToggleSlideFavoriteMobile.disabled = false;
         }
-    });
+    }
+    btnToggleSlideFavorite?.addEventListener('click', handleToggleSlideFavorite);
+    btnToggleSlideFavoriteMobile?.addEventListener('click', handleToggleSlideFavorite);
 
     // Alternar entre Vista Simple (por defecto en móvil) y Modo Presentación (por defecto en desktop)
     // Cambiar de modo nunca altera ni detiene lo que se está proyectando en la pantalla externa
-    const SIMPLE_FONT_KEY      = 'himnario_simple_font_size';
+    const SIMPLE_FONT_KEY      = `himnario_simple_font_size_u${CURRENT_USER_ID}`;
     const simpleViewSection    = document.getElementById('simpleViewSection');
     const projectorViewSection = document.getElementById('projectorViewSection');
     const simpleViewBody       = document.getElementById('simpleViewBody');
@@ -1406,13 +1583,13 @@ $modifierLabel = $modifierName !== ''
         projectorViewSection?.classList.toggle('d-none', isSimple);
 
         if (btnModeSimple) {
-            btnModeSimple.classList.toggle('btn-primary', isSimple);
-            btnModeSimple.classList.toggle('btn-outline-primary', !isSimple);
+            btnModeSimple.classList.toggle('btn-dark', isSimple);
+            btnModeSimple.classList.toggle('btn-outline-dark', !isSimple);
             btnModeSimple.setAttribute('aria-pressed', isSimple ? 'true' : 'false');
         }
         if (btnModePresentation) {
-            btnModePresentation.classList.toggle('btn-primary', !isSimple);
-            btnModePresentation.classList.toggle('btn-outline-primary', isSimple);
+            btnModePresentation.classList.toggle('btn-dark', !isSimple);
+            btnModePresentation.classList.toggle('btn-outline-dark', isSimple);
             btnModePresentation.setAttribute('aria-pressed', !isSimple ? 'true' : 'false');
         }
 

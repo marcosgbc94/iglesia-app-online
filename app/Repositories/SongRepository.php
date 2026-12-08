@@ -516,10 +516,20 @@ final class SongRepository
 
     public function getAvailableSongsForMix(?int $excludeSongId = null): array
     {
-        $sql = "SELECT c.id, c.codigo, c.titulo, t.nombre AS tono, tc.nombre AS tipo_nombre
+        $sql = "SELECT c.id,
+                       c.codigo,
+                       c.titulo,
+                       t.nombre AS tono,
+                       tc.nombre AS tipo_nombre,
+                       GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ', ') AS autores,
+                       GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR '||') AS tags_list
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
+                LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                LEFT JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
                 WHERE c.vigencia = 1
                   AND c.activo = 1
                   AND LOWER(tc.nombre) != 'mix'";
@@ -530,7 +540,7 @@ final class SongRepository
             $params['exclude_id'] = $excludeSongId;
         }
 
-        $sql .= ' ORDER BY c.titulo ASC';
+        $sql .= ' GROUP BY c.id ORDER BY c.titulo ASC';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);

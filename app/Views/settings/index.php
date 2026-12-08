@@ -4,16 +4,9 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
-
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-gear me-2 text-primary"></i>Configuraciones</h1>
-        <p class="text-muted small mb-0">Administra los parámetros del Himnario y descarga respaldos de la base de datos.</p>
     </div>
 </div>
 
@@ -46,11 +39,12 @@ ob_start();
                     <div class="d-flex flex-column gap-3">
                         <?php foreach ($parameters as $param): ?>
                             <?php
-                            $clave     = (string) $param['clave'];
-                            $valor     = (string) $param['valor'];
-                            $isColor   = str_contains($clave, 'COLOR');
-                            $isFontSize = in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
-                            $isNumeric  = $isFontSize || $clave === 'MAX_CARACTERES_LINEA';
+                            $clave          = (string) $param['clave'];
+                            $valor          = (string) $param['valor'];
+                            $isColor        = str_contains($clave, 'COLOR');
+                            $isFontSize     = in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
+                            $isMaxReadings  = $clave === 'BIBLIA_MAX_LECTURAS';
+                            $isNumeric      = $isFontSize || $isMaxReadings || $clave === 'MAX_CARACTERES_LINEA';
                             ?>
                             <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
                                   method="POST"
@@ -85,8 +79,8 @@ ob_start();
                                             <input type="number"
                                                    name="valor"
                                                    class="form-control form-control-sm text-end"
-                                                   min="<?= $isFontSize ? '20' : '0' ?>"
-                                                   max="<?= $isFontSize ? '140' : '200' ?>"
+                                                   min="<?= $isFontSize ? '20' : ($isMaxReadings ? '1' : '0') ?>"
+                                                   max="<?= $isFontSize ? '140' : ($isMaxReadings ? '50' : '200') ?>"
                                                    step="1"
                                                    required
                                                    style="max-width: 110px;"
@@ -361,10 +355,24 @@ ob_start();
                                 <?php endif; ?>
                             </td>
                             <td class="text-end text-nowrap">
-                                <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                   class="btn btn-outline-primary btn-sm">
-                                    <i class="bi bi-pencil-square me-1"></i>Editar
-                                </a>
+                                <div class="d-inline-flex align-items-center gap-1">
+                                    <button type="button"
+                                            class="hm-back-btn btn-user-changes"
+                                            data-user-id="<?= (int) $u['id'] ?>"
+                                            data-user-label="<?= htmlspecialchars(($fullName !== '' ? $fullName . ' (@' . $u['usuario'] . ')' : '@' . $u['usuario']), ENT_QUOTES, 'UTF-8') ?>"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#userChangesModal"
+                                            title="Ver cambios realizados"
+                                            aria-label="Ver cambios realizados">
+                                        <i class="bi bi-clock-history"></i>
+                                    </button>
+                                    <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                       class="hm-back-btn hm-back-btn-primary"
+                                       title="Editar usuario"
+                                       aria-label="Editar usuario">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -420,8 +428,34 @@ ob_start();
     </div>
 </div>
 
-<script>
+<!-- Modal Historial de Cambios por Usuario -->
+<div class="modal fade" id="userChangesModal" tabindex="-1" aria-labelledby="userChangesModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="userChangesModalLabel">
+                    <i class="bi bi-clock-history me-2 text-primary"></i>Cambios realizados
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="userChangesStatus" class="small text-muted mb-2 d-none"></div>
+                <div id="userChangesList" class="list-group list-group-flush small border rounded-3"></div>
+                <div id="userChangesPaginationWrap" class="d-none d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3">
+                    <span id="userChangesPaginationInfo" class="small text-muted"></span>
+                    <nav aria-label="Paginación de cambios del usuario">
+                        <ul id="userChangesPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
+                    </nav>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
 
+<script>
 document.querySelectorAll('.param-color-picker').forEach(picker => {
     const textInput = picker.parentElement?.querySelector('.param-color-text');
     if (!textInput) return;
@@ -436,6 +470,155 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
         }
     });
 });
+
+(() => {
+    const BASE_URL     = <?= json_encode($baseUrl, JSON_UNESCAPED_SLASHES) ?>;
+    const PAGE_SIZE    = 10;
+    const modalEl      = document.getElementById('userChangesModal');
+    const titleEl      = document.getElementById('userChangesModalLabel');
+    const statusEl     = document.getElementById('userChangesStatus');
+    const listEl       = document.getElementById('userChangesList');
+    const pagWrapEl    = document.getElementById('userChangesPaginationWrap');
+    const pagInfoEl    = document.getElementById('userChangesPaginationInfo');
+    const pagListEl    = document.getElementById('userChangesPagination');
+    let allChanges     = [];
+    let currentPage    = 1;
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = String(text ?? '');
+        return div.innerHTML;
+    }
+
+    function actionBadgeClass(action) {
+        if (action === 'Creó') return 'bg-success-subtle text-success-emphasis border border-success-subtle';
+        if (action === 'Eliminó') return 'bg-danger-subtle text-danger-emphasis border border-danger-subtle';
+        return 'bg-primary-subtle text-primary-emphasis border border-primary-subtle';
+    }
+
+    function renderPagination(totalItems) {
+        if (!pagWrapEl || !pagListEl) return;
+        const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+        pagWrapEl.classList.toggle('d-none', totalItems <= PAGE_SIZE);
+        if (totalItems <= PAGE_SIZE) return;
+
+        const startIdx = (currentPage - 1) * PAGE_SIZE + 1;
+        const endIdx   = Math.min(currentPage * PAGE_SIZE, totalItems);
+        if (pagInfoEl) pagInfoEl.textContent = `Mostrando ${startIdx}–${endIdx} de ${totalItems}`;
+
+        pagListEl.innerHTML = '';
+        function addBtn(label, targetPage, disabled = false, active = false, ariaLabel = '') {
+            const li = document.createElement('li');
+            li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'page-link';
+            btn.innerHTML = label;
+            if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+            if (!disabled && !active && targetPage !== null) {
+                btn.addEventListener('click', () => {
+                    renderChangesPage(targetPage);
+                    modalEl?.querySelector('.modal-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+            }
+            li.appendChild(btn);
+            pagListEl.appendChild(li);
+        }
+
+        addBtn('<i class="bi bi-chevron-left"></i>', currentPage - 1, currentPage === 1, false, 'Página anterior');
+        const pages = [];
+        for (let p = 1; p <= totalPages; p++) {
+            if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
+                pages.push(p);
+            } else if (pages[pages.length - 1] !== '...') {
+                pages.push('...');
+            }
+        }
+        pages.forEach(p => {
+            if (p === '...') addBtn('&hellip;', null, true, false);
+            else addBtn(String(p), p, false, p === currentPage);
+        });
+        addBtn('<i class="bi bi-chevron-right"></i>', currentPage + 1, currentPage === totalPages, false, 'Página siguiente');
+    }
+
+    function renderChangesPage(page = 1) {
+        if (!listEl) return;
+        const total      = allChanges.length;
+        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        currentPage      = Math.max(1, Math.min(page, totalPages));
+
+        listEl.innerHTML = '';
+        if (total === 0) {
+            listEl.innerHTML = '<div class="list-group-item text-center text-muted py-4">Este usuario no registra cambios aún.</div>';
+            pagWrapEl?.classList.add('d-none');
+            return;
+        }
+
+        const start = (currentPage - 1) * PAGE_SIZE;
+        const slice = allChanges.slice(start, start + PAGE_SIZE);
+        slice.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'list-group-item py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2';
+            const titleHtml = item.url
+                ? `<a href="${escapeHtml(BASE_URL + item.url)}" class="text-decoration-none fw-semibold">${escapeHtml(item.label)}</a>`
+                : `<span class="fw-semibold">${escapeHtml(item.label)}</span>`;
+            const dateMain = item.date_exact || item.date_raw || 'Sin fecha';
+            const dateSub  = item.date_relative ? ` · ${item.date_relative}` : '';
+
+            row.innerHTML = `
+                <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                    <span class="badge rounded-pill ${actionBadgeClass(item.action)}">${escapeHtml(item.action)}</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary">${escapeHtml(item.entity)}</span>
+                    ${titleHtml}
+                </div>
+                <div class="text-muted text-nowrap" style="font-size: 0.76rem;">${escapeHtml(dateMain)}${escapeHtml(dateSub)}</div>
+            `;
+            listEl.appendChild(row);
+        });
+
+        renderPagination(total);
+    }
+
+    document.querySelectorAll('.btn-user-changes').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const uid   = btn.dataset.userId || '';
+            const label = btn.dataset.userLabel || 'Usuario';
+            if (!uid) return;
+
+            if (titleEl) {
+                titleEl.innerHTML = `<i class="bi bi-clock-history me-2 text-primary"></i>Cambios de ${escapeHtml(label)}`;
+            }
+            if (statusEl) {
+                statusEl.textContent = '';
+                statusEl.classList.add('d-none');
+            }
+            if (listEl) {
+                listEl.innerHTML = '<div class="list-group-item text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Cargando historial...</div>';
+            }
+            pagWrapEl?.classList.add('d-none');
+            allChanges = [];
+
+            try {
+                const res  = await fetch(`${BASE_URL}/configuraciones/usuario/${encodeURIComponent(uid)}/cambios`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    if (listEl) listEl.innerHTML = `<div class="list-group-item text-center text-danger py-4">${escapeHtml(data.error || 'No se pudo cargar el historial.')}</div>`;
+                    return;
+                }
+                allChanges = Array.isArray(data.changes) ? data.changes : [];
+                if (statusEl && allChanges.length > 0) {
+                    statusEl.textContent = `${allChanges.length} ${allChanges.length === 1 ? 'cambio registrado' : 'cambios registrados'} (ordenados por fecha descendente).`;
+                    statusEl.classList.remove('d-none');
+                }
+                renderChangesPage(1);
+            } catch {
+                if (listEl) listEl.innerHTML = '<div class="list-group-item text-center text-danger py-4">Error de conexión al cargar el historial.</div>';
+            }
+        });
+    });
+})();
 
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {

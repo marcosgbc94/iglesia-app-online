@@ -47,8 +47,11 @@ final class UserRepository
 
     public function findById(int $id): ?array
     {
+        $this->ensureActivityColumns();
+
         $sql = 'SELECT u.id, u.id_rol, r.nombre AS rol_nombre, u.usuario, u.clave,
-                    u.nombres, u.paterno, u.materno, u.obs, u.activo, u.vigencia
+                    u.nombres, u.paterno, u.materno, u.obs, u.activo, u.vigencia,
+                    u.ingresos, u.cambios, u.ultimo_ingreso
                 FROM usuario u
                 INNER JOIN rol r ON r.id = u.id_rol
                 WHERE u.id = :id AND u.vigencia = 1
@@ -280,6 +283,208 @@ final class UserRepository
         ]);
 
         return (int) $this->db->lastInsertId();
+    }
+
+    public function findChangesByUser(int $userId): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+
+        $events = [];
+        $pushEvent = static function (
+            array &$list,
+            string $entity,
+            string $action,
+            string $label,
+            ?string $dateRaw,
+            int $recordId,
+            string $code = '',
+            ?string $url = null
+        ): void {
+            $raw = trim((string) ($dateRaw ?? ''));
+            $ts  = $raw !== '' ? (strtotime($raw) ?: 0) : 0;
+            $rel = \App\Core\TextFormat::relativeTime($raw !== '' ? $raw : null);
+
+            $list[] = [
+                'entity'        => $entity,
+                'action'        => $action,
+                'label'         => $label,
+                'code'          => $code,
+                'url'           => $url,
+                'date_raw'      => $raw,
+                'date_relative' => $rel['relative'],
+                'date_exact'    => $rel['exact'],
+                'ts'            => $ts,
+                'record_id'     => $recordId,
+            ];
+        };
+
+        // 1. Canciones
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, codigo, titulo, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia
+                 FROM cancion
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id    = (int) $r['id'];
+                $code  = (string) ($r['codigo'] ?? '');
+                $title = \App\Core\TextFormat::songTitle((string) ($r['titulo'] ?? ''));
+                $url   = '/songs/slides/' . $id;
+
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Canción', 'Creó', $title, $r['fecha_cre'] ?? null, $id, $code, $url);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $isDeleted = (int) ($r['vigencia'] ?? 1) === 0 || (int) ($r['activo'] ?? 1) === 0;
+                    $pushEvent($events, 'Canción', $isDeleted ? 'Eliminó' : 'Editó', $title, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id, $code, $url);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 2. Autores / Intérpretes
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, nombre, fecha_cre, usuario_cre, fecha_mod, usuario_mod, vigencia
+                 FROM autor
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id   = (int) $r['id'];
+                $name = (string) ($r['nombre'] ?? '');
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Autor', 'Creó', $name, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $isDeleted = (int) ($r['vigencia'] ?? 1) === 0;
+                    $pushEvent($events, 'Autor', $isDeleted ? 'Eliminó' : 'Editó', $name, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 3. Tags / Tópicos
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, nombre, fecha_cre, usuario_cre, fecha_mod, usuario_mod, vigencia
+                 FROM tag
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id   = (int) $r['id'];
+                $name = '#' . (string) ($r['nombre'] ?? '');
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Tag', 'Creó', $name, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $isDeleted = (int) ($r['vigencia'] ?? 1) === 0;
+                    $pushEvent($events, 'Tag', $isDeleted ? 'Eliminó' : 'Editó', $name, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 4. Tipos de Canción
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, nombre, fecha_cre, usuario_cre, fecha_mod, usuario_mod, vigencia
+                 FROM tipo_cancion
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id   = (int) $r['id'];
+                $name = (string) ($r['nombre'] ?? '');
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Tipo', 'Creó', $name, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $isDeleted = (int) ($r['vigencia'] ?? 1) === 0;
+                    $pushEvent($events, 'Tipo', $isDeleted ? 'Eliminó' : 'Editó', $name, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 5. Parámetros
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, clave, fecha_cre, usuario_cre, fecha_mod, usuario_mod
+                 FROM parametro
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id   = (int) $r['id'];
+                $name = (string) ($r['clave'] ?? '');
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Parámetro', 'Creó', $name, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Parámetro', 'Editó', $name, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 6. Usuarios
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, usuario, nombres, paterno, fecha_cre, usuario_cre, fecha_mod, usuario_mod
+                 FROM usuario
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id       = (int) $r['id'];
+                $fullName = trim(($r['nombres'] ?? '') . ' ' . ($r['paterno'] ?? ''));
+                $label    = $fullName !== '' ? ($fullName . ' (@' . ($r['usuario'] ?? '') . ')') : ('@' . ($r['usuario'] ?? ''));
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Usuario', 'Creó', $label, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Usuario', 'Editó', $label, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        // 7. Iglesia
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, nombre, fecha_cre, usuario_cre, fecha_mod, usuario_mod
+                 FROM iglesia
+                 WHERE usuario_cre = :u1 OR usuario_mod = :u2'
+            );
+            $stmt->execute(['u1' => $userId, 'u2' => $userId]);
+            foreach ($stmt->fetchAll() as $r) {
+                $id   = (int) $r['id'];
+                $name = (string) ($r['nombre'] ?? 'Datos de Iglesia');
+                if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Iglesia', 'Creó', $name, $r['fecha_cre'] ?? null, $id);
+                }
+                if ((int) ($r['usuario_mod'] ?? 0) === $userId) {
+                    $pushEvent($events, 'Iglesia', 'Editó', $name, $r['fecha_mod'] ?? ($r['fecha_cre'] ?? null), $id);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        usort($events, static function (array $a, array $b): int {
+            return ($b['ts'] <=> $a['ts'])
+                ?: strcmp($b['date_raw'], $a['date_raw'])
+                ?: ($b['record_id'] <=> $a['record_id']);
+        });
+
+        return array_map(static function (array $e): array {
+            unset($e['ts'], $e['record_id']);
+            return $e;
+        }, $events);
     }
 
 }

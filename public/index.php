@@ -166,12 +166,15 @@ $router->post('/songs/print-repertoire', 'SongController@printRepertoire');
 $router->get('/biblia', 'BibleController@index');
 $router->get('/biblia/api/{code}/books', 'BibleController@books');
 $router->get('/biblia/api/{code}/chapter/{book}/{chapter}', 'BibleController@chapter');
+$router->get('/biblia/api/{code}/search', 'BibleController@search');
+$router->post('/biblia/api/favorite', 'BibleController@toggleFavorite');
 
 $router->get('/estadisticas', 'BackupController@index');
 $router->get('/backup', 'BackupController@index');
 $router->post('/backup/download', 'BackupController@download');
 
 $router->get('/configuraciones', 'SettingsController@index');
+$router->get('/configuraciones/usuario/{id}/cambios', 'SettingsController@userChanges');
 $router->post('/configuraciones/update/{id}', 'SettingsController@update');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
 

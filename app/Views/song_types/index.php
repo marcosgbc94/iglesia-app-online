@@ -4,16 +4,9 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
-
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-tags me-2 text-primary"></i>Tipos de Canción</h1>
-        <p class="text-muted small mb-0">Administra las categorías o tipos de canción disponibles en el himnario.</p>
     </div>
 </div>
 
@@ -88,24 +81,27 @@ ob_start();
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
-                                        <button type="button"
-                                                class="btn btn-outline-primary btn-sm btn-edit-type"
-                                                data-id="<?= (int) $t['id'] ?>"
-                                                data-nombre="<?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                data-activo="<?= (int) $t['activo'] ?>"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#editTypeModal">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </button>
-
-                                        <form action="<?= htmlspecialchars($baseUrl . '/song-types/delete/' . $t['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                              method="POST" class="d-inline"
-                                              onsubmit="return confirm('¿Eliminar este tipo de canción?');">
-                                            <?= \App\Core\Csrf::field() ?>
-                                            <button type="submit" class="btn btn-outline-danger btn-sm">
-                                                <i class="bi bi-trash"></i>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button"
+                                                    class="hm-back-btn hm-back-btn-primary btn-edit-type"
+                                                    data-id="<?= (int) $t['id'] ?>"
+                                                    data-nombre="<?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-activo="<?= (int) $t['activo'] ?>"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editTypeModal"
+                                                    title="Editar" aria-label="Editar">
+                                                <i class="bi bi-pencil-square"></i>
                                             </button>
-                                        </form>
+
+                                            <form action="<?= htmlspecialchars($baseUrl . '/song-types/delete/' . $t['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  method="POST" class="d-inline"
+                                                  onsubmit="return confirm('¿Eliminar este tipo de canción?');">
+                                                <?= \App\Core\Csrf::field() ?>
+                                                <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

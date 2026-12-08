@@ -94,9 +94,6 @@ $configJson = json_encode($config, $jsonFlags);
             justify-content: center;
             overflow: hidden;
         }
-        .hm-external-stage.has-bg-shadow .stage-lyrics {
-            text-shadow: 0 3px 16px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.85);
-        }
         .hm-external-viewport.is-scrollable {
             overflow-y: auto;
             align-items: flex-start;
@@ -199,13 +196,14 @@ $configJson = json_encode($config, $jsonFlags);
 
 <script>
 (() => {
+    const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
-    const PREFS_STORAGE_KEY  = 'himnario_projector_prefs';
-    const EXT_SONG_FONT_KEY  = 'himnario_external_song_font_size';
-    const EXT_BIBLE_FONT_KEY = 'himnario_external_bible_font_size';
-    const EXT_BG_MEDIA_KEY   = 'himnario_external_bg_media';
+    const PREFS_STORAGE_KEY  = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
+    const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
+    const EXT_BIBLE_FONT_KEY = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
+    const EXT_BG_MEDIA_KEY   = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
     const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     const DEFAULT_TITLE      = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
     const defaultConfig      = <?= $configJson ?>;
@@ -257,9 +255,25 @@ $configJson = json_encode($config, $jsonFlags);
         return fallback;
     }
 
+    function getSavedTextStylePrefs() {
+        try {
+            const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            return {
+                textShadow: Boolean(parsed?.text_shadow),
+                textBold: parsed?.text_bold !== false,
+            };
+        } catch {
+            return { textShadow: false, textBold: true };
+        }
+    }
+
+    const savedTextStyle  = getSavedTextStylePrefs();
     let currentBgColor    = defaultConfig.bg_color || '#0f172a';
     let currentTextColor  = defaultConfig.text_color || '#f8fafc';
     let currentFontFamily = getSavedFontFamily();
+    let currentTextShadow = savedTextStyle.textShadow;
+    let currentTextBold   = savedTextStyle.textBold;
     let currentSource     = 'song';
     let baseFontSize      = getExternalFontSize('song');
     let currentAccent     = '#fbbf24';
@@ -325,7 +339,7 @@ $configJson = json_encode($config, $jsonFlags);
         if (!media || !media.url) {
             activeBgMediaUrl = '';
             bgLayer.classList.add('d-none');
-            stage?.classList.remove('has-bg-media', 'has-bg-shadow');
+            stage?.classList.remove('has-bg-media');
             try { bgVideo.pause(); } catch {}
             bgVideo.removeAttribute('src');
             bgVideo.style.filter = '';
@@ -375,13 +389,14 @@ $configJson = json_encode($config, $jsonFlags);
 
         bgLayer.classList.remove('d-none');
         stage?.classList.add('has-bg-media');
-        stage?.classList.toggle('has-bg-shadow', media.shadow !== false);
     }
 
     function applyColors() {
         stage.style.backgroundColor = currentBgColor;
         stage.style.color = currentTextColor;
         stage.style.setProperty('--stage-accent', currentAccent);
+        stage.classList.toggle('has-text-shadow', currentTextShadow);
+        stage.classList.toggle('is-text-normal', !currentTextBold);
         if (lyricsEl) {
             lyricsEl.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         }
@@ -481,10 +496,13 @@ $configJson = json_encode($config, $jsonFlags);
         const nextSource   = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
         const extFont      = getExternalFontSize(nextSource);
         const nextFamily   = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
+        const fallbackTxt  = getSavedTextStylePrefs();
+        const nextShadow   = typeof payload.style?.text_shadow === 'boolean' ? payload.style.text_shadow : fallbackTxt.textShadow;
+        const nextBold     = typeof payload.style?.text_bold === 'boolean' ? payload.style.text_bold : fallbackTxt.textBold;
         const slideUid     = String(payload.slide_uid || '');
         const contentKey   = String(item.texto_html || item.texto || item.titulo || '');
         const contentStamp = `${slideUid}|${item.kind || ''}|${contentKey}`;
-        const stamp        = `${contentStamp}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}`;
+        const stamp        = `${contentStamp}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextBold ? 1 : 0}`;
         if (stamp === lastRenderedStamp) return;
         const slideChanged = contentStamp !== lastContentStamp;
         lastRenderedStamp  = stamp;
@@ -502,6 +520,8 @@ $configJson = json_encode($config, $jsonFlags);
         currentSource     = nextSource;
         baseFontSize      = extFont;
         currentFontFamily = nextFamily;
+        currentTextShadow = nextShadow;
+        currentTextBold   = nextBold;
 
         if (payload.style) {
             currentBgColor   = payload.style.bg_color || currentBgColor;
@@ -544,7 +564,8 @@ $configJson = json_encode($config, $jsonFlags);
                 ? sanitizeVerseHtml(item.texto_html)
                 : escapeHtml(item.texto || '');
 
-            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' · ' + escapeHtml(verLabel) : ''}</div>` : ''}${subLabel ? `<div class="stage-verse-title">${escapeHtml(subLabel)}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
+            const subHtml = subLabel ? escapeHtml(subLabel.replace(/\n+/g, ' · ')) : '';
+            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' · ' + escapeHtml(verLabel) : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
         } else {
             const sectionLabel = (item.seccion || '').trim();
             const headingHtml  = sectionLabel
@@ -671,26 +692,33 @@ $configJson = json_encode($config, $jsonFlags);
 
     const heartbeatId = setInterval(() => {
         try { localStorage.setItem(PROJECTOR_OPEN_KEY, String(Date.now())); } catch {}
-    }, 10000);
+    }, 5000);
 
     const pollId = setInterval(() => syncFromStorage(true, false), 300);
 
+    let closedHandled = false;
     function resyncOnWake() {
+        closedHandled = false;
         markProjectorOpen();
         syncFromStorage(true, true);
         try { channel?.postMessage({ type: 'REQUEST_STATE' }); } catch {}
     }
     window.addEventListener('focus', resyncOnWake);
+    window.addEventListener('pageshow', resyncOnWake);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') resyncOnWake();
     });
 
-    window.addEventListener('beforeunload', () => {
+    function handleProjectorClose() {
+        if (closedHandled) return;
+        closedHandled = true;
         clearInterval(heartbeatId);
         clearInterval(pollId);
         try { wakeLockSentinel?.release(); } catch {}
         markProjectorClosed();
-    });
+    }
+    window.addEventListener('pagehide', handleProjectorClose);
+    window.addEventListener('beforeunload', handleProjectorClose);
 
     // Respaldo inmediato vía evento storage usando event.newValue directamente
     window.addEventListener('storage', (event) => {
@@ -699,7 +727,10 @@ $configJson = json_encode($config, $jsonFlags);
             return;
         }
         if (event.key === PREFS_STORAGE_KEY) {
+            const txtPrefs    = getSavedTextStylePrefs();
             currentFontFamily = getSavedFontFamily();
+            currentTextShadow = txtPrefs.textShadow;
+            currentTextBold   = txtPrefs.textBold;
             lastRenderedStamp = '';
             applyColors();
             fitLyrics();

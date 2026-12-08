@@ -17,7 +17,9 @@ final class ProfileController extends Controller
         Auth::requireLogin();
 
         $repo    = new UserRepository();
-        $profile = $repo->findById(Auth::id());
+        $userId  = Auth::id();
+        $profile = $repo->findById($userId);
+        $changes = $repo->findChangesByUser($userId);
         $church  = (new ChurchService())->getChurch();
 
         $success = $_SESSION['flash_success'] ?? null;
@@ -28,6 +30,7 @@ final class ProfileController extends Controller
             'title'   => 'Mi Perfil y Seguridad',
             'user'    => Auth::user(),
             'profile' => $profile,
+            'changes' => $changes,
             'church'  => $church,
             'success' => $success,
             'error'   => $error,

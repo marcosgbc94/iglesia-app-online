@@ -45,12 +45,18 @@ final class UserController extends Controller
     {
         Auth::requireRole(['Administrador']);
 
-        $username = trim((string) ($_POST['usuario'] ?? ''));
-        $password = (string) ($_POST['clave'] ?? '');
-        $idRol    = (int) ($_POST['id_rol'] ?? 0);
+        $username        = trim((string) ($_POST['usuario'] ?? ''));
+        $password        = (string) ($_POST['clave'] ?? '');
+        $confirmPassword = (string) ($_POST['clave_confirmar'] ?? '');
+        $idRol           = (int) ($_POST['id_rol'] ?? 0);
 
         if ($username === '' || strlen($password) < 6 || $idRol <= 0) {
             $_SESSION['flash_error'] = 'Usuario, rol y una contraseña de al menos 6 caracteres son obligatorios.';
+            $this->redirect('/users/create');
+        }
+
+        if ($password !== $confirmPassword) {
+            $_SESSION['flash_error'] = 'Las contraseñas no coinciden.';
             $this->redirect('/users/create');
         }
 

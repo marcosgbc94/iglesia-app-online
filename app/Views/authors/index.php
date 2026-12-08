@@ -4,16 +4,9 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 ob_start();
 ?>
 
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
-
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-mic me-2 text-primary"></i>Autores / Intérpretes</h1>
-        <p class="text-muted small mb-0">Administra el catálogo de autores, intérpretes y ministerios del himnario.</p>
     </div>
 </div>
 
@@ -94,24 +87,27 @@ ob_start();
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
-                                        <button type="button"
-                                                class="btn btn-outline-primary btn-sm btn-edit-author"
-                                                data-id="<?= (int) $a['id'] ?>"
-                                                data-nombre="<?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                data-activo="<?= (int) $a['activo'] ?>"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#editAuthorModal">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </button>
-
-                                        <form action="<?= htmlspecialchars($baseUrl . '/authors/delete/' . $a['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                              method="POST" class="d-inline"
-                                              onsubmit="return confirm('¿Eliminar este autor o intérprete?');">
-                                              <?= \App\Core\Csrf::field() ?>
-                                            <button type="submit" class="btn btn-outline-danger btn-sm">
-                                                <i class="bi bi-trash"></i>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button"
+                                                    class="hm-back-btn hm-back-btn-primary btn-edit-author"
+                                                    data-id="<?= (int) $a['id'] ?>"
+                                                    data-nombre="<?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-activo="<?= (int) $a['activo'] ?>"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editAuthorModal"
+                                                    title="Editar" aria-label="Editar">
+                                                <i class="bi bi-pencil-square"></i>
                                             </button>
-                                        </form>
+
+                                            <form action="<?= htmlspecialchars($baseUrl . '/authors/delete/' . $a['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  method="POST" class="d-inline"
+                                                  onsubmit="return confirm('¿Eliminar este autor o intérprete?');">
+                                                  <?= \App\Core\Csrf::field() ?>
+                                                <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

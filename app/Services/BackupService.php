@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
-use App\Repositories\UserRepository;
 use PDO;
 use Throwable;
 
@@ -152,8 +151,6 @@ final class BackupService
              LIMIT 6'
         )->fetchAll();
 
-        $userActivity = $this->getUserActivityStats($onlyUserId);
-
         return [
             'total_songs'     => $totalSongs,
             'total_authors'   => $totalAuthors,
@@ -168,103 +165,7 @@ final class BackupService
             'by_tone'         => $byTone,
             'top_viewed'      => $topViewed,
             'recent_songs'    => $recentSongs,
-            'user_activity'   => $userActivity,
         ];
-    }
-
-    private function getUserActivityStats(?int $onlyUserId = null): array
-    {
-        $users = (new UserRepository())->findAll();
-        if ($onlyUserId !== null) {
-            $users = array_values(array_filter(
-                $users,
-                static fn(array $u): bool => (int) ($u['id'] ?? 0) === $onlyUserId
-            ));
-        }
-        if (empty($users)) {
-            return [];
-        }
-
-        $songsByUser = [];
-        try {
-            if ($onlyUserId !== null) {
-                $stmt = $this->db->prepare(
-                    'SELECT c.id, c.codigo, c.titulo, c.usuario_cre, c.usuario_mod, tc.nombre AS tipo_nombre
-                     FROM cancion c
-                     INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-                     WHERE c.activo = 1
-                       AND c.vigencia = 1
-                       AND (c.usuario_cre = :uid_cre OR c.usuario_mod = :uid_mod)
-                     ORDER BY COALESCE(c.fecha_mod, c.fecha_cre) DESC, c.id DESC'
-                );
-                $stmt->execute([
-                    'uid_cre' => $onlyUserId,
-                    'uid_mod' => $onlyUserId,
-                ]);
-                $songRows = $stmt->fetchAll();
-            } else {
-                $songRows = $this->db->query(
-                    'SELECT c.id, c.codigo, c.titulo, c.usuario_cre, c.usuario_mod, tc.nombre AS tipo_nombre
-                     FROM cancion c
-                     INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-                     WHERE c.activo = 1
-                       AND c.vigencia = 1
-                       AND (c.usuario_cre IS NOT NULL OR c.usuario_mod IS NOT NULL)
-                     ORDER BY COALESCE(c.fecha_mod, c.fecha_cre) DESC, c.id DESC'
-                )->fetchAll();
-            }
-
-            foreach ($songRows as $row) {
-                $songId   = (int) $row['id'];
-                $creId    = isset($row['usuario_cre']) && $row['usuario_cre'] !== null ? (int) $row['usuario_cre'] : 0;
-                $modId    = isset($row['usuario_mod']) && $row['usuario_mod'] !== null ? (int) $row['usuario_mod'] : 0;
-                $baseInfo = [
-                    'id'          => $songId,
-                    'codigo'      => (string) ($row['codigo'] ?? ''),
-                    'titulo'      => (string) ($row['titulo'] ?? ''),
-                    'tipo_nombre' => (string) ($row['tipo_nombre'] ?? ''),
-                    'created'     => false,
-                    'edited'      => false,
-                ];
-
-                if ($creId > 0) {
-                    if (!isset($songsByUser[$creId][$songId])) {
-                        $songsByUser[$creId][$songId] = $baseInfo;
-                    }
-                    $songsByUser[$creId][$songId]['created'] = true;
-                }
-
-                if ($modId > 0) {
-                    if (!isset($songsByUser[$modId][$songId])) {
-                        $songsByUser[$modId][$songId] = $baseInfo;
-                    }
-                    $songsByUser[$modId][$songId]['edited'] = true;
-                }
-            }
-        } catch (Throwable) {
-            $songsByUser = [];
-        }
-
-        $result = [];
-        foreach ($users as $u) {
-            $uid      = (int) $u['id'];
-            $fullName = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? ''));
-            $songs    = isset($songsByUser[$uid]) ? array_values($songsByUser[$uid]) : [];
-
-            $result[] = [
-                'id'             => $uid,
-                'usuario'        => (string) ($u['usuario'] ?? ''),
-                'nombre'         => $fullName !== '' ? $fullName : (string) ($u['usuario'] ?? ''),
-                'rol_nombre'     => (string) ($u['rol_nombre'] ?? ''),
-                'activo'         => (int) ($u['activo'] ?? 0),
-                'ingresos'       => (int) ($u['ingresos'] ?? 0),
-                'cambios'        => (int) ($u['cambios'] ?? 0),
-                'ultimo_ingreso' => $u['ultimo_ingreso'] ?? null,
-                'songs'          => $songs,
-            ];
-        }
-
-        return $result;
     }
 
     public function generateSqlDump(bool $includeUsers = false): string

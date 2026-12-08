@@ -76,7 +76,7 @@ ob_start();
             <?php endif; ?>
 
             <div class="dropdown">
-                <button type="button" class="btn btn-outline-secondary btn-sm"
+                <button type="button" class="hm-back-btn"
                         data-bs-toggle="dropdown" aria-expanded="false"
                         title="Opciones de exportación" aria-label="Opciones de exportación">
                     <i class="bi bi-three-dots-vertical"></i>
@@ -138,68 +138,44 @@ ob_start();
 
 <div class="card">
     <div class="card-header d-flex flex-column gap-3">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2">
-            <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-grow-1">
-                <div class="input-group input-group-sm" style="max-width: 420px;">
-                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="songSearch" class="form-control" placeholder="Filtrar por código, título, tono, autor o tópico...">
-                </div>
-                <button type="button" id="btnToggleAdvancedSearch" class="btn btn-outline-primary btn-sm text-nowrap">
-                    <i class="bi bi-file-earmark-text me-1"></i>Búsqueda avanzada
-                </button>
+        <div>
+            <div class="input-group input-group-sm" style="max-width: 540px;">
+                <select id="songSearchField" class="form-select flex-grow-0" style="width: auto;" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
+                    <option value="" selected>Todos</option>
+                    <option value="code">Código</option>
+                    <option value="title">Título</option>
+                    <option value="tone">Tono</option>
+                    <option value="author">Autor</option>
+                    <option value="topic">Tópico</option>
+                    <option value="type">Tipo</option>
+                    <option value="content">Contenido</option>
+                </select>
+                <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                <input type="search" id="songSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off">
+                <select id="songSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
             </div>
-            <?php if ($showBulkCol): ?>
-                <span class="small text-muted">
-                    Marca las canciones del servicio para descargarlas juntas en <code>PDF</code><?= $isAdmin ? ' o <code>.js</code>' : '' ?>.
-                </span>
-            <?php endif; ?>
+            <p id="searchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
         </div>
 
-        <!-- Panel diferenciado de Búsqueda Avanzada (solo dentro del contenido de cada diapositiva) -->
-        <div id="advancedSearchPanel" class="hm-advanced-search-box d-none">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <span class="small fw-semibold text-primary">
-                    <i class="bi bi-stars me-1"></i>Búsqueda avanzada · Solo contenido dentro de diapositivas
-                </span>
-                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">
-                    Consulta directa al presionar Buscar
-                </span>
-            </div>
-            <div class="d-flex flex-column flex-sm-row gap-2">
-                <div class="input-group input-group-sm flex-grow-1">
-                    <span class="input-group-text bg-white"><i class="bi bi-blockquote-left text-primary"></i></span>
-                    <input type="text" id="advancedLyricsInput" class="form-control"
-                           placeholder="Ej: una frase o palabra que aparece dentro de la letra...">
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="button" id="btnRunAdvancedSearch" class="btn btn-primary btn-sm text-nowrap">
-                        <i class="bi bi-search me-1"></i>Buscar en slides
-                    </button>
-                    <button type="button" id="btnClearAdvancedSearch" class="btn btn-outline-secondary btn-sm text-nowrap d-none">
-                        <i class="bi bi-x-lg me-1"></i>Limpiar
-                    </button>
-                </div>
-            </div>
-            <p id="advancedSearchStatus" class="small text-muted mt-2 mb-0 d-none"></p>
-        </div>
-
-        <!-- Filtro rápido por letra inicial del código y favoritos -->
-        <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código o favoritos">
+        <!-- Filtro rápido por letra inicial del código, favoritos y notas -->
+        <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código, favoritos o notas">
             <button type="button" class="hm-letter-btn hm-letter-all active" data-letter="">Todas</button>
             <?php if (!$showDeleted): ?>
                 <button type="button"
                         id="btnFilterFavorites"
                         class="hm-letter-btn hm-letter-fav"
                         title="Mostrar solo mis canciones favoritas"
+                        aria-label="Favoritos"
                         aria-pressed="false">
-                    <i class="bi bi-heart-fill me-1"></i>Favoritos <span id="favoritesFilterCount" class="ms-1 opacity-75">(<?= $favoritesCount ?>)</span>
+                    <i class="bi bi-heart-fill"></i><span id="favoritesFilterCount" class="ms-1<?= $favoritesCount > 0 ? '' : ' d-none' ?>"><?= $favoritesCount > 0 ? $favoritesCount : '' ?></span>
                 </button>
                 <button type="button"
                         id="btnFilterNotes"
                         class="hm-letter-btn hm-letter-notes"
                         title="Mostrar solo notas"
+                        aria-label="Notas"
                         aria-pressed="false">
-                    <i class="bi bi-sticky-fill me-1"></i>Notas <span id="notesFilterCount" class="ms-1 opacity-75">(<?= $notesCount ?>)</span>
+                    <i class="bi bi-sticky-fill"></i><span id="notesFilterCount" class="ms-1<?= $notesCount > 0 ? '' : ' d-none' ?>"><?= $notesCount > 0 ? $notesCount : '' ?></span>
                 </button>
             <?php endif; ?>
             <?php foreach ($alphabet as $letter): ?>
@@ -234,7 +210,6 @@ ob_start();
                                 <input class="form-check-input" type="checkbox" id="selectAllVisible" title="Seleccionar visibles">
                             </th>
                         <?php endif; ?>
-                        <th style="width: 88px;" class="d-none d-md-table-cell">Código</th>
                         <th class="hm-col-title">Canción</th>
                         <th style="width: 68px;" class="text-center d-none d-md-table-cell">Pág.</th>
                         <th style="width: 68px;" class="text-center d-none d-md-table-cell">N°</th>
@@ -247,41 +222,53 @@ ob_start();
                 <tbody>
                     <?php if (empty($songs)): ?>
                         <tr>
-                            <td colspan="<?= $showBulkCol ? 9 : 8 ?>" class="text-center text-muted py-4">
+                            <td colspan="<?= $showBulkCol ? 8 : 7 ?>" class="text-center text-muted py-4">
                                 <?= $showDeleted ? 'No hay canciones eliminadas.' : 'No hay canciones registradas aún.' ?>
                             </td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($songs as $s): ?>
                             <?php
-                            $codeLetter = mb_strtoupper(mb_substr(trim((string) ($s['codigo'] ?? '')), 0, 1, 'UTF-8'), 'UTF-8');
-                            $isFav      = !$showDeleted && isset($favoriteMap[(int) $s['id']]);
-                            $isNote     = in_array(mb_strtolower(trim((string) ($s['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+                            $codeLetter     = mb_strtoupper(mb_substr(trim((string) ($s['codigo'] ?? '')), 0, 1, 'UTF-8'), 'UTF-8');
+                            $isFav          = !$showDeleted && isset($favoriteMap[(int) $s['id']]);
+                            $isNote         = in_array(mb_strtolower(trim((string) ($s['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+                            $formattedTitle = $formatSongTitle((string) $s['titulo']);
+                            $topicLabels    = [];
+                            if (!empty($s['tags_meta'])) {
+                                foreach (explode('||', (string) $s['tags_meta']) as $rawEntry) {
+                                    $tName = trim(explode('::', $rawEntry, 2)[0] ?? '');
+                                    if ($tName !== '') $topicLabels[] = $tName;
+                                }
+                            } elseif (!empty($s['tags'])) {
+                                $topicLabels = array_filter(array_map('trim', explode(',', (string) $s['tags'])));
+                            }
                             ?>
                             <tr class="song-row"
                                 data-song-id="<?= (int) $s['id'] ?>"
                                 data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
                                 data-is-favorite="<?= $isFav ? '1' : '0' ?>"
-                                data-is-note="<?= $isNote ? '1' : '0' ?>">
+                                data-is-note="<?= $isNote ? '1' : '0' ?>"
+                                data-search-code="<?= htmlspecialchars((string) ($s['codigo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-tone="<?= htmlspecialchars((string) ($s['tono'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-author="<?= htmlspecialchars((string) ($s['autores'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-topic="<?= htmlspecialchars(implode(' ', $topicLabels), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-topic-list="<?= htmlspecialchars(implode('||', $topicLabels), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-type="<?= htmlspecialchars((string) ($s['tipo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <?php if ($showBulkCol): ?>
                                     <td class="text-center hm-col-check">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
                                     </td>
                                 <?php endif; ?>
-                                <td class="text-nowrap d-none d-md-table-cell">
-                                    <span class="hm-code-badge"><?= htmlspecialchars($s['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-                                </td>
                                 <td class="hm-col-title">
                                     <div class="fw-semibold">
                                         <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
                                            class="hm-song-title-link text-decoration-none"
                                            title="Abrir presentación">
-                                            <i class="bi bi-easel hm-song-title-icon" aria-hidden="true"></i>
-                                            <span><?= htmlspecialchars($formatSongTitle((string) $s['titulo']), ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
                                         </a>
                                     </div>
                                     <div class="d-md-none hm-song-mobile-meta mt-1">
-                                        <span class="hm-code-badge"><?= htmlspecialchars($s['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
                                         <?php if (!empty($s['tono'])): ?>
                                             <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">
                                                 <?= htmlspecialchars($s['tono'], ENT_QUOTES, 'UTF-8') ?>
@@ -337,10 +324,10 @@ ob_start();
                                     <?= htmlspecialchars($s['autores'] ?? 'Sin autor / intérprete', ENT_QUOTES, 'UTF-8') ?>
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <div class="d-inline-flex gap-1">
+                                    <div class="d-inline-flex align-items-center gap-1">
                                         <?php if (!$showDeleted): ?>
                                             <button type="button"
-                                                    class="btn btn-sm hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
+                                                    class="hm-back-btn hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
                                                     data-fav-song-id="<?= (int) $s['id'] ?>"
                                                     aria-pressed="<?= $isFav ? 'true' : 'false' ?>"
                                                     title="<?= $isFav ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
@@ -360,7 +347,7 @@ ob_start();
                                             <?php $isOwner = $currentUserId !== null && (int) ($s['usuario_cre'] ?? 0) === $currentUserId; ?>
                                             <?php if ($canEdit && ((int) $s['editable'] === 1 || $isAdmin || $isOwner)): ?>
                                                 <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                                   class="btn btn-outline-primary btn-sm" title="Editar">
+                                                   class="hm-back-btn hm-back-btn-primary" title="Editar" aria-label="Editar">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>
                                             <?php endif; ?>
@@ -368,8 +355,8 @@ ob_start();
                                             <?php if ($canEdit && ((int) $s['eliminable'] === 1 || $isAdmin || $isOwner)): ?>
                                                 <button type="submit"
                                                         form="deleteForm_<?= (int) $s['id'] ?>"
-                                                        class="btn btn-outline-danger btn-sm"
-                                                        title="Eliminar"
+                                                        class="hm-back-btn hm-back-btn-danger"
+                                                        title="Eliminar" aria-label="Eliminar"
                                                         onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
                                                     <i class="bi bi-trash"></i>
                                                 </button>
@@ -380,7 +367,7 @@ ob_start();
                             </tr>
                         <?php endforeach; ?>
                         <tr id="noResultsRow" class="d-none">
-                            <td colspan="<?= $showBulkCol ? 9 : 8 ?>" class="text-center text-muted py-4">
+                            <td colspan="<?= $showBulkCol ? 8 : 7 ?>" class="text-center text-muted py-4">
                                 No hay canciones que coincidan con el filtro aplicado.
                             </td>
                         </tr>
@@ -437,17 +424,14 @@ ob_start();
 
 <script>
 (() => {
-    const PAGE_SIZE_KEY        = 'himnario_songs_page_size';
+    const PAGE_SIZE_KEY        = 'himnario_songs_page_size_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
     const SEARCH_LYRICS_URL    = <?= json_encode($baseUrl . '/songs/search-lyrics', JSON_UNESCAPED_SLASHES) ?>;
     const FAVORITE_URL_BASE    = <?= json_encode($baseUrl . '/songs/favorite/', JSON_UNESCAPED_SLASHES) ?>;
     const CSRF_TOKEN           = <?= json_encode(\App\Core\Csrf::token(), JSON_UNESCAPED_SLASHES) ?>;
     const searchInput          = document.getElementById('songSearch');
-    const btnToggleAdv         = document.getElementById('btnToggleAdvancedSearch');
-    const advPanel             = document.getElementById('advancedSearchPanel');
-    const advInput             = document.getElementById('advancedLyricsInput');
-    const btnRunAdv            = document.getElementById('btnRunAdvancedSearch');
-    const btnClearAdv          = document.getElementById('btnClearAdvancedSearch');
-    const advStatus            = document.getElementById('advancedSearchStatus');
+    const searchFieldSelect    = document.getElementById('songSearchField');
+    const searchValueSelect    = document.getElementById('songSearchValueSelect');
+    const searchContentStatus  = document.getElementById('searchContentStatus');
     const selectAllCheckbox    = document.getElementById('selectAllVisible');
     const btnExportSelected    = document.getElementById('btnExportSelected');
     const btnExportSelectedPdf = document.getElementById('btnExportSelectedPdf');
@@ -466,14 +450,16 @@ ob_start();
     const songCheckboxes       = Array.from(document.querySelectorAll('.song-checkbox'));
     const letterButtons        = Array.from(document.querySelectorAll('.hm-letter-btn[data-letter]'));
 
-    let activeLetter       = '';
-    let onlyFavorites      = false;
-    let onlyNotes          = false;
-    let currentPage        = 1;
-    let pageSize           = 20;
-    let filteredRows       = [...songRows];
-    let advancedMatchedIds = null; // null = búsqueda avanzada inactiva; Set<string> = activa
-    let advancedSnippets   = {};
+    let activeLetter        = '';
+    let onlyFavorites       = false;
+    let onlyNotes           = false;
+    let currentPage         = 1;
+    let pageSize            = 20;
+    let filteredRows        = [...songRows];
+    let contentMatchedIds   = null; // null = búsqueda por contenido inactiva; Set<string> = activa
+    let contentSnippets     = {};
+    let contentSearchTimer  = null;
+    let contentAbortCtrl    = null;
 
     try {
         const savedSize = Number(localStorage.getItem(PAGE_SIZE_KEY) || 0);
@@ -573,7 +559,7 @@ ob_start();
             const snippetEl = row.querySelector('.hm-lyrics-match-snippet');
             if (snippetEl) {
                 const songId  = row.dataset.songId || '';
-                const snippet = advancedMatchedIds !== null ? (advancedSnippets[songId] || '') : '';
+                const snippet = contentMatchedIds !== null ? (contentSnippets[songId] || '') : '';
                 if (snippet !== '') {
                     snippetEl.textContent = `“…${snippet}…”`;
                     snippetEl.classList.remove('d-none');
@@ -620,19 +606,170 @@ ob_start();
     function updateFavoritesCountBadge() {
         if (!favoritesFilterCount) return;
         const totalFavs = songRows.filter(row => row.dataset.isFavorite === '1').length;
-        favoritesFilterCount.textContent = `(${totalFavs})`;
+        favoritesFilterCount.textContent = totalFavs > 0 ? String(totalFavs) : '';
+        favoritesFilterCount.classList.toggle('d-none', totalFavs === 0);
     }
 
     function normalizeSearchText(str) {
         return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     }
 
+    const SEARCH_PLACEHOLDERS = {
+        '':       'Buscar por código, título, tono, autor, tópico o tipo...',
+        code:     'Buscar por código...',
+        title:    'Buscar por título...',
+        tone:     'Buscar por tono...',
+        author:   'Buscar por autor o intérprete...',
+        topic:    'Buscar por tópico...',
+        type:     'Buscar por tipo de canción...',
+        content:  'Buscar frase o palabra dentro de las diapositivas...',
+    };
+
+    const SELECTABLE_FIELDS = {
+        tone:   'Todos los tonos',
+        type:   'Todos los tipos',
+        author: 'Todos los autores',
+        topic:  'Todos los tópicos',
+    };
+    const fieldOptionMaps = {
+        tone:   new Map(),
+        type:   new Map(),
+        author: new Map(),
+        topic:  new Map(),
+    };
+    const rowFieldItems = new WeakMap();
+
     songRows.forEach(row => {
-        row.dataset.searchNorm = normalizeSearchText(row.textContent);
+        row.dataset.normCode   = normalizeSearchText(row.dataset.searchCode);
+        row.dataset.normTitle  = normalizeSearchText(row.dataset.searchTitle);
+        row.dataset.normTone   = normalizeSearchText(row.dataset.searchTone);
+        row.dataset.normAuthor = normalizeSearchText(row.dataset.searchAuthor);
+        row.dataset.normTopic  = normalizeSearchText(row.dataset.searchTopic);
+        row.dataset.normType   = normalizeSearchText(row.dataset.searchType);
+        row.dataset.normAll    = [
+            row.dataset.normCode,
+            row.dataset.normTitle,
+            row.dataset.normTone,
+            row.dataset.normAuthor,
+            row.dataset.normTopic,
+            row.dataset.normType,
+        ].join(' ');
+
+        const toneVal    = (row.dataset.searchTone || '').trim();
+        const typeVal    = (row.dataset.searchType || '').trim();
+        const authorVals = (row.dataset.searchAuthor || '').split(',').map(s => s.trim()).filter(Boolean);
+        const topicVals  = (row.dataset.searchTopicList || '').split('||').map(s => s.trim()).filter(Boolean);
+
+        const toneSet   = new Set();
+        const typeSet   = new Set();
+        const authorSet = new Set();
+        const topicSet  = new Set();
+
+        if (toneVal) {
+            const n = normalizeSearchText(toneVal);
+            toneSet.add(n);
+            if (!fieldOptionMaps.tone.has(n)) fieldOptionMaps.tone.set(n, toneVal);
+        }
+        if (typeVal) {
+            const n = normalizeSearchText(typeVal);
+            typeSet.add(n);
+            if (!fieldOptionMaps.type.has(n)) fieldOptionMaps.type.set(n, typeVal);
+        }
+        authorVals.forEach(a => {
+            const n = normalizeSearchText(a);
+            if (!n) return;
+            authorSet.add(n);
+            if (!fieldOptionMaps.author.has(n)) fieldOptionMaps.author.set(n, a);
+        });
+        topicVals.forEach(t => {
+            const n = normalizeSearchText(t);
+            if (!n) return;
+            topicSet.add(n);
+            if (!fieldOptionMaps.topic.has(n)) fieldOptionMaps.topic.set(n, t);
+        });
+
+        rowFieldItems.set(row, {
+            tone: toneSet,
+            type: typeSet,
+            author: authorSet,
+            topic: topicSet,
+        });
     });
 
+    function populateSearchValueSelect(field) {
+        if (!searchValueSelect) return;
+        if (!Object.prototype.hasOwnProperty.call(SELECTABLE_FIELDS, field)) {
+            searchValueSelect.innerHTML = '';
+            searchValueSelect.value = '';
+            searchValueSelect.classList.add('d-none');
+            searchInput?.classList.remove('d-none');
+            return;
+        }
+
+        const options = Array.from(fieldOptionMaps[field].entries())
+            .sort((a, b) => a[1].localeCompare(b[1], 'es', { sensitivity: 'base', numeric: true }));
+
+        searchValueSelect.innerHTML = '';
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = SELECTABLE_FIELDS[field];
+        searchValueSelect.appendChild(defOpt);
+
+        options.forEach(([normKey, label]) => {
+            const opt = document.createElement('option');
+            opt.value = normKey;
+            opt.textContent = field === 'topic' ? `#${label}` : label;
+            searchValueSelect.appendChild(opt);
+        });
+
+        if (searchInput) {
+            searchInput.value = '';
+            searchInput.classList.add('d-none');
+        }
+        searchValueSelect.value = '';
+        searchValueSelect.classList.remove('d-none');
+    }
+
+    function getRowFieldText(row, field) {
+        switch (field) {
+            case 'code':   return row.dataset.normCode || '';
+            case 'title':  return row.dataset.normTitle || '';
+            case 'tone':   return row.dataset.normTone || '';
+            case 'author': return row.dataset.normAuthor || '';
+            case 'topic':  return row.dataset.normTopic || '';
+            case 'type':   return row.dataset.normType || '';
+            default:       return row.dataset.normAll || '';
+        }
+    }
+
+    function setContentStatus(text, toneClass = 'text-muted') {
+        if (!searchContentStatus) return;
+        if (!text) {
+            searchContentStatus.textContent = '';
+            searchContentStatus.className   = 'small text-muted mt-1 mb-0 d-none';
+            return;
+        }
+        searchContentStatus.textContent = text;
+        searchContentStatus.className   = `small ${toneClass} mt-1 mb-0`;
+    }
+
+    function resetContentSearchState() {
+        clearTimeout(contentSearchTimer);
+        if (contentAbortCtrl) {
+            contentAbortCtrl.abort();
+            contentAbortCtrl = null;
+        }
+        contentMatchedIds = null;
+        contentSnippets   = {};
+        setContentStatus('');
+    }
+
     function applyFilters() {
-        const term = normalizeSearchText((searchInput?.value || '').trim());
+        const field       = searchFieldSelect?.value || '';
+        const term        = normalizeSearchText((searchInput?.value || '').trim());
+        const selectedOpt = (searchValueSelect && !searchValueSelect.classList.contains('d-none'))
+            ? (searchValueSelect.value || '')
+            : '';
 
         filteredRows = songRows.filter(row => {
             const songId        = row.dataset.songId || '';
@@ -642,93 +779,186 @@ ob_start();
             const matchesLetter = activeLetter === '' || rowLetter === activeLetter;
             const matchesFav    = !onlyFavorites || isFavorite;
             const matchesNote   = !onlyNotes || isNote;
-            const matchesText   = term === '' || (row.dataset.searchNorm || '').includes(term);
-            const matchesAdv    = advancedMatchedIds === null || advancedMatchedIds.has(songId);
-            return matchesLetter && matchesFav && matchesNote && matchesText && matchesAdv;
+
+            let matchesSearch = true;
+            if (field === 'content') {
+                matchesSearch = contentMatchedIds === null || contentMatchedIds.has(songId);
+            } else {
+                if (selectedOpt !== '' && Object.prototype.hasOwnProperty.call(SELECTABLE_FIELDS, field)) {
+                    const itemSet = rowFieldItems.get(row)?.[field];
+                    if (!itemSet || !itemSet.has(selectedOpt)) {
+                        matchesSearch = false;
+                    }
+                }
+                if (matchesSearch && term !== '') {
+                    matchesSearch = getRowFieldText(row, field).includes(term);
+                }
+            }
+            return matchesLetter && matchesFav && matchesNote && matchesSearch;
         });
 
         currentPage = 1;
         renderCurrentPage();
     }
 
-    async function runAdvancedSearch() {
-        const q = (advInput?.value || '').trim();
+    async function runContentSearch(rawQuery) {
+        const q = String(rawQuery || '').trim();
+        if (contentAbortCtrl) {
+            contentAbortCtrl.abort();
+            contentAbortCtrl = null;
+        }
+        if (q === '') {
+            contentMatchedIds = null;
+            contentSnippets   = {};
+            setContentStatus('');
+            applyFilters();
+            return;
+        }
         if (q.length < 2) {
-            if (advStatus) {
-                advStatus.textContent = 'Escribe al menos 2 caracteres para buscar dentro de las diapositivas.';
-                advStatus.className   = 'small text-warning-emphasis mt-2 mb-0';
-            }
+            contentMatchedIds = null;
+            contentSnippets   = {};
+            setContentStatus('Escribe al menos 2 caracteres para buscar dentro de las diapositivas.', 'text-warning-emphasis');
+            applyFilters();
             return;
         }
 
-        if (btnRunAdv) {
-            btnRunAdv.disabled = true;
-            btnRunAdv.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Buscando...';
-        }
+        setContentStatus('Buscando dentro de las diapositivas...', 'text-muted');
+        contentAbortCtrl = new AbortController();
 
         try {
             const res  = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}`, {
                 headers: { 'Accept': 'application/json' },
+                signal: contentAbortCtrl.signal,
             });
             const data = await res.json();
-            const ids  = Array.isArray(data.ids) ? data.ids.map(String) : [];
+            if ((searchFieldSelect?.value || '') !== 'content' || (searchInput?.value || '').trim() !== q) return;
 
-            advancedMatchedIds = new Set(ids);
-            advancedSnippets   = (data.snippets && typeof data.snippets === 'object') ? data.snippets : {};
-
-            btnClearAdv?.classList.remove('d-none');
-            btnToggleAdv?.classList.remove('btn-outline-primary');
-            btnToggleAdv?.classList.add('btn-primary');
-
-            if (advStatus) {
-                advStatus.textContent = ids.length === 1
+            const ids = Array.isArray(data.ids) ? data.ids.map(String) : [];
+            contentMatchedIds = new Set(ids);
+            contentSnippets   = (data.snippets && typeof data.snippets === 'object') ? data.snippets : {};
+            setContentStatus(
+                ids.length === 1
                     ? `1 coincidencia en diapositivas para "${q}".`
-                    : `${ids.length} coincidencias en diapositivas para "${q}".`;
-                advStatus.className = 'small text-primary-emphasis fw-medium mt-2 mb-0';
-            }
-
+                    : `${ids.length} coincidencias en diapositivas para "${q}".`,
+                'text-primary-emphasis fw-medium'
+            );
             applyFilters();
-        } catch {
-            if (advStatus) {
-                advStatus.textContent = 'No se pudo completar la búsqueda en diapositivas. Intenta nuevamente.';
-                advStatus.className   = 'small text-danger mt-2 mb-0';
-            }
-        } finally {
-            if (btnRunAdv) {
-                btnRunAdv.disabled = false;
-                btnRunAdv.innerHTML = '<i class="bi bi-search me-1"></i>Buscar en slides';
-            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            setContentStatus('No se pudo completar la búsqueda en diapositivas.', 'text-danger');
         }
     }
 
-    function clearAdvancedSearch() {
-        advancedMatchedIds = null;
-        advancedSnippets   = {};
-        if (advInput) advInput.value = '';
-        if (advStatus) {
-            advStatus.textContent = '';
-            advStatus.className   = 'small text-muted mt-2 mb-0 d-none';
+    function handleSearchChange(immediate = false) {
+        const field = searchFieldSelect?.value || '';
+        if (field === 'content') {
+            clearTimeout(contentSearchTimer);
+            const q = (searchInput?.value || '').trim();
+            if (immediate || q.length < 2) {
+                runContentSearch(q);
+            } else {
+                contentSearchTimer = setTimeout(() => runContentSearch(q), 260);
+            }
+        } else {
+            resetContentSearchState();
+            applyFilters();
         }
-        btnClearAdv?.classList.add('d-none');
-        btnToggleAdv?.classList.remove('btn-primary');
-        btnToggleAdv?.classList.add('btn-outline-primary');
-        applyFilters();
     }
 
-    btnToggleAdv?.addEventListener('click', () => {
-        if (!advPanel) return;
-        const isHidden = advPanel.classList.toggle('d-none');
-        if (!isHidden) {
-            advInput?.focus();
+    searchFieldSelect?.addEventListener('change', () => {
+        const field = searchFieldSelect.value || '';
+        if (searchInput) {
+            searchInput.placeholder = SEARCH_PLACEHOLDERS[field] || SEARCH_PLACEHOLDERS[''];
+        }
+        populateSearchValueSelect(field);
+        handleSearchChange(true);
+        if (Object.prototype.hasOwnProperty.call(SELECTABLE_FIELDS, field)) {
+            searchValueSelect?.focus();
+        } else {
+            searchInput?.focus();
         }
     });
 
-    btnRunAdv?.addEventListener('click', runAdvancedSearch);
-    btnClearAdv?.addEventListener('click', clearAdvancedSearch);
-    advInput?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+    searchValueSelect?.addEventListener('change', () => applyFilters());
+
+    searchInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (searchFieldSelect?.value || '') === 'content') {
             e.preventDefault();
-            runAdvancedSearch();
+            handleSearchChange(true);
+        }
+    });
+
+    function clearSearchTextOrValue() {
+        let cleared = false;
+        if (searchInput && searchInput.value !== '') {
+            searchInput.value = '';
+            cleared = true;
+        }
+        if (searchValueSelect && !searchValueSelect.classList.contains('d-none') && searchValueSelect.value !== '') {
+            searchValueSelect.value = '';
+            cleared = true;
+        }
+        if (cleared) {
+            handleSearchChange(true);
+        }
+        return cleared;
+    }
+
+    function resetSearchFilterToAll() {
+        if (!searchFieldSelect || searchFieldSelect.value === '') return false;
+        searchFieldSelect.value = '';
+        if (searchInput) {
+            searchInput.placeholder = SEARCH_PLACEHOLDERS[''];
+        }
+        populateSearchValueSelect('');
+        handleSearchChange(true);
+        return true;
+    }
+
+    // Atajo Suprimir (Windows/Linux o Fn+Delete en Mac) y Delete/Backspace (Mac):
+    // 1ra pulsación borra lo escrito/seleccionado en el buscador; 2da pulsación vuelve el filtro a "Todos"
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey) return;
+        if (document.querySelector('.modal.show')) return;
+
+        const isDeleteKey    = e.key === 'Delete';
+        const isBackspaceKey = e.key === 'Backspace';
+        if (!isDeleteKey && !isBackspaceKey) return;
+
+        const activeEl = document.activeElement;
+        const isInSearchInput = activeEl === searchInput;
+        const isInOtherEditable = activeEl && !isInSearchInput && (
+            activeEl.tagName === 'INPUT'
+            || activeEl.tagName === 'TEXTAREA'
+            || activeEl.isContentEditable
+        );
+        if (isInOtherEditable) return;
+
+        if (isDeleteKey) {
+            e.preventDefault();
+            if (!clearSearchTextOrValue()) {
+                resetSearchFilterToAll();
+            }
+            return;
+        }
+
+        // Backspace (tecla Delete ⌫ en Mac)
+        if (isInSearchInput) {
+            if (e.metaKey) {
+                e.preventDefault();
+                if (!clearSearchTextOrValue()) {
+                    resetSearchFilterToAll();
+                }
+            } else if (searchInput.value === '' && searchFieldSelect && searchFieldSelect.value !== '') {
+                e.preventDefault();
+                resetSearchFilterToAll();
+            }
+            return;
+        }
+
+        e.preventDefault();
+        if (!clearSearchTextOrValue()) {
+            resetSearchFilterToAll();
         }
     });
 
@@ -811,7 +1041,7 @@ ob_start();
         });
     });
 
-    searchInput?.addEventListener('input', applyFilters);
+    searchInput?.addEventListener('input', () => handleSearchChange(false));
 
     pageSizeSelect?.addEventListener('change', () => {
         const val = Number(pageSizeSelect.value || 20);

@@ -19,7 +19,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     <link rel="shortcut icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . $faviconFile, ENT_QUOTES, 'UTF-8') ?>">
     <script>
         (() => {
-            const key = 'himnario_theme';
+            const key = 'himnario_theme_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
             let pref = 'system';
             try { pref = localStorage.getItem(key) || 'system'; } catch {}
             if (!['light', 'dark', 'system'].includes(pref)) pref = 'system';
@@ -135,8 +135,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     </a>
 
                     <button type="button" id="hmNavOpenProjector"
-                            class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn"
-                            style="min-width: 34px; height: 34px;"
+                            class="hm-back-btn d-none d-md-inline-flex flex-shrink-0"
                             title="Abrir pantalla externa (Salvapantallas)" aria-label="Abrir pantalla externa">
                         <i class="bi bi-display"></i>
                     </button>
@@ -150,22 +149,23 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <?php endif; ?>
                 </div>
 
-                <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
-                   class="hm-user-pill text-decoration-none justify-content-center justify-content-xl-start"
-                   title="Ir a Mi Cuenta">
-                    <i class="bi bi-person-circle text-primary fs-5 flex-shrink-0"></i>
-                    <span class="hm-user-meta">
-                        <span class="hm-user-name"><?= htmlspecialchars($fullName ?? ($user['usuario'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
-                        <span class="hm-user-role-badge"><?= htmlspecialchars($user['rol_nombre'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
-                    </span>
-                </a>
+                <div class="d-flex align-items-center justify-content-center justify-content-xl-start gap-1">
+                    <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
+                       class="hm-user-pill text-decoration-none <?= $isNavActive('/profile') ? 'active' : '' ?>"
+                       title="<?= htmlspecialchars($fullName . ' · Mi Cuenta', ENT_QUOTES, 'UTF-8') ?>">
+                        <i class="bi bi-person-circle flex-shrink-0"></i>
+                        <span class="text-truncate"><?= htmlspecialchars($user['rol_nombre'] ?? 'Usuario', ENT_QUOTES, 'UTF-8') ?></span>
+                    </a>
 
-                <form action="<?= htmlspecialchars($baseUrl . '/logout', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0">
-                    <?= \App\Core\Csrf::field() ?>
-                    <button type="submit" class="btn btn-outline-danger btn-sm w-100 text-nowrap" title="Cerrar sesión">
-                        <i class="bi bi-box-arrow-right me-1"></i>Salir
-                    </button>
-                </form>
+                    <span class="hm-nav-divider" aria-hidden="true"></span>
+
+                    <form action="<?= htmlspecialchars($baseUrl . '/logout', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0 flex-shrink-0">
+                        <?= \App\Core\Csrf::field() ?>
+                        <button type="submit" class="hm-back-btn" title="Cerrar sesión" aria-label="Cerrar sesión">
+                            <i class="bi bi-box-arrow-right"></i>
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
@@ -179,67 +179,55 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
             ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
             ['label' => 'Eliminadas', 'url' => null],
         ];
-    } elseif ($isNavActive('/biblia')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs', 'target' => 'himnario_canciones_tab'],
-            ['label' => 'Biblia', 'url' => null],
-        ];
-    } elseif ($isNavActive('/authors')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Autores / Intérpretes', 'url' => null],
-        ];
-    } elseif ($isNavActive('/tags')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Tags / Tópicos', 'url' => null],
-        ];
-    } elseif ($isNavActive('/song-types')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Tipos de Canción', 'url' => null],
-        ];
-    } elseif ($isNavActive('/estadisticas') || $isNavActive('/backup')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Estadísticas', 'url' => null],
-        ];
-    } elseif ($isNavActive('/configuraciones')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Configuraciones', 'url' => null],
-        ];
-    } elseif ($isNavActive('/profile')) {
-        $breadcrumbs = [
-            ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
-            ['label' => 'Mi Cuenta', 'url' => null],
-        ];
+    }
+}
+if (!isset($backUrl) && count($breadcrumbs) >= 2) {
+    for ($bIdx = count($breadcrumbs) - 2; $bIdx >= 0; $bIdx--) {
+        if (!empty($breadcrumbs[$bIdx]['url'])) {
+            $backUrl = (string) $breadcrumbs[$bIdx]['url'];
+            if (!isset($backTitle)) {
+                $backTitle = 'Volver a ' . (string) ($breadcrumbs[$bIdx]['label'] ?? '');
+            }
+            break;
+        }
     }
 }
 ?>
 <main class="container pb-5 flex-grow-1">
-    <?php if (!empty($breadcrumbs)): ?>
-        <nav aria-label="breadcrumb" class="mb-3">
-            <ol class="breadcrumb small mb-0">
-                <?php $lastCrumbIdx = count($breadcrumbs) - 1; ?>
-                <?php foreach ($breadcrumbs as $cIdx => $crumb): ?>
-                    <?php $isLastCrumb = $cIdx === $lastCrumbIdx || empty($crumb['url']); ?>
-                    <?php if ($isLastCrumb): ?>
-                        <li class="breadcrumb-item active text-truncate" style="max-width: 320px;" aria-current="page">
-                            <?= htmlspecialchars((string) ($crumb['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
-                        </li>
-                    <?php else: ?>
-                        <li class="breadcrumb-item">
-                            <a href="<?= htmlspecialchars((string) $crumb['url'], ENT_QUOTES, 'UTF-8') ?>"
-                               <?= !empty($crumb['target']) ? 'target="' . htmlspecialchars((string) $crumb['target'], ENT_QUOTES, 'UTF-8') . '"' : '' ?>
-                               class="text-decoration-none">
-                                <?= htmlspecialchars((string) ($crumb['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
-                            </a>
-                        </li>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </ol>
-        </nav>
+    <?php if (!empty($breadcrumbs) || !empty($backUrl)): ?>
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <?php if (!empty($backUrl)): ?>
+                <a href="<?= htmlspecialchars((string) $backUrl, ENT_QUOTES, 'UTF-8') ?>"
+                   class="hm-back-btn flex-shrink-0"
+                   title="<?= htmlspecialchars((string) ($backTitle ?? 'Volver'), ENT_QUOTES, 'UTF-8') ?>"
+                   aria-label="<?= htmlspecialchars((string) ($backTitle ?? 'Volver'), ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
+            <?php endif; ?>
+            <?php if (!empty($breadcrumbs)): ?>
+                <nav aria-label="breadcrumb" class="min-w-0">
+                    <ol class="breadcrumb small mb-0">
+                        <?php $lastCrumbIdx = count($breadcrumbs) - 1; ?>
+                        <?php foreach ($breadcrumbs as $cIdx => $crumb): ?>
+                            <?php $isLastCrumb = $cIdx === $lastCrumbIdx || empty($crumb['url']); ?>
+                            <?php if ($isLastCrumb): ?>
+                                <li class="breadcrumb-item active text-truncate" style="max-width: 320px;" aria-current="page">
+                                    <?= htmlspecialchars((string) ($crumb['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                </li>
+                            <?php else: ?>
+                                <li class="breadcrumb-item">
+                                    <a href="<?= htmlspecialchars((string) $crumb['url'], ENT_QUOTES, 'UTF-8') ?>"
+                                       <?= !empty($crumb['target']) ? 'target="' . htmlspecialchars((string) $crumb['target'], ENT_QUOTES, 'UTF-8') . '"' : '' ?>
+                                       class="text-decoration-none">
+                                        <?= htmlspecialchars((string) ($crumb['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                    </a>
+                                </li>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </ol>
+                </nav>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
     <?= $content ?? '' ?>
 </main>
@@ -255,8 +243,8 @@ if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {
                     &copy; <?= date('Y') ?> Todos los derechos reservados.
                 </div>
             </div>
-            <button type="button" id="hmFooterScrollTop" class="btn btn-outline-secondary btn-sm text-nowrap" title="Subir al inicio">
-                <i class="bi bi-arrow-up me-1"></i>Subir
+            <button type="button" id="hmFooterScrollTop" class="hm-footer-top-btn flex-shrink-0" title="Subir al inicio" aria-label="Subir al inicio">
+                <i class="bi bi-arrow-up"></i>
             </button>
         </div>
         <p class="hm-footer-disclaimer small text-muted mb-0 mt-3 pt-3">
@@ -397,17 +385,12 @@ if (is_dir($bgMediaDir)) {
                     <input type="range" id="hmBgOverlayRange" class="form-range" min="0" max="80" step="5" value="35">
                 </div>
 
-                <div class="mb-2">
+                <div class="mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label for="hmBgBlurRange" class="form-label small fw-semibold mb-0">Difuminado del fondo (blur)</label>
                         <span id="hmBgBlurLabel" class="small font-monospace text-muted">0px</span>
                     </div>
                     <input type="range" id="hmBgBlurRange" class="form-range" min="0" max="20" step="1" value="0">
-                </div>
-
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" role="switch" id="hmBgShadowCheck" checked>
-                    <label class="form-check-label small fw-semibold" for="hmBgShadowCheck">Sombra en el texto</label>
                 </div>
 
                 <div class="list-group" id="hmBgMediaList" style="max-height: 300px; overflow-y: auto;">
@@ -470,7 +453,6 @@ if (is_dir($bgMediaDir)) {
                 <div class="mb-0">
                     <label for="hmCustomSlideBody" class="form-label small fw-semibold">Texto a proyectar *</label>
                     <textarea id="hmCustomSlideBody" class="form-control" rows="4" required placeholder="Escribe el mensaje que deseas mostrar en la pantalla externa..."></textarea>
-                    <div class="form-text">Se proyecta como una diapositiva suelta. Al cambiar de canción o versículo se reemplaza automáticamente.</div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -490,13 +472,15 @@ if (is_dir($bgMediaDir)) {
         window.name = IS_BIBLE_PAGE ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
     }
 
+    const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
-    const EXT_SONG_FONT_KEY  = 'himnario_external_song_font_size';
-    const EXT_BIBLE_FONT_KEY = 'himnario_external_bible_font_size';
-    const EXT_BG_MEDIA_KEY   = 'himnario_external_bg_media';
+    const PREFS_STORAGE_KEY  = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
+    const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
+    const EXT_BIBLE_FONT_KEY = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
+    const EXT_BG_MEDIA_KEY   = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
     const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     const DEFAULT_EXT_FONT   = <?= (int) max(20, min(140, (new \App\Repositories\ParameterRepository())->getInt('PROYECTOR_FONT_SIZE', 68))) ?>;
     const PROJECTOR_URL      = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
@@ -538,7 +522,7 @@ if (is_dir($bgMediaDir)) {
     function checkProjectorStorage() {
         try {
             const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
-            return ts > 0 && (Date.now() - ts) < 65000;
+            return ts > 0 && (Date.now() - ts) < 18000;
         } catch {
             return false;
         }
@@ -546,9 +530,7 @@ if (is_dir($bgMediaDir)) {
 
     function syncNavProjectorBtn() {
         if (!btnNavOpenExternal) return;
-        btnNavOpenExternal.classList.toggle('btn-success', projectorIsOpen);
-        btnNavOpenExternal.classList.toggle('btn-outline-secondary', !projectorIsOpen);
-        btnNavOpenExternal.classList.toggle('hm-theme-btn', !projectorIsOpen);
+        btnNavOpenExternal.classList.toggle('is-projector-open', projectorIsOpen);
         btnNavOpenExternal.title = projectorIsOpen
             ? 'Pantalla externa abierta · Clic para ir a ella'
             : 'Abrir pantalla externa (Salvapantallas)';
@@ -820,11 +802,13 @@ if (is_dir($bgMediaDir)) {
 
     function publishCustomSlide(heading, body) {
         let prefs = null;
-        try { prefs = JSON.parse(localStorage.getItem('himnario_projector_prefs') || 'null'); } catch {}
+        try { prefs = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || 'null'); } catch {}
         const bgColor     = prefs?.bg_color || '#0f172a';
         const textColor   = prefs?.text_color || '#f8fafc';
         const accentColor = /^#[0-9a-f]{6}$/i.test(prefs?.accent_color || '') ? prefs.accent_color : computeDockAccent(textColor);
         const fontFamily  = prefs?.font_family || 'system';
+        const textShadow  = Boolean(prefs?.text_shadow);
+        const textBold    = prefs?.text_bold !== false;
         const firstLine   = body.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
         const uid         = `custom:${Date.now()}`;
 
@@ -856,6 +840,8 @@ if (is_dir($bgMediaDir)) {
                 font_size: getExternalFontSize('song'),
                 font_family: fontFamily,
                 accent_color: accentColor,
+                text_shadow: textShadow,
+                text_bold: textBold,
             },
         };
 
@@ -921,7 +907,6 @@ if (is_dir($bgMediaDir)) {
     const bgOverlayLabel = document.getElementById('hmBgOverlayLabel');
     const bgBlurRange    = document.getElementById('hmBgBlurRange');
     const bgBlurLabel    = document.getElementById('hmBgBlurLabel');
-    const bgShadowCheck  = document.getElementById('hmBgShadowCheck');
     const bgMediaOptions = document.querySelectorAll('.hm-bg-media-option');
 
     function loadExternalBgMedia() {
@@ -938,12 +923,10 @@ if (is_dir($bgMediaDir)) {
         const activeFile = current?.file || '';
         const overlayVal = typeof current?.overlay === 'number' ? current.overlay : 35;
         const blurVal    = typeof current?.blur === 'number' ? current.blur : 0;
-        const shadowVal  = current?.shadow !== false;
         if (bgOverlayRange) bgOverlayRange.value = String(overlayVal);
         if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlayVal}%`;
         if (bgBlurRange) bgBlurRange.value = String(blurVal);
         if (bgBlurLabel) bgBlurLabel.textContent = `${blurVal}px`;
-        if (bgShadowCheck) bgShadowCheck.checked = shadowVal;
         bgMediaOptions.forEach(btn => {
             const isSelected = (btn.dataset.bgFile || '') === activeFile;
             btn.classList.toggle('active', isSelected);
@@ -974,8 +957,7 @@ if (is_dir($bgMediaDir)) {
             }
             const overlay = Number(bgOverlayRange?.value ?? 35);
             const blur    = Number(bgBlurRange?.value ?? 0);
-            const shadow  = bgShadowCheck ? bgShadowCheck.checked : true;
-            saveAndBroadcastBgMedia({ file, type, url, overlay, blur, shadow });
+            saveAndBroadcastBgMedia({ file, type, url, overlay, blur });
         });
     });
 
@@ -997,14 +979,6 @@ if (is_dir($bgMediaDir)) {
         }
     });
 
-    bgShadowCheck?.addEventListener('change', () => {
-        const shadow = bgShadowCheck.checked;
-        const current = loadExternalBgMedia();
-        if (current && current.url) {
-            saveAndBroadcastBgMedia({ ...current, shadow });
-        }
-    });
-
     document.getElementById('hmBgMediaModal')?.addEventListener('show.bs.modal', syncBgMediaModalUI);
     syncBgMediaModalUI();
 
@@ -1012,11 +986,52 @@ if (is_dir($bgMediaDir)) {
     btnClear?.addEventListener('click', clearToScreensaver);
     btnExternal?.addEventListener('click', () => openOrFocusExternalProjector(false));
 
+    let pingTimeoutId = null;
+
+    function markClosedLocally() {
+        if (pingTimeoutId) {
+            clearTimeout(pingTimeoutId);
+            pingTimeoutId = null;
+        }
+        projectorIsOpen = false;
+        try { localStorage.removeItem(PROJECTOR_OPEN_KEY); } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: false } }));
+        renderDock(currentLivePayload);
+    }
+
+    function verifyProjectorAlive(forcePing = false) {
+        if (navExternalWin && navExternalWin.closed) {
+            navExternalWin = null;
+            markClosedLocally();
+            return;
+        }
+        if (!projectorIsOpen) return;
+        if (!checkProjectorStorage()) {
+            markClosedLocally();
+            return;
+        }
+        if (forcePing && dockChannel) {
+            if (pingTimeoutId) clearTimeout(pingTimeoutId);
+            try { dockChannel.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
+            pingTimeoutId = setTimeout(() => {
+                pingTimeoutId = null;
+                if (projectorIsOpen) markClosedLocally();
+            }, 1200);
+        }
+    }
+
     if (dockChannel) {
         dockChannel.onmessage = (event) => {
             if (!event.data) return;
             if (event.data.type === 'PROJECTOR_STATUS') {
+                if (pingTimeoutId) {
+                    clearTimeout(pingTimeoutId);
+                    pingTimeoutId = null;
+                }
                 projectorIsOpen = Boolean(event.data.open);
+                if (!projectorIsOpen) {
+                    navExternalWin = null;
+                }
                 window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: projectorIsOpen } }));
                 renderDock(currentLivePayload);
             } else if (event.data.type === 'SLIDE_STATE') {
@@ -1033,6 +1048,10 @@ if (is_dir($bgMediaDir)) {
     window.addEventListener('storage', (event) => {
         if (event.key === PROJECTOR_OPEN_KEY) {
             projectorIsOpen = checkProjectorStorage();
+            if (!projectorIsOpen && pingTimeoutId) {
+                clearTimeout(pingTimeoutId);
+                pingTimeoutId = null;
+            }
             window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: projectorIsOpen } }));
             renderDock(currentLivePayload);
         } else if (event.key === EXT_SONG_FONT_KEY || event.key === EXT_BIBLE_FONT_KEY) {
@@ -1062,6 +1081,17 @@ if (is_dir($bgMediaDir)) {
         renderDock(null);
     });
 
+    window.addEventListener('focus', () => verifyProjectorAlive(true));
+    window.addEventListener('pageshow', () => verifyProjectorAlive(true));
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            verifyProjectorAlive(true);
+        }
+    });
+    setInterval(() => {
+        if (projectorIsOpen) verifyProjectorAlive(false);
+    }, 4000);
+
     // Estado inicial: solo mostrar el dock si la pantalla externa realmente está abierta
     projectorIsOpen = checkProjectorStorage();
     try {
@@ -1070,13 +1100,17 @@ if (is_dir($bgMediaDir)) {
     } catch {}
     renderDock(currentLivePayload);
 
-    try { dockChannel?.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
+    if (projectorIsOpen) {
+        verifyProjectorAlive(true);
+    } else {
+        try { dockChannel?.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
+    }
 })();
 </script>
 
 <script>
 (() => {
-    const THEME_KEY  = 'himnario_theme';
+    const THEME_KEY  = 'himnario_theme_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
     const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const iconEl     = document.getElementById('hmThemeIcon');
     const labelEl    = document.getElementById('hmThemeLabel');

@@ -6,16 +6,9 @@ $colors    = $colors ?? \App\Repositories\TagRepository::COLORS;
 ob_start();
 ?>
 
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver al Himnario" aria-label="Volver al Himnario">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
-
 <div class="hm-page-header">
     <div>
         <h1 class="hm-page-title"><i class="bi bi-hash me-2 text-primary"></i>Tags / Tópicos</h1>
-        <p class="text-muted small mb-0">Clasifica las canciones por tema con colores adaptados a modo claro y oscuro.</p>
     </div>
 </div>
 
@@ -57,7 +50,6 @@ ob_start();
                                 </div>
                             <?php endforeach; ?>
                         </div>
-                        <div class="form-text">Se adapta automáticamente al modo claro y oscuro.</div>
                     </div>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" id="tag_activo" name="activo" checked>
@@ -121,25 +113,28 @@ ob_start();
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
-                                        <button type="button"
-                                                class="btn btn-outline-primary btn-sm btn-edit-tag"
-                                                data-id="<?= (int) $tg['id'] ?>"
-                                                data-nombre="<?= htmlspecialchars($tg['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                data-color="<?= htmlspecialchars($tagColor, ENT_QUOTES, 'UTF-8') ?>"
-                                                data-activo="<?= (int) $tg['activo'] ?>"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#editTagModal">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </button>
-
-                                        <form action="<?= htmlspecialchars($baseUrl . '/tags/delete/' . $tg['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                              method="POST" class="d-inline"
-                                              onsubmit="return confirm('¿Eliminar este tag o tópico?');">
-                                            <?= \App\Core\Csrf::field() ?>
-                                            <button type="submit" class="btn btn-outline-danger btn-sm">
-                                                <i class="bi bi-trash"></i>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button"
+                                                    class="hm-back-btn hm-back-btn-primary btn-edit-tag"
+                                                    data-id="<?= (int) $tg['id'] ?>"
+                                                    data-nombre="<?= htmlspecialchars($tg['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-color="<?= htmlspecialchars($tagColor, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-activo="<?= (int) $tg['activo'] ?>"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editTagModal"
+                                                    title="Editar" aria-label="Editar">
+                                                <i class="bi bi-pencil-square"></i>
                                             </button>
-                                        </form>
+
+                                            <form action="<?= htmlspecialchars($baseUrl . '/tags/delete/' . $tg['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  method="POST" class="d-inline"
+                                                  onsubmit="return confirm('¿Eliminar este tag o tópico?');">
+                                                <?= \App\Core\Csrf::field() ?>
+                                                <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar" aria-label="Eliminar">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

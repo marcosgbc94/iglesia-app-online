@@ -37,6 +37,11 @@ final class SettingsController extends Controller
             'Tamaño base de letra (px) en el visor local de Biblia'
         );
         $paramRepo->ensureDefault(
+            'BIBLIA_MAX_LECTURAS',
+            '10',
+            'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'
+        );
+        $paramRepo->ensureDefault(
             'PROYECTOR_FONT_SIZE',
             '68',
             'Tamaño base de letra (px) en el proyector (visor externo)'
@@ -95,6 +100,11 @@ final class SettingsController extends Controller
         } elseif (in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true)) {
             if (!ctype_digit($valor) || (int) $valor < 20 || (int) $valor > 140) {
                 $_SESSION['flash_error'] = 'El tamaño base de fuente debe estar entre 20 y 140 px.';
+                $this->redirect('/configuraciones');
+            }
+        } elseif ($clave === 'BIBLIA_MAX_LECTURAS') {
+            if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 50) {
+                $_SESSION['flash_error'] = 'El máximo de lecturas de Biblia consecutivas debe estar entre 1 y 50.';
                 $this->redirect('/configuraciones');
             }
         } elseif ($clave === 'PROYECTOR_SALVAPANTALLAS') {
@@ -166,6 +176,38 @@ final class SettingsController extends Controller
         }
 
         $this->redirect('/configuraciones');
+    }
+
+    public function userChanges(string $id): void
+    {
+        Auth::requireRole(['Administrador']);
+
+        $userId = (int) $id;
+        $repo   = new UserRepository();
+        $target = $repo->findById($userId);
+
+        header('Content-Type: application/json; charset=utf-8');
+
+        if ($target === null) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Usuario no encontrado.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $changes  = $repo->findChangesByUser($userId);
+        $fullName = trim(($target['nombres'] ?? '') . ' ' . ($target['paterno'] ?? '') . ' ' . ($target['materno'] ?? ''));
+
+        echo json_encode([
+            'ok'      => true,
+            'user'    => [
+                'id'      => $userId,
+                'usuario' => (string) ($target['usuario'] ?? ''),
+                'nombre'  => $fullName !== '' ? $fullName : (string) ($target['usuario'] ?? ''),
+            ],
+            'total'   => count($changes),
+            'changes' => $changes,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     private function pullFlash(string $key): ?string

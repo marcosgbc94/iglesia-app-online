@@ -545,6 +545,7 @@ final class SongService
         $projectorFontSize = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
         $himnarioFontSize  = $this->paramRepo->getInt('HIMNARIO_FONT_SIZE', $projectorFontSize);
         $bibleFontSize     = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
+        $bibleMaxReadings  = $this->paramRepo->getInt('BIBLIA_MAX_LECTURAS', 10);
         $screensaverImage  = basename(trim((string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
@@ -562,6 +563,9 @@ final class SongService
         if ($bibleFontSize < 20 || $bibleFontSize > 140) {
             $bibleFontSize = 52;
         }
+        if ($bibleMaxReadings < 1 || $bibleMaxReadings > 50) {
+            $bibleMaxReadings = 10;
+        }
         if ($screensaverImage === '' || !preg_match('/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|svg|gif)$/i', $screensaverImage)) {
             $screensaverImage = 'salvapantallas.svg';
         }
@@ -572,6 +576,7 @@ final class SongService
             'font_size'           => $himnarioFontSize,
             'himnario_font_size'  => $himnarioFontSize,
             'bible_font_size'     => $bibleFontSize,
+            'bible_max_readings'  => $bibleMaxReadings,
             'projector_font_size' => $projectorFontSize,
             'screensaver_image'   => $screensaverImage,
         ];

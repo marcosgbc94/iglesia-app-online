@@ -91,8 +91,8 @@ final class TextFormat
             return ['relative' => $raw, 'exact' => $raw];
         }
 
-        $exact = date('d/m/Y H:i:s', $ts);
-        $diff  = time() - $ts;
+        $exact = strlen($raw) > 10 ? date('d/m/Y H:i:s', $ts) : date('d/m/Y', $ts);
+        $diff  = max(0, time() - $ts);
 
         if ($diff < 60) {
             $relative = 'hace unos segundos';

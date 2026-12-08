@@ -4,18 +4,13 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 $isEdit    = $editUser !== null;
 $actionUrl   = $isEdit ? $baseUrl . '/users/update/' . $editUser['id'] : $baseUrl . '/users/store';
 $breadcrumbs = [
-    ['label' => 'Canciones', 'url' => $baseUrl . '/songs'],
     ['label' => 'Configuraciones', 'url' => $baseUrl . '/configuraciones'],
     ['label' => $isEdit ? ('Editar Usuario: ' . ($editUser['usuario'] ?? '')) : 'Nuevo Usuario', 'url' => null],
 ];
+$backUrl   = $baseUrl . '/configuraciones';
+$backTitle = 'Volver a Configuraciones';
 ob_start();
 ?>
-
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a Configuraciones" aria-label="Volver a Configuraciones">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
 
 <div class="hm-page-header">
     <h1 class="hm-page-title">
@@ -33,111 +28,197 @@ ob_start();
 
 <div class="row g-4">
     <!-- Formulario principal de datos y rol -->
-    <div class="<?= $isEdit ? 'col-lg-7' : 'col-lg-8' ?>">
-        <div class="card shadow-sm border-0">
-            <div class="card-header bg-white fw-semibold">Información de la Cuenta</div>
-            <div class="card-body">
-                <form action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST">
-                    <?= \App\Core\Csrf::field() ?>
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label for="usuario" class="form-label small fw-semibold">Usuario (Login) *</label>
-                            <input type="text" class="form-control"
-                                   id="usuario" name="usuario" maxlength="32"
-                                   value="<?= htmlspecialchars($editUser['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                   required>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="id_rol" class="form-label small fw-semibold">Rol *</label>
-                            <select class="form-select" id="id_rol" name="id_rol" required>
-                                <option value="">Seleccione un rol...</option>
-                                <?php foreach ($roles as $rol): ?>
-                                    <option value="<?= (int) $rol['id'] ?>"
-                                        <?= ((int) ($editUser['id_rol'] ?? 0) === (int) $rol['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($rol['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
+    <div class="<?= $isEdit ? 'col-lg-7' : 'col-12' ?>">
+        <form action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userMainForm">
+            <?= \App\Core\Csrf::field() ?>
+            <div class="card-header fw-semibold">
+                <i class="bi bi-person-vcard me-2 text-primary"></i>Información de la Cuenta
+            </div>
+            <div class="card-body flex-grow-1">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="usuario" class="form-label small fw-semibold">Usuario (Login) *</label>
+                        <input type="text" class="form-control"
+                               id="usuario" name="usuario" maxlength="32"
+                               autocomplete="username"
+                               value="<?= htmlspecialchars($editUser['usuario'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                               required>
                     </div>
 
-                    <?php if (!$isEdit): ?>
-                        <div class="mb-3">
+                    <div class="col-md-6">
+                        <label for="id_rol" class="form-label small fw-semibold">Rol *</label>
+                        <select class="form-select" id="id_rol" name="id_rol" required>
+                            <option value="">Seleccione un rol...</option>
+                            <?php foreach ($roles as $rol): ?>
+                                <option value="<?= (int) $rol['id'] ?>"
+                                    <?= ((int) ($editUser['id_rol'] ?? 0) === (int) $rol['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($rol['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <?php if (!$isEdit): ?>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
                             <label for="clave" class="form-label small fw-semibold">Contraseña Inicial *</label>
-                            <input type="password" class="form-control" id="clave" name="clave" minlength="6" required>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="clave" name="clave"
+                                       minlength="6" autocomplete="new-password" required>
+                                <button type="button" class="btn btn-outline-secondary js-toggle-pwd"
+                                        data-target="clave" aria-label="Mostrar u ocultar contraseña" tabindex="-1">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
                             <div class="form-text">Mínimo 6 caracteres.</div>
                         </div>
-                    <?php endif; ?>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-4">
-                            <label for="nombres" class="form-label small fw-semibold">Nombres</label>
-                            <input type="text" class="form-control" id="nombres" name="nombres" maxlength="128"
-                                   value="<?= htmlspecialchars($editUser['nombres'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="paterno" class="form-label small fw-semibold">Apellido Paterno</label>
-                            <input type="text" class="form-control" id="paterno" name="paterno" maxlength="128"
-                                   value="<?= htmlspecialchars($editUser['paterno'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="materno" class="form-label small fw-semibold">Apellido Materno</label>
-                            <input type="text" class="form-control" id="materno" name="materno" maxlength="128"
-                                   value="<?= htmlspecialchars($editUser['materno'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="col-md-6">
+                            <label for="clave_confirmar" class="form-label small fw-semibold">Confirmar Contraseña *</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="clave_confirmar" name="clave_confirmar"
+                                       minlength="6" autocomplete="new-password" required>
+                                <button type="button" class="btn btn-outline-secondary js-toggle-pwd"
+                                        data-target="clave_confirmar" aria-label="Mostrar u ocultar confirmación" tabindex="-1">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                            <div id="claveConfirmFeedback" class="invalid-feedback d-block small d-none">
+                                Las contraseñas no coinciden.
+                            </div>
                         </div>
                     </div>
+                <?php endif; ?>
 
-                    <div class="mb-3">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label for="nombres" class="form-label small fw-semibold">Nombres</label>
+                        <input type="text" class="form-control" id="nombres" name="nombres" maxlength="128"
+                               value="<?= htmlspecialchars($editUser['nombres'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="paterno" class="form-label small fw-semibold">Apellido Paterno</label>
+                        <input type="text" class="form-control" id="paterno" name="paterno" maxlength="128"
+                               value="<?= htmlspecialchars($editUser['paterno'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="materno" class="form-label small fw-semibold">Apellido Materno</label>
+                        <input type="text" class="form-control" id="materno" name="materno" maxlength="128"
+                               value="<?= htmlspecialchars($editUser['materno'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                </div>
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-8">
                         <label for="obs" class="form-label small fw-semibold">Observaciones</label>
                         <input type="text" class="form-control" id="obs" name="obs" maxlength="200"
                                value="<?= htmlspecialchars($editUser['obs'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                     </div>
-
-                    <div class="form-check form-switch mb-4">
-                        <input class="form-check-input" type="checkbox" id="activo" name="activo"
-                               <?= (!$isEdit || (int) ($editUser['activo'] ?? 1) === 1) ? 'checked' : '' ?>>
-                        <label class="form-check-label small fw-semibold" for="activo">Cuenta activa (puede iniciar sesión)</label>
+                    <div class="col-md-4">
+                        <div class="border rounded-3 px-3 py-2 d-flex align-items-center justify-content-between">
+                            <label class="form-check-label small fw-semibold mb-0 me-2" for="activo">Cuenta activa</label>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" id="activo" name="activo"
+                                       <?= (!$isEdit || (int) ($editUser['activo'] ?? 1) === 1) ? 'checked' : '' ?>>
+                            </div>
+                        </div>
                     </div>
-
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="bi bi-check-lg me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Crear Usuario' ?>
-                    </button>
-                </form>
+                </div>
             </div>
-        </div>
+            <div class="card-footer d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-check-lg me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Crear Usuario' ?>
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- Tarjeta lateral exclusiva en modo edición: reseteo de clave -->
     <?php if ($isEdit): ?>
         <div class="col-lg-5">
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-white fw-semibold text-warning-emphasis">
+            <form action="<?= htmlspecialchars($baseUrl . '/users/reset-password/' . $editUser['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card h-100" id="userResetPwdForm">
+                <?= \App\Core\Csrf::field() ?>
+                <div class="card-header fw-semibold">
                     <i class="bi bi-key me-2 text-warning"></i>Restablecer Contraseña
                 </div>
-                <div class="card-body">
+                <div class="card-body flex-grow-1">
                     <p class="small text-muted">
                         Asigna una nueva contraseña si el usuario olvidó su clave actual.
                     </p>
-                    <form action="<?= htmlspecialchars($baseUrl . '/users/reset-password/' . $editUser['id'], ENT_QUOTES, 'UTF-8') ?>" method="POST">
-                        <?= \App\Core\Csrf::field() ?>
-                        <div class="mb-3">
-                            <label for="nueva_clave" class="form-label small fw-semibold">Nueva Contraseña</label>
-                            <input type="password" class="form-control" id="nueva_clave" name="nueva_clave" minlength="6" required>
+                    <div class="mb-3">
+                        <label for="nueva_clave" class="form-label small fw-semibold">Nueva Contraseña *</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="nueva_clave" name="nueva_clave"
+                                   minlength="6" autocomplete="new-password" required>
+                            <button type="button" class="btn btn-outline-secondary js-toggle-pwd"
+                                    data-target="nueva_clave" aria-label="Mostrar u ocultar nueva contraseña" tabindex="-1">
+                                <i class="bi bi-eye"></i>
+                            </button>
                         </div>
-                        <div class="mb-3">
-                            <label for="confirmar_clave" class="form-label small fw-semibold">Confirmar Contraseña</label>
-                            <input type="password" class="form-control" id="confirmar_clave" name="confirmar_clave" minlength="6" required>
+                        <div class="form-text">Mínimo 6 caracteres.</div>
+                    </div>
+                    <div>
+                        <label for="confirmar_clave" class="form-label small fw-semibold">Confirmar Contraseña *</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="confirmar_clave" name="confirmar_clave"
+                                   minlength="6" autocomplete="new-password" required>
+                            <button type="button" class="btn btn-outline-secondary js-toggle-pwd"
+                                    data-target="confirmar_clave" aria-label="Mostrar u ocultar confirmación" tabindex="-1">
+                                <i class="bi bi-eye"></i>
+                            </button>
                         </div>
-                        <button type="submit" class="btn btn-warning btn-sm">
-                            <i class="bi bi-shield-exclamation me-1"></i>Resetear Clave
-                        </button>
-                    </form>
+                        <div id="resetConfirmFeedback" class="invalid-feedback d-block small d-none">
+                            Las contraseñas no coinciden.
+                        </div>
+                    </div>
                 </div>
-            </div>
+                <div class="card-footer d-flex justify-content-end">
+                    <button type="submit" class="btn btn-warning btn-sm">
+                        <i class="bi bi-shield-exclamation me-1"></i>Resetear Clave
+                    </button>
+                </div>
+            </form>
         </div>
     <?php endif; ?>
 </div>
+
+<script>
+(() => {
+    document.querySelectorAll('.js-toggle-pwd').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById(btn.dataset.target);
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            const icon = btn.querySelector('i');
+            if (icon) {
+                icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            }
+        });
+    });
+
+    function bindPasswordMatch(pwdId, confirmId, feedbackId) {
+        const pwd     = document.getElementById(pwdId);
+        const confirm = document.getElementById(confirmId);
+        const fb      = document.getElementById(feedbackId);
+        if (!pwd || !confirm) return;
+
+        function validate() {
+            const hasConfirm = confirm.value.length > 0;
+            const mismatch   = hasConfirm && pwd.value !== confirm.value;
+            confirm.setCustomValidity(mismatch ? 'Las contraseñas no coinciden.' : '');
+            confirm.classList.toggle('is-invalid', mismatch);
+            if (fb) fb.classList.toggle('d-none', !mismatch);
+        }
+
+        pwd.addEventListener('input', validate);
+        confirm.addEventListener('input', validate);
+    }
+
+    bindPasswordMatch('clave', 'clave_confirmar', 'claveConfirmFeedback');
+    bindPasswordMatch('nueva_clave', 'confirmar_clave', 'resetConfirmFeedback');
+})();
+</script>
 
 <?php
 $content = ob_get_clean();

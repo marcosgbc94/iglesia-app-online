@@ -97,33 +97,38 @@ if ($isEdit) {
 } else {
     $breadcrumbs[] = ['label' => 'Nueva Canción', 'url' => null];
 }
+$backUrl   = $baseUrl . '/songs';
+$backTitle = 'Volver';
 ob_start();
 ?>
-
-<div class="mb-3">
-    <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver" aria-label="Volver">
-        <i class="bi bi-arrow-left"></i>
-    </a>
-</div>
 
 <div class="hm-page-header">
     <h1 class="hm-page-title">
         <i class="bi <?= $isEdit ? 'bi-pencil-square' : 'bi-plus-circle' ?> me-2 text-primary"></i>
-        <?= $isEdit ? 'Editar Canción (v' . (int) $song['version'] . ')' : 'Nueva Canción' ?>
+        <?= $isEdit ? 'Editar Canción' : 'Nueva Canción' ?>
     </h1>
-    <?php if ($isEdit): ?>
-        <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-1">
+        <button type="button"
+                id="btnOpenFormatGuide"
+                class="hm-back-btn"
+                data-bs-toggle="modal"
+                data-bs-target="#songFormatGuideModal"
+                title="Instrucciones de formato"
+                aria-label="Instrucciones de formato">
+            <i class="bi bi-question-circle"></i>
+        </button>
+        <?php if ($isEdit): ?>
             <button type="button"
                     id="btnToggleSongFavorite"
-                    class="btn btn-sm hm-fav-toggle-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
+                    class="hm-back-btn <?= !empty($isFavorite) ? 'is-favorite' : '' ?>"
                     data-song-id="<?= (int) $song['id'] ?>"
                     aria-pressed="<?= !empty($isFavorite) ? 'true' : 'false' ?>"
-                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
-                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?> me-1"></i>
-                <span class="hm-fav-label"><?= !empty($isFavorite) ? 'Favorita' : 'Favorito' ?></span>
+                    title="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>"
+                    aria-label="<?= !empty($isFavorite) ? 'Quitar de favoritos' : 'Agregar a favoritos' ?>">
+                <i class="bi <?= !empty($isFavorite) ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
             </button>
-        </div>
-    <?php endif; ?>
+        <?php endif; ?>
+    </div>
 </div>
 
 <?php if (!empty($error)): ?>
@@ -136,8 +141,8 @@ ob_start();
 <form id="songForm" action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST">
     <?= \App\Core\Csrf::field() ?>
     <div class="row g-4">
-        <!-- Columna izquierda: Título y Letra o Constructor de Mix -->
-        <div id="editorMainCol" class="col-lg-8">
+        <!-- Fila superior completa: Identificación de la Canción -->
+        <div class="col-12">
             <div class="card">
                 <div class="card-header fw-semibold">
                     <i class="bi bi-music-note-beamed me-2 text-primary"></i>Identificación de la Canción
@@ -172,111 +177,40 @@ ob_start();
                     </div>
                 </div>
             </div>
+        </div>
 
+        <!-- Barra de herramientas flotante transparente compartida para Letra y Vista Previa -->
+        <div id="formatToolbarCol" class="col-12 mt-4 pt-1" style="margin-bottom: -0.75rem;">
+            <div class="hm-editor-toolbar d-flex flex-wrap align-items-center justify-content-end gap-1" role="toolbar" aria-label="Herramientas de formato">
+                <button type="button" id="btnMarkTitle" class="hm-toolbar-pill" data-format-action="title"
+                        title="Título: envuelve la selección entre corchetes" aria-label="Título">
+                    <i class="bi bi-type-h2"></i><span class="d-none d-md-inline">Título</span>
+                </button>
+                <button type="button" id="btnMarkRepeat" class="hm-toolbar-pill" data-format-action="repeat"
+                        title="Repetir: agrega un slash por lado a la selección" aria-label="Repetir">
+                    <i class="bi bi-slash-lg"></i><span class="d-none d-md-inline">Repetir</span>
+                </button>
+                <button type="button" id="btnUnmarkRepeat" class="hm-toolbar-pill" data-format-action="unrepeat"
+                        title="Quitar repetición: quita un slash por lado a la selección" aria-label="Quitar repetición">
+                    <i class="bi bi-dash-circle"></i><span class="d-none d-md-inline">Quitar repetición</span>
+                </button>
+                <button type="button" id="btnLowercaseSelection" class="hm-toolbar-pill" data-format-action="lowercase"
+                        title="Transformar a minúscula el texto seleccionado" aria-label="Transformar a minúscula">
+                    <i class="bi bi-type"></i><span class="d-none d-md-inline">Transformar a minúscula</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Columna izquierda: Letra o Constructor de Mix -->
+        <div id="editorMainCol" class="col-lg-8 hm-editor-main-col">
             <!-- Tarjeta: Letra (visible solo cuando NO es Mix) -->
-            <div id="lyricsCard" class="card mt-4">
-                <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span><i class="bi bi-file-earmark-text me-2 text-primary"></i>Letra y Estructura de Diapositivas</span>
-                    <div class="d-flex flex-wrap gap-1">
-                        <span class="badge bg-light text-dark border fw-normal">Separa diapositivas con línea vacía</span>
-                        <?php if ($maxChars > 0): ?>
-                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-medium">
-                                Máx. <?= $maxChars ?> caracteres/línea
-                            </span>
-                        <?php endif; ?>
-                    </div>
+            <div id="lyricsCard" class="card h-100">
+                <div class="card-header fw-semibold d-flex align-items-center">
+                    <i class="bi bi-file-earmark-text me-2 text-primary"></i>Letra y Estructura de Diapositivas
                 </div>
-                <div class="card-body">
-                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para canciones -->
-                    <div class="accordion hm-format-guide" id="lyricsGuideAccordion">
-                        <div class="accordion-item">
-                            <h2 class="accordion-header" id="lyricsGuideHeading">
-                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#lyricsGuideBody" aria-expanded="false" aria-controls="lyricsGuideBody">
-                                    <i class="bi bi-lightbulb-fill me-2"></i>Cómo escribir correctamente las diapositivas
-                                </button>
-                            </h2>
-                            <div id="lyricsGuideBody" class="accordion-collapse collapse" aria-labelledby="lyricsGuideHeading" data-bs-parent="#lyricsGuideAccordion">
-                                <div class="accordion-body">
-                                    <div class="row g-3 align-items-center">
-                                        <div class="col-md-7">
-                                            <ol class="hm-format-guide-list">
-                                                <li><strong>No pegues toda la canción junta:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear una nueva diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por diapositiva.</li>
-                                                <li><strong>Títulos siempre entre corchetes:</strong> escribe <code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code> o <code>[PRE-CORO]</code> en la primera línea de la diapositiva (o usa el botón <strong>Marcar como título <code>[ ]</code></strong>).</li>
-                                                <li><strong>Repeticiones y revisión:</strong> rodea frases repetidas con <code>/ /</code> y <strong>revisa la Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
-                                            </ol>
-                                        </div>
-                                        <div class="col-md-5">
-                                            <div class="hm-format-example">
-                                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
-                                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo correcto:
-                                                </div>
-                                                <div><span class="hm-format-example-tag">[VERSO 1]</span></div>
-                                                <div>Señor mi Dios, al contemplar los cielos</div>
-                                                <div>El firmamento y las estrellas mil</div>
-                                                <div><span class="hm-format-example-blank">↵ Línea vacía = nueva diapositiva</span></div>
-                                                <div><span class="hm-format-example-tag">[CORO]</span></div>
-                                                <div><span class="hm-format-example-tag">/</span>Mi corazón entona la canción<span class="hm-format-example-tag">/</span></div>
-                                                <div>¡Cuán grande es Él!</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para Notas -->
-                    <div class="accordion hm-format-guide d-none" id="noteGuideAccordion">
-                        <div class="accordion-item">
-                            <h2 class="accordion-header" id="noteGuideHeading">
-                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#noteGuideBody" aria-expanded="false" aria-controls="noteGuideBody">
-                                    <i class="bi bi-sticky-fill me-2"></i>Cómo escribir correctamente una Nota
-                                </button>
-                            </h2>
-                            <div id="noteGuideBody" class="accordion-collapse collapse" aria-labelledby="noteGuideHeading" data-bs-parent="#noteGuideAccordion">
-                                <div class="accordion-body">
-                                    <div class="row g-3 align-items-center">
-                                        <div class="col-md-7">
-                                            <ol class="hm-format-guide-list">
-                                                <li><strong>Solo muestra su contenido:</strong> al proyectar una Nota <strong>no se agrega portada inicial ni diapositiva de FIN</strong>; se proyecta directamente el texto que escribas.</li>
-                                                <li><strong>Divide mensajes largos:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear otra diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por pantalla para que se lea claro.</li>
-                                                <li><strong>Encabezado opcional y revisión:</strong> puedes destacar un título arriba entre corchetes (ej. <code>[AVISO]</code>, <code>[RECORDATORIO]</code>) y <strong>revisa la Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
-                                            </ol>
-                                        </div>
-                                        <div class="col-md-5">
-                                            <div class="hm-format-example">
-                                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
-                                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo de Nota:
-                                                </div>
-                                                <div><span class="hm-format-example-tag">[AVISO]</span></div>
-                                                <div>Reunión de oración este miércoles</div>
-                                                <div>a las 20:00 hrs en el templo.</div>
-                                                <div><span class="hm-format-example-blank">↵ Línea vacía = otra pantalla</span></div>
-                                                <div><span class="hm-format-example-tag">[RECORDATORIO]</span></div>
-                                                <div>Traer Biblia y cuaderno de notas.</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <label for="contenido" class="form-label small fw-semibold mb-0">Contenido (Estrofas / Coros) *</label>
-                        <div class="hm-editor-toolbar d-flex flex-wrap gap-2" role="toolbar" aria-label="Herramientas de formato">
-                            <button type="button" id="btnMarkTitle" class="btn btn-outline-primary btn-sm"
-                                    title="Envuelve el texto seleccionado entre corchetes como título de sección">
-                                <i class="bi bi-type-h2 me-1"></i>Marcar como título <code>[ ]</code>
-                            </button>
-                            <button type="button" id="btnMarkRepeat" class="btn btn-outline-secondary btn-sm"
-                                    title="Agrega un slash por lado cada vez que lo presionas (ej. /texto/, //texto//)">
-                                <i class="bi bi-arrow-repeat me-1"></i>Repetir <code>/ /</code>
-                            </button>
-                        </div>
-                    </div>
-                    <textarea class="form-control font-monospace" id="contenido" name="contenido"
-                              rows="16"
+                <div class="card-body d-flex flex-column">
+                    <textarea class="form-control font-monospace flex-grow-1" id="contenido" name="contenido"
+                              rows="28" aria-label="Contenido de la canción"
                               placeholder="[VERSO 1]&#10;Escribe aquí la primera estrofa&#10;en 2 a 6 líneas...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo es el Señor/"><?= htmlspecialchars($song['contenido'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
 
                     <?php if ($maxChars > 0): ?>
@@ -296,128 +230,107 @@ ob_start();
             </div>
 
             <!-- Tarjeta: Constructor de Mix (visible SOLO cuando el tipo seleccionado es Mix) -->
-            <div id="mixBuilderCard" class="card mt-4 d-none">
+            <div id="mixBuilderCard" class="card h-100 d-none">
                 <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span><i class="bi bi-collection-play me-2 text-warning"></i>Alabanzas del Mix</span>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <?php if ($maxChars > 0): ?>
-                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-medium">
-                                Máx. <?= $maxChars ?> caracteres/línea
-                            </span>
-                        <?php endif; ?>
-                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                            <span id="mixCountBadge">0</span> alabanzas
-                        </span>
-                    </div>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                        <span id="mixCountBadge">0</span> alabanzas
+                    </span>
                 </div>
-                <div class="card-body">
-                    <!-- Guía visual en acordeón contraíble (cerrada por defecto) para armar un Mix -->
-                    <div class="accordion hm-format-guide" id="mixGuideAccordion">
-                        <div class="accordion-item">
-                            <h2 class="accordion-header" id="mixGuideHeading">
-                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mixGuideBody" aria-expanded="false" aria-controls="mixGuideBody">
-                                    <i class="bi bi-lightbulb-fill me-2"></i>Cómo armar y formatear un Mix correctamente
-                                </button>
-                            </h2>
-                            <div id="mixGuideBody" class="accordion-collapse collapse" aria-labelledby="mixGuideHeading" data-bs-parent="#mixGuideAccordion">
-                                <div class="accordion-body">
-                                    <ol class="hm-format-guide-list">
-                                        <li><strong>Alabanzas existentes:</strong> busca por título, código o letra y presiona <strong>Agregar existente</strong>. Puedes adaptar o acortar su letra dentro del Mix <strong>sin modificar la canción original</strong> del himnario.</li>
-                                        <li><strong>Alabanzas no existentes:</strong> presiona <strong>Agregar alabanza no existente</strong> para incluir una canción que solo vivirá dentro de este Mix.</li>
-                                        <li><strong>Formato de diapositivas en cada alabanza:</strong> deja <strong>una línea vacía</strong> (<kbd>Enter</kbd> dos veces) para separar diapositivas (ideal <strong>2 a 6 líneas</strong> por diapositiva), pon los títulos entre corchetes (<code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code>) y usa <code>/ /</code> para repeticiones.</li>
-                                        <li><strong>Orden y revisión:</strong> ordena las alabanzas con las flechas <strong>↑ / ↓</strong> y revisa todas las diapositivas en la <strong>Vista Previa</strong> <span class="d-none d-lg-inline">a la derecha</span><span class="d-lg-none">abajo</span> antes de guardar.</li>
-                                    </ol>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
+                <div class="card-body d-flex flex-column">
                     <!-- Controles para agregar alabanza existente o nueva -->
-                    <div class="border rounded-3 p-3 bg-light bg-opacity-50 mb-4">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-12 col-lg-8">
-                                <label for="mixSongSelector" class="form-label small fw-semibold mb-1">Agregar alabanza existente</label>
-                                <div class="d-flex flex-column flex-sm-row gap-2">
-                                    <div class="input-group input-group-sm flex-shrink-0" style="max-width: 210px;">
-                                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                        <input type="search" id="mixSongSearch" class="form-control" placeholder="Buscar..." autocomplete="off" aria-label="Buscar alabanza existente">
-                                    </div>
-                                    <select id="mixSongSelector" class="form-select form-select-sm">
-                                        <option value="">Selecciona una alabanza...</option>
-                                        <?php foreach ($groupedSongs as $letter => $songsInGroup): ?>
-                                            <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
-                                                <?php foreach ($songsInGroup as $item): ?>
-                                                    <?php $displayTitle = $formatSongTitle((string) $item['titulo']); ?>
-                                                    <option value="<?= (int) $item['id'] ?>"
-                                                            data-codigo="<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-titulo="<?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>"
-                                                            data-tono="<?= htmlspecialchars($item['tono'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                                        [<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>]
-                                                        <?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>
-                                                        <?= !empty($item['tono']) ? ' (' . htmlspecialchars($item['tono'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
-                                                    </option>
-                                                <?php endforeach; ?>
-                                            </optgroup>
-                                        <?php endforeach; ?>
+                    <div class="border rounded-3 p-3 bg-light bg-opacity-50 mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <label for="mixSongSearch" class="form-label small fw-semibold mb-0">Agregar alabanza existente</label>
+                            <button type="button" id="btnAddCustomMixSong" class="btn btn-outline-primary btn-sm text-nowrap">
+                                <i class="bi bi-file-earmark-plus me-1"></i>Alabanza nueva
+                            </button>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <div>
+                                <div class="input-group input-group-sm">
+                                    <select id="mixSongSearchField" class="form-select flex-grow-0" style="width: auto;" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
+                                        <option value="" selected>Todos</option>
+                                        <option value="code">Código</option>
+                                        <option value="title">Título</option>
+                                        <option value="tone">Tono</option>
+                                        <option value="author">Autor</option>
+                                        <option value="topic">Tópico</option>
+                                        <option value="type">Tipo</option>
+                                        <option value="content">Contenido</option>
                                     </select>
-                                    <button type="button" id="btnAddMixSong" class="btn btn-warning btn-sm text-nowrap">
-                                        <i class="bi bi-plus-lg me-1"></i>Agregar existente
-                                    </button>
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="search" id="mixSongSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off" aria-label="Buscar alabanza existente">
+                                    <select id="mixSongSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
                                 </div>
+                                <p id="mixSearchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
                             </div>
-                            <div class="col-12 col-lg-4 d-grid">
-                                <button type="button" id="btnAddCustomMixSong" class="btn btn-outline-primary btn-sm text-nowrap">
-                                    <i class="bi bi-file-earmark-plus me-1"></i>Agregar alabanza no existente
+                            <div class="input-group input-group-sm">
+                                <select id="mixSongSelector" class="form-select form-select-sm" aria-label="Seleccionar alabanza existente">
+                                    <option value="">Selecciona una alabanza...</option>
+                                    <?php foreach ($groupedSongs as $letter => $songsInGroup): ?>
+                                        <optgroup label="<?= htmlspecialchars($letter === '#' ? 'Otros' : 'Letra ' . $letter, ENT_QUOTES, 'UTF-8') ?>">
+                                            <?php foreach ($songsInGroup as $item): ?>
+                                                <?php $displayTitle = $formatSongTitle((string) $item['titulo']); ?>
+                                                <option value="<?= (int) $item['id'] ?>"
+                                                        data-codigo="<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-titulo="<?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-tono="<?= htmlspecialchars($item['tono'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-autores="<?= htmlspecialchars((string) ($item['autores'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-tags-list="<?= htmlspecialchars((string) ($item['tags_list'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-tipo="<?= htmlspecialchars((string) ($item['tipo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                                    [<?= htmlspecialchars($item['codigo'], ENT_QUOTES, 'UTF-8') ?>]
+                                                    <?= htmlspecialchars($displayTitle, ENT_QUOTES, 'UTF-8') ?>
+                                                    <?= !empty($item['tono']) ? ' (' . htmlspecialchars($item['tono'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" id="btnAddMixSong" class="btn btn-warning btn-sm text-nowrap">
+                                    <i class="bi bi-plus-lg me-1"></i>Agregar
                                 </button>
                             </div>
                         </div>
                     </div>
 
                     <!-- Lista editable y reordenable de alabanzas del Mix -->
-                    <label class="form-label small fw-semibold mb-2">Contenido y orden de proyección del Mix</label>
                     <div id="mixList" class="d-flex flex-column gap-3"></div>
-                </div>
-                <div class="card-footer py-2 d-flex justify-content-end">
-                    <button type="button" class="btn btn-outline-secondary btn-sm btn-scroll-top" title="Volver arriba">
-                        <i class="bi bi-arrow-up me-1"></i>Ir arriba
-                    </button>
                 </div>
             </div>
         </div>
 
-        <!-- Columna derecha: Vista previa automática de diapositivas en vivo (oculta cuando es Mix) -->
-        <div id="liveSlidesCol" class="col-lg-4">
+        <!-- Columna derecha: Vista previa automática de diapositivas en vivo (solo escritorio) -->
+        <div id="liveSlidesCol" class="col-lg-4 hm-editor-preview-col d-none d-lg-block">
             <div id="liveSlidesPreviewCard" class="card h-100 d-flex flex-column">
-                <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-1 py-2 px-3 flex-shrink-0">
-                    <span class="small fw-semibold"><i class="bi bi-easel me-1 text-primary"></i>Vista Previa</span>
-                    <div class="d-flex flex-wrap align-items-center gap-1">
-                        <span id="previewBaseFontBadge" class="badge bg-light text-dark border fw-normal"></span>
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
+                    <span class="text-truncate"><i class="bi bi-easel me-2 text-primary"></i>Vista Previa</span>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
                         <span id="previewSlidesCount" class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">0</span>
+                        <button type="button"
+                                id="btnAddPreviewSlide"
+                                class="hm-mini-round d-none d-lg-inline-flex"
+                                style="margin: -3px 0;"
+                                title="Agregar diapositiva en blanco"
+                                aria-label="Agregar diapositiva en blanco">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
                     </div>
                 </div>
                 <div class="hm-live-slides-wrap">
                     <div id="liveSlidesGrid" class="hm-live-slides-grid"></div>
                 </div>
-                <div class="card-footer py-2 px-2 d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
-                    <button type="button" id="btnPreviewScrollUp" class="btn btn-outline-secondary btn-sm flex-fill" title="Diapositiva anterior" disabled>
-                        <i class="bi bi-chevron-up me-1"></i>Subir
-                    </button>
-                    <button type="button" id="btnPreviewScrollDown" class="btn btn-outline-secondary btn-sm flex-fill" title="Siguiente diapositiva" disabled>
-                        <i class="bi bi-chevron-down me-1"></i>Bajar
-                    </button>
-                </div>
             </div>
         </div>
 
-        <!-- Fila inferior completa: Datos de la Canción (Tipo, Tono, Himnario, Autores y Permisos) -->
+        <!-- Fila inferior completa: Datos de la Canción (Tono, Himnario, Observaciones y Permisos) -->
         <div class="col-12">
             <div class="card">
                 <div class="card-header fw-semibold">
                     <i class="bi bi-sliders me-2 text-primary"></i>Datos de la Canción
                 </div>
                 <div class="card-body">
-                    <!-- Metadatos, Himnario, Observaciones y Permisos -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-3">
                         <div class="col-sm-4 col-lg-2">
                             <label for="id_tono" class="form-label small fw-semibold">Tono</label>
                             <select class="form-select" id="id_tono" name="id_tono">
@@ -460,143 +373,163 @@ ob_start();
                     </div>
 
                     <?php if ($isAdmin): ?>
-                        <div class="border-top border-bottom py-2 mb-4 d-flex flex-wrap gap-4">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="editable" name="editable"
-                                       <?= (!$isEdit || (int) ($song['editable'] ?? 1) === 1) ? 'checked' : '' ?>>
-                                <label class="form-check-label small" for="editable">Permitir edición a Editores</label>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label class="hm-permission-box" for="editable">
+                                    <div class="d-flex align-items-center justify-content-between gap-3 w-100">
+                                        <span class="small fw-medium d-flex align-items-center gap-1">
+                                            <span>Permitir edición a Editores</span>
+                                            <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               title="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."
+                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."></i>
+                                        </span>
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="editable" name="editable"
+                                                   <?= (!$isEdit || (int) ($song['editable'] ?? 1) === 1) ? 'checked' : '' ?>>
+                                        </span>
+                                    </div>
+                                </label>
                             </div>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="eliminable" name="eliminable"
-                                       <?= ($isEdit && (int) ($song['eliminable'] ?? 0) === 1) ? 'checked' : '' ?>>
-                                <label class="form-check-label small" for="eliminable">Permitir eliminación a Editores</label>
+                            <div class="col-md-6">
+                                <label class="hm-permission-box" for="eliminable">
+                                    <div class="d-flex align-items-center justify-content-between gap-3 w-100">
+                                        <span class="small fw-medium d-flex align-items-center gap-1">
+                                            <span>Permitir eliminación a Editores</span>
+                                            <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               title="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."
+                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."></i>
+                                        </span>
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="eliminable" name="eliminable"
+                                                   <?= ($isEdit && (int) ($song['eliminable'] ?? 0) === 1) ? 'checked' : '' ?>>
+                                        </span>
+                                    </div>
+                                </label>
                             </div>
                         </div>
                     <?php endif; ?>
-
-                    <!-- Selectores múltiples: Autores / Intérpretes y Tags / Tópicos -->
-                    <div class="row g-4">
-                        <!-- Izquierda: Selector múltiple de autores -->
-                        <div class="col-lg-6">
-                            <div class="hm-author-section my-0 h-100">
-                                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
-                                    <label for="authorSearch" class="form-label small fw-semibold mb-0">Autor(es) / Intérprete(s)</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span id="authorCountLabel" class="small text-muted">0 seleccionados</span>
-                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.76rem;"
-                                                data-bs-toggle="modal" data-bs-target="#quickAuthorModal"
-                                                title="Agregar un autor o intérprete nuevo sin salir de esta pantalla">
-                                            <i class="bi bi-plus-lg me-1"></i>Nuevo
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div id="selectedAuthorChips" class="hm-author-chips mb-2"></div>
-
-                                <div class="input-group input-group-sm mb-3">
-                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                    <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor o intérprete...">
-                                </div>
-
-                                <div id="authorChecklist" class="hm-author-list" role="group" aria-label="Lista de autores e intérpretes">
-                                    <?php if (empty($groupedAuthors)): ?>
-                                        <div class="text-center text-muted small py-3" id="authorEmptyMsg">No hay autores ni intérpretes registrados aún.</div>
-                                    <?php else: ?>
-                                        <?php foreach ($groupedAuthors as $letter => $authorsInGroup): ?>
-                                            <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
-                                            <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
-                                                <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
-                                                <?php foreach ($authorsInGroup as $author): ?>
-                                                    <?php $isChecked = in_array((int) $author['id'], $selectedIds, true); ?>
-                                                    <label class="hm-author-option <?= $isChecked ? 'is-selected' : '' ?>">
-                                                        <input type="checkbox" class="form-check-input m-0 author-checkbox"
-                                                               name="autores[]"
-                                                               value="<?= (int) $author['id'] ?>"
-                                                               data-author-name="<?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                               <?= $isChecked ? 'checked' : '' ?>>
-                                                        <span class="text-truncate"><?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                                                    </label>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="form-text mt-2">Haz clic o toca cada autor o intérprete para marcarlo o quitarlo fácilmente.</div>
-                            </div>
-                        </div>
-
-                        <!-- Derecha: Selector múltiple de Tags / Tópicos -->
-                        <div class="col-lg-6">
-                            <div class="hm-author-section my-0 h-100">
-                                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
-                                    <label for="tagSearch" class="form-label small fw-semibold mb-0">Tags / Tópicos</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span id="tagCountLabel" class="small text-muted">0 seleccionados</span>
-                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.76rem;"
-                                                data-bs-toggle="modal" data-bs-target="#quickTagModal"
-                                                title="Agregar un tag o tópico nuevo sin salir de esta pantalla">
-                                            <i class="bi bi-plus-lg me-1"></i>Nuevo
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div id="selectedTagChips" class="hm-author-chips mb-2"></div>
-
-                                <div class="input-group input-group-sm mb-3">
-                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                    <input type="text" id="tagSearch" class="form-control" placeholder="Buscar tópico (ej: infantil, piedad)...">
-                                </div>
-
-                                <div id="tagChecklist" class="hm-author-list" role="group" aria-label="Lista de tags y tópicos">
-                                    <?php if (empty($groupedTags)): ?>
-                                        <div class="text-center text-muted small py-3" id="tagEmptyMsg">No hay tags ni tópicos registrados aún.</div>
-                                    <?php else: ?>
-                                        <?php foreach ($groupedTags as $letter => $tagsInGroup): ?>
-                                            <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
-                                            <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
-                                                <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
-                                                <?php foreach ($tagsInGroup as $tagItem): ?>
-                                                    <?php
-                                                    $isTagChecked = in_array((int) $tagItem['id'], $selectedTagIds, true);
-                                                    $tagColor     = \App\Repositories\TagRepository::normalizeColor($tagItem['color'] ?? 'primary');
-                                                    $tagBadgeCls  = \App\Repositories\TagRepository::badgeClasses($tagColor);
-                                                    ?>
-                                                    <label class="hm-author-option <?= $isTagChecked ? 'is-selected' : '' ?>">
-                                                        <input type="checkbox" class="form-check-input m-0 tag-checkbox"
-                                                               name="tags[]"
-                                                               value="<?= (int) $tagItem['id'] ?>"
-                                                               data-tag-name="<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                               data-tag-color="<?= htmlspecialchars($tagColor, ENT_QUOTES, 'UTF-8') ?>"
-                                                               <?= $isTagChecked ? 'checked' : '' ?>>
-                                                        <span class="badge rounded-pill <?= $tagBadgeCls ?> fw-normal text-truncate">#<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                                                    </label>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="form-text mt-2">Clasifica la canción por tema (infantil, piedad, limpieza, navidad, etc.).</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <?php if ($canDelete): ?>
-                            <button type="submit" form="deleteSongForm" class="btn btn-outline-danger btn-sm"
-                                    onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
-                                <i class="bi bi-trash me-1"></i>Eliminar Canción
-                            </button>
-                        <?php endif; ?>
-                        <button type="button" class="btn btn-outline-secondary btn-sm btn-scroll-top" title="Volver arriba">
-                            <i class="bi bi-arrow-up me-1"></i>Ir arriba
-                        </button>
-                    </div>
-                    <button type="submit" class="btn btn-primary px-4">
-                        <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
-                    </button>
                 </div>
             </div>
+        </div>
+
+        <!-- Contenedor propio: Autor(es) / Intérprete(s) (mitad en pantalla grande) -->
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-truncate"><i class="bi bi-mic me-2 text-primary"></i>Autor(es) / Intérprete(s)</span>
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <span id="authorCountLabel" class="small fw-normal text-muted">0 seleccionados</span>
+                        <button type="button" class="hm-mini-round" style="margin: -3px 0;"
+                                data-bs-toggle="modal" data-bs-target="#quickAuthorModal"
+                                title="Agregar un autor o intérprete nuevo sin salir de esta pantalla"
+                                aria-label="Nuevo autor o intérprete">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <div id="selectedAuthorChips" class="hm-author-chips mb-2"></div>
+
+                    <div class="input-group input-group-sm mb-3">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor o intérprete...">
+                    </div>
+
+                    <div id="authorChecklist" class="hm-author-list flex-grow-1" role="group" aria-label="Lista de autores e intérpretes">
+                        <?php if (empty($groupedAuthors)): ?>
+                            <div class="text-center text-muted small py-3" id="authorEmptyMsg">No hay autores ni intérpretes registrados aún.</div>
+                        <?php else: ?>
+                            <?php foreach ($groupedAuthors as $letter => $authorsInGroup): ?>
+                                <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
+                                <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php foreach ($authorsInGroup as $author): ?>
+                                        <?php $isChecked = in_array((int) $author['id'], $selectedIds, true); ?>
+                                        <label class="hm-author-option <?= $isChecked ? 'is-selected' : '' ?>">
+                                            <input type="checkbox" class="form-check-input m-0 author-checkbox"
+                                                   name="autores[]"
+                                                   value="<?= (int) $author['id'] ?>"
+                                                   data-author-name="<?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                   <?= $isChecked ? 'checked' : '' ?>>
+                                            <span class="text-truncate"><?= htmlspecialchars($author['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Contenedor propio: Tags / Tópicos (mitad en pantalla grande) -->
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-truncate"><i class="bi bi-tags me-2 text-primary"></i>Tags / Tópicos</span>
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <span id="tagCountLabel" class="small fw-normal text-muted">0 seleccionados</span>
+                        <button type="button" class="hm-mini-round" style="margin: -3px 0;"
+                                data-bs-toggle="modal" data-bs-target="#quickTagModal"
+                                title="Agregar un tag o tópico nuevo sin salir de esta pantalla"
+                                aria-label="Nuevo tag o tópico">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <div id="selectedTagChips" class="hm-author-chips mb-2"></div>
+
+                    <div class="input-group input-group-sm mb-3">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="tagSearch" class="form-control" placeholder="Buscar tópico (ej: infantil, piedad)...">
+                    </div>
+
+                    <div id="tagChecklist" class="hm-author-list flex-grow-1" role="group" aria-label="Lista de tags y tópicos">
+                        <?php if (empty($groupedTags)): ?>
+                            <div class="text-center text-muted small py-3" id="tagEmptyMsg">No hay tags ni tópicos registrados aún.</div>
+                        <?php else: ?>
+                            <?php foreach ($groupedTags as $letter => $tagsInGroup): ?>
+                                <?php $groupLabel = $letter === '#' ? 'Otros' : 'Letra ' . $letter; ?>
+                                <div class="hm-author-group" data-group-label="<?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="hm-author-group-header"><?= htmlspecialchars($groupLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php foreach ($tagsInGroup as $tagItem): ?>
+                                        <?php
+                                        $isTagChecked = in_array((int) $tagItem['id'], $selectedTagIds, true);
+                                        $tagColor     = \App\Repositories\TagRepository::normalizeColor($tagItem['color'] ?? 'primary');
+                                        $tagBadgeCls  = \App\Repositories\TagRepository::badgeClasses($tagColor);
+                                        ?>
+                                        <label class="hm-author-option <?= $isTagChecked ? 'is-selected' : '' ?>">
+                                            <input type="checkbox" class="form-check-input m-0 tag-checkbox"
+                                                   name="tags[]"
+                                                   value="<?= (int) $tagItem['id'] ?>"
+                                                   data-tag-name="<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                   data-tag-color="<?= htmlspecialchars($tagColor, ENT_QUOTES, 'UTF-8') ?>"
+                                                   <?= $isTagChecked ? 'checked' : '' ?>>
+                                            <span class="badge rounded-pill <?= $tagBadgeCls ?> fw-normal text-truncate">#<?= htmlspecialchars($tagItem['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Acciones finales fuera de contenedores -->
+        <div class="col-12 d-flex flex-wrap justify-content-end align-items-center gap-2 pt-1">
+            <?php if ($canDelete): ?>
+                <button type="submit" form="deleteSongForm" class="hm-ghost-action-btn"
+                        onclick="return confirm('¿Seguro que deseas eliminar esta canción?');">
+                    <i class="bi bi-trash me-1"></i>Eliminar Canción
+                </button>
+            <?php endif; ?>
+            <button type="submit" class="btn btn-primary px-4">
+                <i class="bi bi-save me-1"></i><?= $isEdit ? 'Guardar Cambios' : 'Registrar Canción' ?>
+            </button>
         </div>
     </div>
 </form>
@@ -682,6 +615,140 @@ ob_start();
     </div>
 </div>
 
+<!-- Modal de instrucciones de formato según el tipo de canción seleccionado -->
+<div class="modal fade" id="songFormatGuideModal" tabindex="-1" aria-labelledby="songFormatGuideModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title h6 fw-bold" id="songFormatGuideModalLabel">
+                    <i class="bi bi-lightbulb-fill me-2 text-primary"></i>Cómo escribir correctamente las diapositivas
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Guía para Canción -->
+                <div id="modalLyricsGuide">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-7">
+                            <ol class="hm-format-guide-list">
+                                <li><strong>No pegues toda la canción junta:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear una nueva diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por diapositiva.</li>
+                                <li><strong>Títulos siempre entre corchetes:</strong> escribe <code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code> o <code>[PRE-CORO]</code> en la primera línea de la diapositiva, o selecciona el texto y usa el botón <strong>Título</strong>.</li>
+                                <li><strong>Repeticiones y formato rápido:</strong> rodea frases repetidas con <code>/ /</code> usando <strong>Repetir</strong>, quita barras con <strong>Quitar repetición</strong> o pasa texto a minúsculas con <strong>Transformar a minúscula</strong><span class="d-none d-lg-inline"> (también disponibles con clic derecho)</span>.</li>
+                                <li class="d-none d-lg-list-item"><strong>Vista Previa interactiva:</strong> a la derecha puedes escribir directamente en cada diapositiva, agregar nuevas con <strong>+</strong>, eliminarlas o arrastrarlas para cambiar su orden.</li>
+                                <?php if ($maxChars > 0): ?>
+                                    <li><strong>Límite por línea:</strong> procura no superar los <strong><?= $maxChars ?> caracteres por línea</strong> para que el texto se lea nítido en el proyector.</li>
+                                <?php endif; ?>
+                            </ol>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="hm-format-example">
+                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
+                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo correcto:
+                                </div>
+                                <div><span class="hm-format-example-tag">[VERSO 1]</span></div>
+                                <div>Señor mi Dios, al contemplar los cielos</div>
+                                <div>El firmamento y las estrellas mil</div>
+                                <div><span class="hm-format-example-blank">↵ Línea vacía = nueva diapositiva</span></div>
+                                <div><span class="hm-format-example-tag">[CORO]</span></div>
+                                <div><span class="hm-format-example-tag">/</span>Mi corazón entona la canción<span class="hm-format-example-tag">/</span></div>
+                                <div>¡Cuán grande es Él!</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Guía para Nota -->
+                <div id="modalNoteGuide" class="d-none">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-7">
+                            <ol class="hm-format-guide-list">
+                                <li><strong>Solo muestra su contenido:</strong> al proyectar una Nota <strong>no se agrega portada inicial ni diapositiva de FIN</strong>; se proyecta directamente el texto que escribas.</li>
+                                <li><strong>Divide mensajes largos:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear otra diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por pantalla para que se lea claro.</li>
+                                <li><strong>Encabezado opcional:</strong> puedes destacar un título arriba entre corchetes (ej. <code>[AVISO]</code>, <code>[RECORDATORIO]</code>) con el botón <strong>Título</strong><span class="d-none d-lg-inline"> y revisarlo en la <strong>Vista Previa</strong> a la derecha antes de guardar</span>.</li>
+                            </ol>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="hm-format-example">
+                                <div class="small fw-semibold text-muted mb-1" style="font-family: inherit; font-size: 0.72rem;">
+                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Ejemplo de Nota:
+                                </div>
+                                <div><span class="hm-format-example-tag">[AVISO]</span></div>
+                                <div>Reunión de oración este miércoles</div>
+                                <div>a las 20:00 hrs en el templo.</div>
+                                <div><span class="hm-format-example-blank">↵ Línea vacía = otra pantalla</span></div>
+                                <div><span class="hm-format-example-tag">[RECORDATORIO]</span></div>
+                                <div>Traer Biblia y cuaderno de notas.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Guía para Mix -->
+                <div id="modalMixGuide" class="d-none">
+                    <ol class="hm-format-guide-list">
+                        <li><strong>Alabanzas existentes:</strong> busca por título, código o letra y presiona <strong>Agregar</strong>. Puedes adaptar o acortar su letra dentro del Mix <strong>sin modificar la canción original</strong> del himnario.</li>
+                        <li><strong>Alabanza nueva:</strong> presiona <strong>Alabanza nueva</strong> para incluir una canción que solo vivirá dentro de este Mix.</li>
+                        <li><strong>Formato rápido:</strong> deja <strong>una línea vacía</strong> (<kbd>Enter</kbd> dos veces) para separar diapositivas y usa los botones superiores de <strong>Título</strong>, <strong>Repetir</strong>, <strong>Quitar repetición</strong> o <strong>Transformar a minúscula</strong><span class="d-none d-lg-inline"> (también disponibles con clic derecho)</span>.</li>
+                        <li class="d-none d-lg-list-item"><strong>Vista Previa interactiva:</strong> a la derecha puedes escribir directamente en cualquier diapositiva del Mix, agregar nuevas con <strong>+</strong>, eliminarlas o arrastrarlas para reordenarlas.</li>
+                    </ol>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal">Entendido</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Menú contextual de formato y edición (solo escritorio >= 992px) -->
+<div id="editorContextMenu" class="hm-context-menu d-none" role="menu" aria-label="Menú de edición y formato">
+    <button type="button" class="dropdown-item" role="menuitem" data-format-action="title">
+        <i class="bi bi-type-h2 text-primary"></i><span>Título</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-format-action="repeat">
+        <i class="bi bi-slash-lg text-secondary"></i><span>Repetir</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-format-action="unrepeat">
+        <i class="bi bi-dash-circle text-secondary"></i><span>Quitar repetición</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-format-action="lowercase">
+        <i class="bi bi-type text-secondary"></i><span>Transformar a minúscula</span>
+    </button>
+    <hr class="dropdown-divider my-1">
+    <button type="button" class="dropdown-item" role="menuitem" data-slide-action="move-up">
+        <i class="bi bi-arrow-up text-secondary"></i><span>Mover diapositiva arriba</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-slide-action="move-down">
+        <i class="bi bi-arrow-down text-secondary"></i><span>Mover diapositiva abajo</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-slide-action="duplicate">
+        <i class="bi bi-files text-secondary"></i><span>Duplicar diapositiva</span>
+    </button>
+    <button type="button" class="dropdown-item text-danger" role="menuitem" data-slide-action="delete">
+        <i class="bi bi-trash"></i><span>Eliminar diapositiva</span>
+    </button>
+    <hr class="dropdown-divider my-1">
+    <button type="button" class="dropdown-item" role="menuitem" data-history-action="undo">
+        <i class="bi bi-arrow-counterclockwise text-secondary"></i><span>Deshacer</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-history-action="redo">
+        <i class="bi bi-arrow-clockwise text-secondary"></i><span>Rehacer</span>
+    </button>
+    <hr class="dropdown-divider my-1">
+    <button type="button" class="dropdown-item" role="menuitem" data-clipboard-action="cut">
+        <i class="bi bi-scissors text-secondary"></i><span>Cortar</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-clipboard-action="copy">
+        <i class="bi bi-clipboard text-secondary"></i><span>Copiar</span>
+    </button>
+    <button type="button" class="dropdown-item" role="menuitem" data-clipboard-action="paste">
+        <i class="bi bi-clipboard-check text-secondary"></i><span>Pegar</span>
+    </button>
+</div>
+
+<!-- Menú selector de alabanza destino al agregar diapositiva en modo Mix -->
+<div id="mixAddSlideMenu" class="hm-context-menu d-none" role="menu" aria-label="Elegir alabanza para agregar diapositiva"></div>
+
 <script>
 (() => {
     const maxCharsPerLine = <?= $maxChars ?>;
@@ -689,26 +756,28 @@ ob_start();
     let mixItems          = <?= json_encode($initialMix, $jsonFlags) ?>;
 
     const typeSelect           = document.getElementById('id_tipo_cancion');
+    const formatToolbarCol     = document.getElementById('formatToolbarCol');
+    const editorContextMenu    = document.getElementById('editorContextMenu');
+    const mixAddSlideMenu      = document.getElementById('mixAddSlideMenu');
     const editorMainCol        = document.getElementById('editorMainCol');
     const liveSlidesCol        = document.getElementById('liveSlidesCol');
     const lyricsCard           = document.getElementById('lyricsCard');
     const liveSlidesCard       = document.getElementById('liveSlidesPreviewCard');
     const liveSlidesGrid       = document.getElementById('liveSlidesGrid');
-    const btnPreviewScrollUp   = document.getElementById('btnPreviewScrollUp');
-    const btnPreviewScrollDown = document.getElementById('btnPreviewScrollDown');
     const previewSlidesCount   = document.getElementById('previewSlidesCount');
-    const previewBaseFontBadge = document.getElementById('previewBaseFontBadge');
+    const btnAddPreviewSlide   = document.getElementById('btnAddPreviewSlide');
     const lyricsTextarea       = document.getElementById('contenido');
-    const btnMarkTitle         = document.getElementById('btnMarkTitle');
-    const btnMarkRepeat        = document.getElementById('btnMarkRepeat');
     const currentLineCounter   = document.getElementById('currentLineCounter');
     const lineLimitWarning     = document.getElementById('lineLimitWarning');
     const lineLimitStatus      = document.getElementById('lineLimitStatus');
     const structureWarning     = document.getElementById('structureWarning');
     const SONG_CONTENT_URL_BASE = <?= json_encode($baseUrl . '/songs/content/', $jsonFlags) ?>;
-    const mixBuilderCard        = document.getElementById('mixBuilderCard');
-    const mixSongSearch         = document.getElementById('mixSongSearch');
-    const mixSelector           = document.getElementById('mixSongSelector');
+    const mixBuilderCard           = document.getElementById('mixBuilderCard');
+    const mixSongSearch            = document.getElementById('mixSongSearch');
+    const mixSongSearchField       = document.getElementById('mixSongSearchField');
+    const mixSongSearchValueSelect = document.getElementById('mixSongSearchValueSelect');
+    const mixSearchContentStatus   = document.getElementById('mixSearchContentStatus');
+    const mixSelector              = document.getElementById('mixSongSelector');
     const btnAddMixSong         = document.getElementById('btnAddMixSong');
     const btnAddCustomMixSong   = document.getElementById('btnAddCustomMixSong');
     const mixList               = document.getElementById('mixList');
@@ -846,6 +915,7 @@ ob_start();
 
     function autoFixUnbracketedTitles() {
         if (!lyricsTextarea) return;
+        flushTypingHistorySnapshot();
         const fixed = lyricsTextarea.value.replace(/\r\n?/g, '\n').split('\n').map(line => {
             const trimmed = line.trim();
             if (trimmed !== '' && !isTitleLineText(trimmed) && unbracketedTitleRegex.test(trimmed)) {
@@ -856,54 +926,911 @@ ob_start();
         }).join('\n');
         lyricsTextarea.value = fixed;
         handleLyricsUpdate(false);
+        pushLyricsHistory();
     }
 
-    // 3. Herramientas de formato: [TÍTULO] (toggle) y /repetición/ (acumulativo)
-    function wrapSelection(prefix, suffix, placeholder, uppercase = false, allowToggle = true) {
-        if (!lyricsTextarea) return;
-        const start = lyricsTextarea.selectionStart;
-        const end   = lyricsTextarea.selectionEnd;
-        const value = lyricsTextarea.value;
+    // 3. Historial de Deshacer/Rehacer + Portapapeles confiable en Mac + Formato compartido (Canción y Mix)
+    const MAX_HISTORY_ENTRIES = 120;
+    let lyricsHistory         = [];
+    let lyricsHistoryIndex    = -1;
+    let isRestoringHistory    = false;
+    let typingHistoryTimer    = null;
+    let internalClipboardText = '';
+    let savedContextTarget    = null;
 
-        const selected       = value.slice(start, end);
+    let activeSlideEditor = null;
+    let activeMixEditor   = null;
+    let lastFormatSource  = 'textarea';
+
+    function getActiveTextareaTarget() {
+        if (isMixSelected()) {
+            if (activeMixEditor && document.contains(activeMixEditor.el)) {
+                return { ...activeMixEditor, isMix: true };
+            }
+            const firstCard = mixList?.querySelector('.hm-mix-card');
+            const firstTa   = firstCard?.querySelector('.mix-item-content-input');
+            const firstInfo = firstCard?.querySelector('.mix-item-limit-info');
+            if (firstTa) {
+                return { el: firstTa, mixIndex: Number(firstCard.dataset.index || 0), limitInfoEl: firstInfo, isMix: true };
+            }
+            return null;
+        }
+        if (lyricsTextarea) {
+            return { el: lyricsTextarea, mixIndex: -1, limitInfoEl: null, isMix: false };
+        }
+        return null;
+    }
+
+    function syncActiveTextareaAfterEdit(taTarget, enforceLimit = false) {
+        if (!taTarget || !taTarget.el) return;
+        if (taTarget.isMix && taTarget.mixIndex >= 0 && taTarget.mixIndex < mixItems.length) {
+            mixItems[taTarget.mixIndex].contenido = taTarget.el.value;
+            if (taTarget.limitInfoEl) {
+                updateMixTextareaLimitInfo(taTarget.el, taTarget.limitInfoEl);
+            }
+            renderLiveSlidesPreview(false);
+        } else {
+            handleLyricsUpdate(enforceLimit);
+        }
+    }
+
+    function captureLyricsSnapshot() {
+        const inPreview = isUsingPreviewEditor();
+        let slideIndex = -1;
+        let slideCaret = 0;
+        if (inPreview && activeSlideEditor && document.contains(activeSlideEditor.el)) {
+            slideIndex = typeof activeSlideEditor.index === 'number' ? activeSlideEditor.index : -1;
+            slideCaret = getCaretOffset(activeSlideEditor.el);
+        }
+
+        if (isMixSelected()) {
+            const itemsCopy = mixItems.map(i => ({
+                id: Number(i.id || 0),
+                codigo: String(i.codigo || ''),
+                titulo: String(i.titulo || ''),
+                tono: String(i.tono || ''),
+                contenido: String(i.contenido || ''),
+            }));
+            const taTarget = getActiveTextareaTarget();
+            return {
+                mode: 'mix',
+                signature: JSON.stringify(itemsCopy),
+                items: itemsCopy,
+                activeMixIndex: taTarget ? taTarget.mixIndex : -1,
+                selStart: taTarget?.el ? (taTarget.el.selectionStart || 0) : 0,
+                selEnd: taTarget?.el ? (taTarget.el.selectionEnd || 0) : 0,
+                source: inPreview ? 'preview' : 'mix-textarea',
+                slideIndex,
+                slideCaret,
+            };
+        }
+
+        return {
+            mode: 'song',
+            signature: lyricsTextarea ? lyricsTextarea.value : '',
+            value: lyricsTextarea ? lyricsTextarea.value : '',
+            selStart: lyricsTextarea ? (lyricsTextarea.selectionStart || 0) : 0,
+            selEnd: lyricsTextarea ? (lyricsTextarea.selectionEnd || 0) : 0,
+            source: inPreview ? 'preview' : 'textarea',
+            slideIndex,
+            slideCaret,
+        };
+    }
+
+    function updateHistoryButtonsState() {
+        const canUndo = lyricsHistoryIndex > 0;
+        const canRedo = lyricsHistoryIndex >= 0 && lyricsHistoryIndex < lyricsHistory.length - 1;
+        editorContextMenu?.querySelectorAll('[data-history-action="undo"]').forEach(btn => {
+            btn.disabled = !canUndo;
+        });
+        editorContextMenu?.querySelectorAll('[data-history-action="redo"]').forEach(btn => {
+            btn.disabled = !canRedo;
+        });
+    }
+
+    function initLyricsHistory() {
+        lyricsHistory = [captureLyricsSnapshot()];
+        lyricsHistoryIndex = 0;
+        updateHistoryButtonsState();
+    }
+
+    function pushLyricsHistory(force = false) {
+        if (isRestoringHistory) return;
+        const snap = captureLyricsSnapshot();
+        const current = lyricsHistory[lyricsHistoryIndex];
+        if (!force && current && current.mode === snap.mode && current.signature === snap.signature) {
+            current.selStart   = snap.selStart;
+            current.selEnd     = snap.selEnd;
+            current.source     = snap.source;
+            current.slideIndex = snap.slideIndex;
+            current.slideCaret = snap.slideCaret;
+            if (snap.mode === 'mix') {
+                current.activeMixIndex = snap.activeMixIndex;
+            }
+            return;
+        }
+        lyricsHistory = lyricsHistory.slice(0, lyricsHistoryIndex + 1);
+        lyricsHistory.push(snap);
+        if (lyricsHistory.length > MAX_HISTORY_ENTRIES) {
+            lyricsHistory.shift();
+        }
+        lyricsHistoryIndex = lyricsHistory.length - 1;
+        updateHistoryButtonsState();
+    }
+
+    function scheduleTypingHistorySnapshot() {
+        if (isRestoringHistory) return;
+        clearTimeout(typingHistoryTimer);
+        typingHistoryTimer = setTimeout(() => {
+            typingHistoryTimer = null;
+            pushLyricsHistory();
+        }, 350);
+    }
+
+    function flushTypingHistorySnapshot() {
+        if (typingHistoryTimer) {
+            clearTimeout(typingHistoryTimer);
+            typingHistoryTimer = null;
+            pushLyricsHistory();
+        }
+    }
+
+    function restoreHistoryAt(targetIndex) {
+        if (targetIndex < 0 || targetIndex >= lyricsHistory.length) return;
+        const snap = lyricsHistory[targetIndex];
+        const expectedMode = isMixSelected() ? 'mix' : 'song';
+        if (!snap || snap.mode !== expectedMode) return;
+
+        isRestoringHistory = true;
+        clearTimeout(typingHistoryTimer);
+        typingHistoryTimer = null;
+
+        const wasInPreview = isUsingPreviewEditor()
+            || Boolean(liveSlidesGrid && liveSlidesGrid.contains(document.activeElement));
+        const prevPreviewScrollTop = liveSlidesGrid ? liveSlidesGrid.scrollTop : 0;
+        const prevWindowScrollX    = window.scrollX;
+        const prevWindowScrollY    = window.scrollY;
+        const prevActiveTa         = getActiveTextareaTarget()?.el || null;
+        const prevTaScrollTop      = prevActiveTa ? prevActiveTa.scrollTop : 0;
+
+        lyricsHistoryIndex = targetIndex;
+
+        if (snap.mode === 'mix') {
+            mixItems = snap.items.map(i => ({ ...i }));
+            renderMixList(null, { skipPreviewRender: true });
+            renderLiveSlidesPreview(true, { skipAutoScroll: true });
+
+            const restoreInPreview = (wasInPreview || snap.source === 'preview')
+                && isDesktopPreviewLayout()
+                && liveSlidesGrid;
+
+            if (restoreInPreview) {
+                const cards = liveSlidesGrid.querySelectorAll('.hm-preview-slide-card');
+                const targetIdx = snap.slideIndex >= 0
+                    ? Math.min(snap.slideIndex, cards.length - 1)
+                    : Math.min(Math.max(0, lastActivePreviewIdx), cards.length - 1);
+                liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+                if (targetIdx >= 0 && cards[targetIdx]) {
+                    const editableEl = cards[targetIdx].querySelector('.hm-preview-lyrics[contenteditable="true"]');
+                    if (editableEl) {
+                        editableEl.focus({ preventScroll: true });
+                        const rawLen = getEditableRawText(editableEl).length;
+                        setCaretOffset(editableEl, Math.min(snap.slideCaret || 0, rawLen));
+                    }
+                    cards.forEach((c, i) => c.classList.toggle('is-active', i === targetIdx));
+                    lastActivePreviewIdx = targetIdx;
+                }
+            } else if (snap.activeMixIndex >= 0) {
+                const mixCard = mixList?.querySelector(`.hm-mix-card[data-index="${snap.activeMixIndex}"]`);
+                const mixTa   = mixCard?.querySelector('.mix-item-content-input');
+                const infoEl  = mixCard?.querySelector('.mix-item-limit-info');
+                if (mixTa) {
+                    activeSlideEditor = null;
+                    activeMixEditor   = { el: mixTa, mixIndex: snap.activeMixIndex, limitInfoEl: infoEl };
+                    lastFormatSource  = 'mix-textarea';
+                    const safeStart = Math.max(0, Math.min(mixTa.value.length, snap.selStart));
+                    const safeEnd   = Math.max(0, Math.min(mixTa.value.length, snap.selEnd));
+                    mixTa.focus({ preventScroll: true });
+                    mixTa.setSelectionRange(safeStart, safeEnd);
+                    mixTa.scrollTop = prevTaScrollTop;
+                }
+                if (liveSlidesGrid) liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+            }
+
+            requestAnimationFrame(() => {
+                if (liveSlidesGrid) liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+                window.scrollTo(prevWindowScrollX, prevWindowScrollY);
+            });
+
+            isRestoringHistory = false;
+            updateHistoryButtonsState();
+            return;
+        }
+
+        if (!lyricsTextarea) {
+            isRestoringHistory = false;
+            return;
+        }
+
+        const prevTextareaScrollTop = lyricsTextarea.scrollTop;
+        lyricsTextarea.value = snap.value;
+        const safeStart = Math.max(0, Math.min(snap.value.length, snap.selStart));
+        const safeEnd   = Math.max(0, Math.min(snap.value.length, snap.selEnd));
+
+        updateLineLimitFeedback(false);
+        updateStructureFeedback();
+        renderLiveSlidesPreview(true, { skipAutoScroll: true });
+
+        const restoreInPreview = (wasInPreview || snap.source === 'preview')
+            && isDesktopPreviewLayout()
+            && liveSlidesGrid;
+
+        if (restoreInPreview) {
+            const cards = liveSlidesGrid.querySelectorAll('.hm-preview-slide-card');
+            const targetIdx = snap.slideIndex >= 0
+                ? Math.min(snap.slideIndex, cards.length - 1)
+                : Math.min(Math.max(0, lastActivePreviewIdx), cards.length - 1);
+            liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+            if (targetIdx >= 0 && cards[targetIdx]) {
+                const editableEl = cards[targetIdx].querySelector('.hm-preview-lyrics[contenteditable="true"]');
+                if (editableEl) {
+                    editableEl.focus({ preventScroll: true });
+                    const rawLen = getEditableRawText(editableEl).length;
+                    setCaretOffset(editableEl, Math.min(snap.slideCaret || 0, rawLen));
+                }
+                cards.forEach((c, i) => c.classList.toggle('is-active', i === targetIdx));
+                lastActivePreviewIdx = targetIdx;
+            }
+            lyricsTextarea.scrollTop = prevTextareaScrollTop;
+        } else {
+            activeSlideEditor = null;
+            lastFormatSource  = 'textarea';
+            lyricsTextarea.focus({ preventScroll: true });
+            lyricsTextarea.setSelectionRange(safeStart, safeEnd);
+            lyricsTextarea.scrollTop = prevTextareaScrollTop;
+            if (liveSlidesGrid) liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+        }
+
+        requestAnimationFrame(() => {
+            if (liveSlidesGrid) liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+            lyricsTextarea.scrollTop = prevTextareaScrollTop;
+            window.scrollTo(prevWindowScrollX, prevWindowScrollY);
+        });
+
+        isRestoringHistory = false;
+        updateHistoryButtonsState();
+    }
+
+    function undoLyricsChange() {
+        flushTypingHistorySnapshot();
+        if (lyricsHistoryIndex > 0) {
+            restoreHistoryAt(lyricsHistoryIndex - 1);
+        }
+    }
+
+    function redoLyricsChange() {
+        if (lyricsHistoryIndex < lyricsHistory.length - 1) {
+            restoreHistoryAt(lyricsHistoryIndex + 1);
+        }
+    }
+
+    function copyTextToClipboard(text) {
+        const value = String(text ?? '');
+        if (!value) return false;
+        internalClipboardText = value;
+
+        let copiedSync = false;
+        const prevActive = document.activeElement;
+        const prevWindowScrollX = window.scrollX;
+        const prevWindowScrollY = window.scrollY;
+        const activeTa = getActiveTextareaTarget()?.el || null;
+        const prevTextareaScroll = activeTa ? activeTa.scrollTop : 0;
+
+        try {
+            const helper = document.createElement('textarea');
+            helper.value = value;
+            helper.setAttribute('readonly', '');
+            helper.style.position = 'fixed';
+            helper.style.top = '-9999px';
+            helper.style.left = '-9999px';
+            helper.style.opacity = '0';
+            helper.style.pointerEvents = 'none';
+            document.body.appendChild(helper);
+            helper.focus({ preventScroll: true });
+            helper.select();
+            helper.setSelectionRange(0, value.length);
+            copiedSync = document.execCommand('copy');
+            document.body.removeChild(helper);
+        } catch {
+            copiedSync = false;
+        } finally {
+            if (prevActive && typeof prevActive.focus === 'function' && document.contains(prevActive)) {
+                prevActive.focus({ preventScroll: true });
+            }
+            if (activeTa) {
+                activeTa.scrollTop = prevTextareaScroll;
+            }
+            window.scrollTo(prevWindowScrollX, prevWindowScrollY);
+        }
+
+        if (window.isSecureContext && navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(value).catch(() => {});
+        }
+        return copiedSync;
+    }
+
+    function findSlideIndexAtTextareaOffset(pos, mixIndex = -1) {
+        if (!Array.isArray(currentPreviewBlocks) || currentPreviewBlocks.length === 0) return -1;
+        for (let i = 0; i < currentPreviewBlocks.length; i++) {
+            const b = currentPreviewBlocks[i];
+            if (mixIndex >= 0 && Number(b.mixItemIndex) !== mixIndex) continue;
+            if (pos >= b.start && pos <= b.end) return i;
+        }
+        let nearest = -1;
+        let minDist = Infinity;
+        currentPreviewBlocks.forEach((b, i) => {
+            if (mixIndex >= 0 && Number(b.mixItemIndex) !== mixIndex) return;
+            const dist = pos < b.start ? (b.start - pos) : (pos - b.end);
+            if (dist < minDist) {
+                minDist = dist;
+                nearest = i;
+            }
+        });
+        return nearest;
+    }
+
+    function captureEditorContextTarget() {
+        if (isUsingPreviewEditor()) {
+            const el = activeSlideEditor.el;
+            const raw = getEditableRawText(el);
+            const { start, end } = getSelectionOffsets(el);
+            return {
+                source: 'preview',
+                slideEditor: activeSlideEditor,
+                slideIndex: typeof activeSlideEditor.index === 'number' ? activeSlideEditor.index : -1,
+                start,
+                end,
+                text: raw.slice(start, end),
+            };
+        }
+        const taTarget = getActiveTextareaTarget();
+        if (taTarget && taTarget.el) {
+            const start = taTarget.el.selectionStart || 0;
+            const end   = taTarget.el.selectionEnd || 0;
+            return {
+                source: taTarget.isMix ? 'mix-textarea' : 'textarea',
+                textareaTarget: taTarget,
+                slideIndex: findSlideIndexAtTextareaOffset(start, taTarget.isMix ? taTarget.mixIndex : -1),
+                start,
+                end,
+                text: taTarget.el.value.slice(start, end),
+            };
+        }
+        return null;
+    }
+
+    function computeFormattedSelection(selected, action) {
         const leadingSpaces  = selected.match(/^\s*/)?.[0] ?? '';
         const trailingSpaces = selected.match(/\s*$/)?.[0] ?? '';
         const core           = selected.trim();
 
-        let replacement;
-        let selectStart;
-        let selectEnd;
-
-        if (core === '') {
-            replacement = prefix + placeholder + suffix;
-            selectStart = start + prefix.length;
-            selectEnd   = selectStart + placeholder.length;
-        } else if (allowToggle && core.startsWith(prefix) && core.endsWith(suffix) && core.length > prefix.length + suffix.length) {
-            const unwrapped = core.slice(prefix.length, core.length - suffix.length);
-            replacement = leadingSpaces + unwrapped + trailingSpaces;
-            selectStart = start + leadingSpaces.length;
-            selectEnd   = selectStart + unwrapped.length;
-        } else {
-            const formatted = uppercase ? core.toUpperCase() : core;
-            replacement = leadingSpaces + prefix + formatted + suffix + trailingSpaces;
-            selectStart = start + leadingSpaces.length;
-            selectEnd   = selectStart + prefix.length + formatted.length + suffix.length;
+        if (action === 'title') {
+            if (core === '') {
+                const replacement = '[CORO]';
+                return { changed: true, replacement, innerStartOffset: 1, innerEndOffset: 5 };
+            }
+            if (core.startsWith('[') && core.endsWith(']') && core.length > 2) {
+                const unwrapped = core.slice(1, -1);
+                return {
+                    changed: true,
+                    replacement: leadingSpaces + unwrapped + trailingSpaces,
+                    innerStartOffset: leadingSpaces.length,
+                    innerEndOffset: leadingSpaces.length + unwrapped.length,
+                };
+            }
+            const formatted = `[${core.toUpperCase()}]`;
+            return {
+                changed: true,
+                replacement: leadingSpaces + formatted + trailingSpaces,
+                innerStartOffset: leadingSpaces.length,
+                innerEndOffset: leadingSpaces.length + formatted.length,
+            };
         }
 
-        lyricsTextarea.value = value.slice(0, start) + replacement + value.slice(end);
-        lyricsTextarea.focus();
-        lyricsTextarea.setSelectionRange(selectStart, selectEnd);
-        handleLyricsUpdate();
+        if (action === 'repeat') {
+            if (core === '') {
+                const replacement = '/texto repetido/';
+                return { changed: true, replacement, innerStartOffset: 1, innerEndOffset: replacement.length - 1 };
+            }
+            const formatted = `/${core}/`;
+            return {
+                changed: true,
+                replacement: leadingSpaces + formatted + trailingSpaces,
+                innerStartOffset: leadingSpaces.length,
+                innerEndOffset: leadingSpaces.length + formatted.length,
+            };
+        }
+
+        if (action === 'unrepeat') {
+            if (core.startsWith('/') && core.endsWith('/') && core.length >= 2) {
+                const unwrapped = core.slice(1, -1);
+                return {
+                    changed: true,
+                    replacement: leadingSpaces + unwrapped + trailingSpaces,
+                    innerStartOffset: leadingSpaces.length,
+                    innerEndOffset: leadingSpaces.length + unwrapped.length,
+                };
+            }
+            return { changed: false };
+        }
+
+        if (action === 'lowercase') {
+            if (core === '') return { changed: false };
+            const lowered = core.toLocaleLowerCase('es');
+            return {
+                changed: true,
+                replacement: leadingSpaces + lowered + trailingSpaces,
+                innerStartOffset: leadingSpaces.length,
+                innerEndOffset: leadingSpaces.length + lowered.length,
+            };
+        }
+
+        return { changed: false };
     }
 
-    btnMarkTitle?.addEventListener('click', () => wrapSelection('[', ']', 'CORO', true, true));
-    btnMarkRepeat?.addEventListener('click', () => wrapSelection('/', '/', 'texto repetido', false, false));
+    function setSelectionRangeOffsets(el, startOffset, endOffset) {
+        const sel = window.getSelection();
+        if (!sel) return;
+        const findPos = (offset) => {
+            let remaining = Math.max(0, offset);
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+            let node;
+            let lastNode = null;
+            while ((node = walker.nextNode())) {
+                lastNode = node;
+                const len = (node.nodeValue || '').length;
+                if (remaining <= len) {
+                    return { node, offset: remaining };
+                }
+                remaining -= len;
+            }
+            if (lastNode) {
+                return { node: lastNode, offset: (lastNode.nodeValue || '').length };
+            }
+            return { node: el, offset: 0 };
+        };
+
+        const startPos = findPos(startOffset);
+        const endPos   = findPos(endOffset);
+        const range = document.createRange();
+        range.setStart(startPos.node, startPos.offset);
+        range.setEnd(endPos.node, endPos.offset);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+
+    function applyFormatAction(action, targetSnapshot = null) {
+        const target = targetSnapshot || captureEditorContextTarget();
+        if (!target) return;
+
+        if (target.source === 'preview' && target.slideEditor && document.contains(target.slideEditor.el)) {
+            const el = target.slideEditor.el;
+            const raw = getEditableRawText(el);
+            const start = Math.max(0, Math.min(raw.length, target.start));
+            const end   = Math.max(start, Math.min(raw.length, target.end));
+            const res = computeFormattedSelection(raw.slice(start, end), action);
+            if (!res.changed) return;
+
+            flushTypingHistorySnapshot();
+            const nextRaw = raw.slice(0, start) + res.replacement + raw.slice(end);
+            target.slideEditor.applyEdit(nextRaw, start + res.innerEndOffset);
+            pushLyricsHistory();
+            el.focus({ preventScroll: true });
+            setSelectionRangeOffsets(el, start + res.innerStartOffset, start + res.innerEndOffset);
+            return;
+        }
+
+        const taTarget = target.textareaTarget || getActiveTextareaTarget();
+        if (!taTarget || !taTarget.el || !document.contains(taTarget.el)) return;
+        const ta    = taTarget.el;
+        const value = ta.value;
+        const start = Math.max(0, Math.min(value.length, target.start));
+        const end   = Math.max(start, Math.min(value.length, target.end));
+        const res = computeFormattedSelection(value.slice(start, end), action);
+        if (!res.changed) return;
+
+        flushTypingHistorySnapshot();
+        const selectStart = start + res.innerStartOffset;
+        const selectEnd   = start + res.innerEndOffset;
+
+        const prevScrollTop = ta.scrollTop;
+        ta.focus({ preventScroll: true });
+        if (typeof ta.setRangeText === 'function') {
+            ta.setRangeText(res.replacement, start, end, 'select');
+        } else {
+            ta.value = value.slice(0, start) + res.replacement + value.slice(end);
+        }
+        ta.setSelectionRange(selectStart, selectEnd);
+        ta.scrollTop = prevScrollTop;
+        requestAnimationFrame(() => {
+            ta.scrollTop = prevScrollTop;
+        });
+        syncActiveTextareaAfterEdit(taTarget, false);
+        pushLyricsHistory();
+    }
+
+    function isUsingPreviewEditor() {
+        return Boolean(
+            activeSlideEditor
+            && document.contains(activeSlideEditor.el)
+            && (document.activeElement === activeSlideEditor.el || lastFormatSource === 'preview')
+        );
+    }
+
+    async function applyClipboardAction(action, targetSnapshot = null) {
+        const target = targetSnapshot || captureEditorContextTarget();
+        if (!target) return;
+
+        const usePreview = target.source === 'preview'
+            && target.slideEditor
+            && document.contains(target.slideEditor.el);
+        const taTarget = !usePreview ? (target.textareaTarget || getActiveTextareaTarget()) : null;
+        const ta       = taTarget?.el && document.contains(taTarget.el) ? taTarget.el : null;
+
+        if (action === 'copy' || action === 'cut') {
+            const selectedText = target.text || '';
+            if (!selectedText) return;
+
+            copyTextToClipboard(selectedText);
+
+            if (action === 'copy') {
+                if (usePreview) {
+                    const el = target.slideEditor.el;
+                    el.focus({ preventScroll: true });
+                    setSelectionRangeOffsets(el, target.start, target.end);
+                } else if (ta) {
+                    const prevScrollTop = ta.scrollTop;
+                    ta.focus({ preventScroll: true });
+                    ta.setSelectionRange(target.start, target.end);
+                    ta.scrollTop = prevScrollTop;
+                }
+                return;
+            }
+
+            // Cut: eliminar exactamente el rango capturado y registrar en historial
+            flushTypingHistorySnapshot();
+            if (usePreview) {
+                const el = target.slideEditor.el;
+                const raw = getEditableRawText(el);
+                const start = Math.max(0, Math.min(raw.length, target.start));
+                const end   = Math.max(start, Math.min(raw.length, target.end));
+                const nextRaw = raw.slice(0, start) + raw.slice(end);
+                target.slideEditor.applyEdit(nextRaw, start);
+                pushLyricsHistory();
+                el.focus({ preventScroll: true });
+                setCaretOffset(el, start);
+            } else if (ta) {
+                const value = ta.value;
+                const start = Math.max(0, Math.min(value.length, target.start));
+                const end   = Math.max(start, Math.min(value.length, target.end));
+                const prevScrollTop = ta.scrollTop;
+                ta.focus({ preventScroll: true });
+                if (typeof ta.setRangeText === 'function') {
+                    ta.setRangeText('', start, end, 'end');
+                } else {
+                    ta.value = value.slice(0, start) + value.slice(end);
+                }
+                ta.setSelectionRange(start, start);
+                ta.scrollTop = prevScrollTop;
+                requestAnimationFrame(() => {
+                    ta.scrollTop = prevScrollTop;
+                });
+                syncActiveTextareaAfterEdit(taTarget, false);
+                pushLyricsHistory();
+            }
+            return;
+        }
+
+        if (action === 'paste') {
+            let clipText = '';
+            if (window.isSecureContext && navigator.clipboard?.readText) {
+                try {
+                    clipText = await navigator.clipboard.readText();
+                } catch {
+                    clipText = '';
+                }
+            }
+            if (!clipText && internalClipboardText) {
+                clipText = internalClipboardText;
+            }
+            if (!clipText) {
+                if (usePreview) {
+                    const el = target.slideEditor.el;
+                    el.focus({ preventScroll: true });
+                    setSelectionRangeOffsets(el, target.start, target.end);
+                } else if (ta) {
+                    const prevScrollTop = ta.scrollTop;
+                    ta.focus({ preventScroll: true });
+                    ta.setSelectionRange(target.start, target.end);
+                    ta.scrollTop = prevScrollTop;
+                }
+                try { document.execCommand('paste'); } catch {}
+                return;
+            }
+
+            flushTypingHistorySnapshot();
+            if (usePreview) {
+                const el = target.slideEditor.el;
+                const pasted = clipText.replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n');
+                const raw = getEditableRawText(el);
+                const start = Math.max(0, Math.min(raw.length, target.start));
+                const end   = Math.max(start, Math.min(raw.length, target.end));
+                const nextRaw = raw.slice(0, start) + pasted + raw.slice(end);
+                target.slideEditor.applyEdit(nextRaw, start + pasted.length);
+                pushLyricsHistory();
+                el.focus({ preventScroll: true });
+                setCaretOffset(el, start + pasted.length);
+            } else if (ta) {
+                const value = ta.value;
+                const start = Math.max(0, Math.min(value.length, target.start));
+                const end   = Math.max(start, Math.min(value.length, target.end));
+                const pasted = clipText.replace(/\r\n?/g, '\n');
+                const prevScrollTop = ta.scrollTop;
+                ta.focus({ preventScroll: true });
+                if (typeof ta.setRangeText === 'function') {
+                    ta.setRangeText(pasted, start, end, 'end');
+                } else {
+                    ta.value = value.slice(0, start) + pasted + value.slice(end);
+                }
+                const caretPos = start + pasted.length;
+                ta.setSelectionRange(caretPos, caretPos);
+                ta.scrollTop = prevScrollTop;
+                requestAnimationFrame(() => {
+                    ta.scrollTop = prevScrollTop;
+                });
+                syncActiveTextareaAfterEdit(taTarget, true);
+                pushLyricsHistory();
+            }
+        }
+    }
+
+    function applySlideContextAction(action, targetSnapshot = null) {
+        const target = targetSnapshot || captureEditorContextTarget();
+        const idx = target && typeof target.slideIndex === 'number' ? target.slideIndex : -1;
+        if (idx < 0 || idx >= currentPreviewBlocks.length) return;
+
+        const prevPreviewScrollTop  = liveSlidesGrid ? liveSlidesGrid.scrollTop : 0;
+        const activeTa              = getActiveTextareaTarget()?.el || null;
+        const prevTextareaScrollTop = activeTa ? activeTa.scrollTop : 0;
+        const prevWindowScrollX     = window.scrollX;
+        const prevWindowScrollY     = window.scrollY;
+
+        flushTypingHistorySnapshot();
+
+        let focusIdx = idx;
+        if (action === 'move-up') {
+            if (idx <= 0) return;
+            const neighbor = currentPreviewBlocks[idx - 1];
+            const current  = currentPreviewBlocks[idx];
+            if (isMixSelected() && neighbor && current && neighbor.mixItemIndex !== current.mixItemIndex) {
+                current.mixItemIndex = neighbor.mixItemIndex;
+                current.songTitle    = neighbor.songTitle;
+            }
+            [currentPreviewBlocks[idx - 1], currentPreviewBlocks[idx]] = [currentPreviewBlocks[idx], currentPreviewBlocks[idx - 1]];
+            focusIdx = idx - 1;
+        } else if (action === 'move-down') {
+            if (idx >= currentPreviewBlocks.length - 1) return;
+            const neighbor = currentPreviewBlocks[idx + 1];
+            const current  = currentPreviewBlocks[idx];
+            if (isMixSelected() && neighbor && current && neighbor.mixItemIndex !== current.mixItemIndex) {
+                current.mixItemIndex = neighbor.mixItemIndex;
+                current.songTitle    = neighbor.songTitle;
+            }
+            [currentPreviewBlocks[idx + 1], currentPreviewBlocks[idx]] = [currentPreviewBlocks[idx], currentPreviewBlocks[idx + 1]];
+            focusIdx = idx + 1;
+        } else if (action === 'duplicate') {
+            const orig = currentPreviewBlocks[idx];
+            const clone = {
+                ...orig,
+                lines: [...(orig.lines || [])],
+            };
+            currentPreviewBlocks.splice(idx + 1, 0, clone);
+            focusIdx = idx + 1;
+        } else if (action === 'delete') {
+            currentPreviewBlocks.splice(idx, 1);
+            focusIdx = Math.min(idx, currentPreviewBlocks.length - 1);
+        } else {
+            return;
+        }
+
+        syncPreviewBlocksToTextarea();
+        pushLyricsHistory();
+        renderLiveSlidesPreview(true, { preserveBlocks: true, skipAutoScroll: true });
+
+        if (liveSlidesGrid) liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+        if (activeTa) activeTa.scrollTop = prevTextareaScrollTop;
+
+        requestAnimationFrame(() => {
+            if (liveSlidesGrid) {
+                liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+                const cards = liveSlidesGrid.querySelectorAll('.hm-preview-slide-card');
+                cards.forEach((c, i) => c.classList.toggle('is-active', i === focusIdx));
+                lastActivePreviewIdx = focusIdx;
+                if (target?.source === 'preview' && focusIdx >= 0 && cards[focusIdx]) {
+                    const editableEl = cards[focusIdx].querySelector('.hm-preview-lyrics[contenteditable="true"]');
+                    editableEl?.focus({ preventScroll: true });
+                }
+            }
+            if (activeTa) activeTa.scrollTop = prevTextareaScrollTop;
+            window.scrollTo(prevWindowScrollX, prevWindowScrollY);
+        });
+    }
+
+    function hideEditorContextMenu() {
+        editorContextMenu?.classList.add('d-none');
+    }
+
+    function hideMixAddSlideMenu() {
+        mixAddSlideMenu?.classList.add('d-none');
+    }
+
+    function showEditorContextMenu(e) {
+        if (!editorContextMenu || !isDesktopPreviewLayout()) return;
+        e.preventDefault();
+        hideMixAddSlideMenu();
+        savedContextTarget = captureEditorContextTarget();
+        const hasSelection = Boolean(savedContextTarget && savedContextTarget.text.length > 0);
+        const slideIdx     = savedContextTarget && typeof savedContextTarget.slideIndex === 'number'
+            ? savedContextTarget.slideIndex
+            : -1;
+        const totalSlides  = currentPreviewBlocks.length;
+
+        editorContextMenu.querySelectorAll('[data-clipboard-action="copy"], [data-clipboard-action="cut"]').forEach(btn => {
+            btn.disabled = !hasSelection;
+        });
+        editorContextMenu.querySelectorAll('[data-slide-action="move-up"]').forEach(btn => {
+            btn.disabled = slideIdx <= 0;
+        });
+        editorContextMenu.querySelectorAll('[data-slide-action="move-down"]').forEach(btn => {
+            btn.disabled = slideIdx < 0 || slideIdx >= totalSlides - 1;
+        });
+        editorContextMenu.querySelectorAll('[data-slide-action="duplicate"], [data-slide-action="delete"]').forEach(btn => {
+            btn.disabled = slideIdx < 0;
+        });
+
+        updateHistoryButtonsState();
+        editorContextMenu.classList.remove('d-none');
+        editorContextMenu.style.left = '0px';
+        editorContextMenu.style.top  = '0px';
+        const rect = editorContextMenu.getBoundingClientRect();
+        const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+        const maxTop  = Math.max(8, window.innerHeight - rect.height - 8);
+        editorContextMenu.style.left = `${Math.min(e.clientX, maxLeft)}px`;
+        editorContextMenu.style.top  = `${Math.min(e.clientY, maxTop)}px`;
+    }
+
+    lyricsTextarea?.addEventListener('focus', () => {
+        activeSlideEditor = null;
+        lastFormatSource = 'textarea';
+    });
+
+    lyricsTextarea?.addEventListener('contextmenu', (e) => {
+        if (!isDesktopPreviewLayout() || isMixSelected()) return;
+        activeSlideEditor = null;
+        lastFormatSource = 'textarea';
+        showEditorContextMenu(e);
+    });
+
+    formatToolbarCol?.querySelectorAll('[data-format-action]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => applyFormatAction(btn.dataset.formatAction));
+    });
+
+    editorContextMenu?.querySelectorAll('[data-history-action]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.historyAction;
+            savedContextTarget = null;
+            hideEditorContextMenu();
+            if (action === 'redo') {
+                redoLyricsChange();
+            } else {
+                undoLyricsChange();
+            }
+        });
+    });
+
+    editorContextMenu?.querySelectorAll('[data-slide-action]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.slideAction;
+            const target = savedContextTarget;
+            savedContextTarget = null;
+            hideEditorContextMenu();
+            applySlideContextAction(action, target);
+        });
+    });
+
+    editorContextMenu?.querySelectorAll('[data-format-action]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.formatAction;
+            const target = savedContextTarget;
+            savedContextTarget = null;
+            hideEditorContextMenu();
+            applyFormatAction(action, target);
+        });
+    });
+
+    editorContextMenu?.querySelectorAll('[data-clipboard-action]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.clipboardAction;
+            const target = savedContextTarget;
+            savedContextTarget = null;
+            hideEditorContextMenu();
+            applyClipboardAction(action, target);
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        if (editorContextMenu && !editorContextMenu.classList.contains('d-none') && !editorContextMenu.contains(e.target)) {
+            savedContextTarget = null;
+            hideEditorContextMenu();
+        }
+        if (mixAddSlideMenu && !mixAddSlideMenu.classList.contains('d-none')
+            && !mixAddSlideMenu.contains(e.target)
+            && (!btnAddPreviewSlide || !btnAddPreviewSlide.contains(e.target))) {
+            hideMixAddSlideMenu();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            savedContextTarget = null;
+            hideEditorContextMenu();
+            hideMixAddSlideMenu();
+            return;
+        }
+
+        if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+        const key = String(e.key || '').toLowerCase();
+        const isUndo = key === 'z' && !e.shiftKey;
+        const isRedo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.metaKey);
+        if (!isUndo && !isRedo) return;
+
+        const activeEl = document.activeElement;
+        const inEditor = activeEl === lyricsTextarea
+            || (liveSlidesGrid && liveSlidesGrid.contains(activeEl))
+            || (isMixSelected() && mixList && mixList.contains(activeEl) && activeEl?.tagName === 'TEXTAREA');
+        const inOtherField = activeEl && !inEditor && (
+            activeEl.tagName === 'INPUT'
+            || activeEl.tagName === 'TEXTAREA'
+            || activeEl.tagName === 'SELECT'
+            || activeEl.isContentEditable
+        );
+        if (inOtherField) return;
+
+        e.preventDefault();
+        if (isUndo) {
+            undoLyricsChange();
+        } else {
+            redoLyricsChange();
+        }
+    });
+    window.addEventListener('scroll', () => {
+        hideEditorContextMenu();
+        hideMixAddSlideMenu();
+    }, true);
+    window.addEventListener('resize', () => {
+        hideEditorContextMenu();
+        hideMixAddSlideMenu();
+    });
 
     // 3b. Vista previa automática de diapositivas en vivo (con cálculo real del porte de letra)
     function getPreviewStyleConfig() {
         let saved = null;
         try {
-            const raw = localStorage.getItem('himnario_projector_prefs');
+            const raw = localStorage.getItem('himnario_projector_prefs_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>');
             if (raw) saved = JSON.parse(raw);
         } catch {}
         const bg   = saved?.bg_color || projectorConfig.bg_color || '#0f172a';
@@ -926,6 +1853,26 @@ ob_start();
         return escapeHtml(text).replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
     }
 
+    function parseSingleSlideBlock(rawBlock) {
+        const normalized = String(rawBlock || '').replace(/\r\n?/g, '\n');
+        const rawLines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+        let section = '';
+        const lines = [...rawLines];
+        if (lines.length > 0) {
+            const secMatch = lines[0].match(/^\[(.+)\]$/);
+            if (secMatch) {
+                section = secMatch[1].trim().toUpperCase();
+                lines.shift();
+            }
+        }
+        return {
+            raw: normalized,
+            section,
+            lines,
+            text: lines.join('\n'),
+        };
+    }
+
     function parseLyricsIntoSlideBlocks(rawText) {
         const normalized = String(rawText || '').replace(/\r\n?/g, '\n');
         const blocks = [];
@@ -943,38 +1890,357 @@ ob_start();
                 section = secMatch[1].trim().toUpperCase();
                 lines.shift();
             }
-            if (lines.length === 0) continue;
+            if (lines.length === 0 && section === '') continue;
             blocks.push({ start, end, raw: rawLines.join('\n'), section, lines, text: lines.join('\n') });
         }
         return blocks;
     }
 
-    function movePreviewSlide(index, delta) {
-        const targetIdx = index + delta;
-        if (targetIdx < 0 || targetIdx >= currentPreviewBlocks.length) return;
-
-        const reordered = [...currentPreviewBlocks];
-        [reordered[index], reordered[targetIdx]] = [reordered[targetIdx], reordered[index]];
-
-        const newText = reordered.map(b => b.raw).join('\n\n');
-        lyricsTextarea.value = newText;
-
-        // Calcular posición del bloque movido para mantenerlo seleccionado y visible
-        let cursorOffset = 0;
-        for (let i = 0; i < targetIdx; i++) {
-            cursorOffset += reordered[i].raw.length + 2;
+    // Formateo inmediato en vivo dentro de cada diapositiva editable (escritorio):
+    // interpreta [TÍTULO] en la primera línea y /slash/ al instante conservando el cursor
+    function formatEditableSlideHtml(rawText) {
+        const normalized = String(rawText || '').replace(/\r\n?/g, '\n');
+        if (normalized === '') return '';
+        const lines = normalized.split('\n');
+        const formattedLines = lines.map((line, lineIdx) => {
+            if (lineIdx === 0 && /^\[.+\]$/.test(line.trim())) {
+                return `<span class="hm-preview-edit-heading">${escapeHtml(line)}</span>`;
+            }
+            return escapeHtml(line).replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
+        });
+        let html = formattedLines.join('\n');
+        if (normalized.endsWith('\n')) {
+            html += '<br data-trailing-br="1">';
         }
-        const targetLen = reordered[targetIdx].raw.length;
-        lyricsTextarea.focus();
-        lyricsTextarea.setSelectionRange(cursorOffset, cursorOffset + targetLen);
+        return html;
+    }
 
-        lastRenderedLyrics = null;
-        lastActivePreviewIdx = -1;
-        handleLyricsUpdate(false);
+    function getEditableRawText(el) {
+        let result = '';
+        function walk(node) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                result += node.nodeValue || '';
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = node.tagName;
+            if (tag === 'BR') {
+                if (!node.hasAttribute('data-trailing-br')) {
+                    result += '\n';
+                }
+                return;
+            }
+            const isBlock = tag === 'DIV' || tag === 'P';
+            if (isBlock && result.length > 0 && !result.endsWith('\n')) {
+                result += '\n';
+            }
+            node.childNodes.forEach(walk);
+        }
+        el.childNodes.forEach(walk);
+        return result.replace(/\r\n?/g, '\n');
+    }
+
+    function getCaretOffset(el) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return 0;
+        const range = sel.getRangeAt(0);
+        if (!el.contains(range.endContainer)) return 0;
+        const preRange = range.cloneRange();
+        preRange.selectNodeContents(el);
+        preRange.setEnd(range.endContainer, range.endOffset);
+        const tmp = document.createElement('div');
+        tmp.appendChild(preRange.cloneContents());
+        return getEditableRawText(tmp).length;
+    }
+
+    function setCaretOffset(el, targetOffset) {
+        const sel = window.getSelection();
+        if (!sel) return;
+        const range = document.createRange();
+        let remaining = Math.max(0, targetOffset);
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+        let node;
+        let lastTextNode = null;
+        while ((node = walker.nextNode())) {
+            lastTextNode = node;
+            const len = (node.nodeValue || '').length;
+            if (remaining <= len) {
+                range.setStart(node, remaining);
+                range.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(range);
+                return;
+            }
+            remaining -= len;
+        }
+        if (lastTextNode) {
+            range.setStart(lastTextNode, (lastTextNode.nodeValue || '').length);
+        } else {
+            range.selectNodeContents(el);
+            range.collapse(false);
+        }
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+
+    function getSelectionOffsets(el) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return { start: 0, end: 0 };
+        const range = sel.getRangeAt(0);
+        if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) {
+            return { start: 0, end: 0 };
+        }
+        const startRange = range.cloneRange();
+        startRange.selectNodeContents(el);
+        startRange.setEnd(range.startContainer, range.startOffset);
+        const startTmp = document.createElement('div');
+        startTmp.appendChild(startRange.cloneContents());
+
+        const endRange = range.cloneRange();
+        endRange.selectNodeContents(el);
+        endRange.setEnd(range.endContainer, range.endOffset);
+        const endTmp = document.createElement('div');
+        endTmp.appendChild(endRange.cloneContents());
+
+        return {
+            start: getEditableRawText(startTmp).length,
+            end: getEditableRawText(endTmp).length,
+        };
     }
 
     let lastRenderedLyrics = null;
     let currentPreviewBlocks = [];
+    let draggedSlideIdx = null;
+    let lastActivePreviewIdx = -1;
+
+    function updatePreviewCountBadge() {
+        if (!previewSlidesCount) return;
+        previewSlidesCount.textContent = currentPreviewBlocks.length === 1
+            ? '1 diapositiva'
+            : `${currentPreviewBlocks.length} diapositivas`;
+    }
+
+    function buildSlideMetaLabelHtml(block, idx) {
+        if (block.isMixSlide) {
+            return `#${idx + 1} · ${escapeHtml(block.songTitle)}${block.section ? ' · ' + escapeHtml(block.section) : ''}`;
+        }
+        return `#${idx + 1}${block.section ? ' · ' + escapeHtml(block.section) : ''} <span class="text-muted fw-normal">(${block.lines.length} ${block.lines.length === 1 ? 'línea' : 'líneas'})</span>`;
+    }
+
+    function syncPreviewBlocksToTextarea() {
+        if (isMixSelected()) {
+            const perSongRaws = mixItems.map(() => []);
+            const perSongOffsets = mixItems.map(() => 0);
+
+            currentPreviewBlocks.forEach(block => {
+                const mIdx = Number(block.mixItemIndex);
+                if (!Number.isInteger(mIdx) || mIdx < 0 || mIdx >= mixItems.length) return;
+                const clean = String(block.raw || '').replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n').trim();
+                if (clean !== '') {
+                    block.start = perSongOffsets[mIdx];
+                    block.end   = perSongOffsets[mIdx] + clean.length;
+                    perSongOffsets[mIdx] += clean.length + 2;
+                    perSongRaws[mIdx].push(clean);
+                } else {
+                    block.start = perSongOffsets[mIdx];
+                    block.end   = perSongOffsets[mIdx];
+                }
+            });
+
+            mixItems.forEach((item, mIdx) => {
+                const nextContent = perSongRaws[mIdx].join('\n\n');
+                item.contenido = nextContent;
+                const mixCard = mixList?.querySelector(`.hm-mix-card[data-index="${mIdx}"]`);
+                const ta = mixCard?.querySelector('.mix-item-content-input');
+                const infoEl = mixCard?.querySelector('.mix-item-limit-info');
+                if (ta && ta.value !== nextContent) {
+                    const prevScroll = ta.scrollTop;
+                    ta.value = nextContent;
+                    ta.scrollTop = prevScroll;
+                }
+                if (ta && infoEl) {
+                    updateMixTextareaLimitInfo(ta, infoEl);
+                }
+            });
+
+            lastRenderedLyrics = 'MIX::' + JSON.stringify(mixItems.map(i => [i.titulo || '', i.contenido || '']));
+            updatePreviewCountBadge();
+            return;
+        }
+
+        if (!lyricsTextarea) return;
+        const nonEmptyRaws = [];
+        let cursorOffset = 0;
+
+        currentPreviewBlocks.forEach(block => {
+            const clean = String(block.raw || '').replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n').trim();
+            if (clean !== '') {
+                block.start = cursorOffset;
+                block.end   = cursorOffset + clean.length;
+                cursorOffset += clean.length + 2;
+                nonEmptyRaws.push(clean);
+            } else {
+                block.start = cursorOffset;
+                block.end   = cursorOffset;
+            }
+        });
+
+        const newText = nonEmptyRaws.join('\n\n');
+        lyricsTextarea.value = newText;
+        lastRenderedLyrics = 'SONG::' + newText;
+        updatePreviewCountBadge();
+        updateLineLimitFeedback(false);
+        updateStructureFeedback();
+    }
+
+    function deletePreviewSlide(index) {
+        if (index < 0 || index >= currentPreviewBlocks.length) return;
+        const prevPreviewScrollTop = liveSlidesGrid ? liveSlidesGrid.scrollTop : 0;
+        flushTypingHistorySnapshot();
+        currentPreviewBlocks.splice(index, 1);
+        syncPreviewBlocksToTextarea();
+        pushLyricsHistory();
+        renderLiveSlidesPreview(true, { preserveBlocks: true, skipAutoScroll: true });
+        if (liveSlidesGrid) {
+            liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+            requestAnimationFrame(() => {
+                liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+            });
+        }
+    }
+
+    function showMixAddSlideMenu() {
+        if (!mixAddSlideMenu || !btnAddPreviewSlide || !isDesktopPreviewLayout()) return;
+        if (!mixAddSlideMenu.classList.contains('d-none')) {
+            hideMixAddSlideMenu();
+            return;
+        }
+
+        const itemsHtml = mixItems.map((item, idx) => {
+            const title = String(item.titulo || '').trim() || `Alabanza #${idx + 1}`;
+            return `
+                <button type="button" class="dropdown-item" role="menuitem" data-mix-target-index="${idx}">
+                    <span class="badge bg-dark rounded-pill flex-shrink-0">#${idx + 1}</span>
+                    <span class="text-truncate" style="max-width: 220px;">${escapeHtml(title)}</span>
+                </button>
+            `;
+        }).join('');
+
+        mixAddSlideMenu.innerHTML = `
+            <div class="px-2 py-1 small fw-semibold text-muted" style="font-size: 0.74rem;">Agregar al final de:</div>
+            <hr class="dropdown-divider my-1">
+            ${itemsHtml}
+        `;
+
+        mixAddSlideMenu.querySelectorAll('[data-mix-target-index]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetIdx = parseInt(btn.dataset.mixTargetIndex || '0', 10);
+                hideMixAddSlideMenu();
+                addBlankPreviewSlide(targetIdx);
+            });
+        });
+
+        mixAddSlideMenu.classList.remove('d-none');
+        mixAddSlideMenu.style.left = '0px';
+        mixAddSlideMenu.style.top  = '0px';
+        const btnRect  = btnAddPreviewSlide.getBoundingClientRect();
+        const menuRect = mixAddSlideMenu.getBoundingClientRect();
+        const preferredLeft = btnRect.right - menuRect.width;
+        const maxLeft = Math.max(8, window.innerWidth - menuRect.width - 8);
+        const left    = Math.max(8, Math.min(preferredLeft, maxLeft));
+        const maxTop  = Math.max(8, window.innerHeight - menuRect.height - 8);
+        const top     = Math.min(btnRect.bottom + 6, maxTop);
+        mixAddSlideMenu.style.left = `${left}px`;
+        mixAddSlideMenu.style.top  = `${top}px`;
+    }
+
+    function handleAddPreviewSlideClick(e) {
+        e?.stopPropagation();
+        if (!isDesktopPreviewLayout()) return;
+        hideEditorContextMenu();
+
+        if (isMixSelected() && mixItems.length > 1) {
+            showMixAddSlideMenu();
+            return;
+        }
+
+        hideMixAddSlideMenu();
+        addBlankPreviewSlide(isMixSelected() ? 0 : null);
+    }
+
+    function addBlankPreviewSlide(explicitMixIdx = null) {
+        if (!isDesktopPreviewLayout()) return;
+
+        if (isMixSelected()) {
+            flushTypingHistorySnapshot();
+            if (mixItems.length === 0) {
+                mixItems.push({ id: 0, codigo: '', titulo: '', tono: '', contenido: '' });
+                renderMixList(null, { skipPreviewRender: true });
+            }
+
+            const targetMixIdx = (Number.isInteger(explicitMixIdx) && explicitMixIdx >= 0 && explicitMixIdx < mixItems.length)
+                ? explicitMixIdx
+                : (mixItems.length - 1);
+
+            const songTitle = String(mixItems[targetMixIdx].titulo || '').trim() || `Alabanza #${targetMixIdx + 1}`;
+            let insertAt = 0;
+            for (let i = currentPreviewBlocks.length - 1; i >= 0; i--) {
+                if (Number(currentPreviewBlocks[i].mixItemIndex) <= targetMixIdx) {
+                    insertAt = i + 1;
+                    break;
+                }
+            }
+
+            const curLen = (mixItems[targetMixIdx].contenido || '').length;
+            currentPreviewBlocks.splice(insertAt, 0, {
+                start: curLen,
+                end: curLen,
+                raw: '',
+                section: '',
+                lines: [],
+                text: '',
+                isBlank: true,
+                isMixSlide: true,
+                mixItemIndex: targetMixIdx,
+                songTitle,
+            });
+            renderLiveSlidesPreview(true, { preserveBlocks: true, skipAutoScroll: true });
+            requestAnimationFrame(() => {
+                const cards = liveSlidesGrid?.querySelectorAll('.hm-preview-slide-card');
+                const newCard = cards?.[insertAt];
+                if (!newCard) return;
+                scrollPreviewCardInsideGrid(newCard);
+                const editableEl = newCard.querySelector('.hm-preview-lyrics[contenteditable="true"]');
+                editableEl?.focus();
+                lastActivePreviewIdx = insertAt;
+                cards.forEach((c, i) => c.classList.toggle('is-active', i === insertAt));
+            });
+            return;
+        }
+
+        const newIdx = currentPreviewBlocks.length;
+        currentPreviewBlocks.push({
+            start: lyricsTextarea ? lyricsTextarea.value.length : 0,
+            end: lyricsTextarea ? lyricsTextarea.value.length : 0,
+            raw: '',
+            section: '',
+            lines: [],
+            text: '',
+            isBlank: true,
+        });
+        renderLiveSlidesPreview(true, { preserveBlocks: true, skipAutoScroll: true });
+        requestAnimationFrame(() => {
+            const cards = liveSlidesGrid?.querySelectorAll('.hm-preview-slide-card');
+            const newCard = cards?.[newIdx];
+            if (!newCard) return;
+            scrollPreviewCardInsideGrid(newCard);
+            const editableEl = newCard.querySelector('.hm-preview-lyrics[contenteditable="true"]');
+            editableEl?.focus();
+            lastActivePreviewIdx = newIdx;
+            cards.forEach((c, i) => c.classList.toggle('is-active', i === newIdx));
+        });
+    }
 
     function fitPreviewSlideCard(card, baseFontSize) {
         const stageEl  = card.querySelector('.hm-preview-stage');
@@ -995,18 +2261,6 @@ ob_start();
             px -= Math.max(0.5, 2 * scaleRatio);
             lyricsEl.style.fontSize = `${px}px`;
             guard++;
-        }
-    }
-
-    let lastActivePreviewIdx = -1;
-
-    function updatePreviewNavButtons(activeIdx) {
-        const total = currentPreviewBlocks.length;
-        if (btnPreviewScrollUp) {
-            btnPreviewScrollUp.disabled = total === 0 || (activeIdx !== -1 && activeIdx <= 0);
-        }
-        if (btnPreviewScrollDown) {
-            btnPreviewScrollDown.disabled = total === 0 || (activeIdx !== -1 && activeIdx >= total - 1);
         }
     }
 
@@ -1058,21 +2312,29 @@ ob_start();
             }
         });
         lastActivePreviewIdx = safeIdx;
-        updatePreviewNavButtons(safeIdx);
     }
 
     function highlightActivePreviewSlide() {
         if (!liveSlidesGrid) return;
-        if (isMixSelected()) {
-            updatePreviewNavButtons(lastActivePreviewIdx);
-            return;
-        }
-        if (!lyricsTextarea) return;
-        const pos = lyricsTextarea.selectionStart || 0;
         let activeIdx = -1;
-        currentPreviewBlocks.forEach((b, idx) => {
-            if (pos >= b.start && pos <= b.end) activeIdx = idx;
-        });
+
+        if (isMixSelected()) {
+            if (activeMixEditor && document.contains(activeMixEditor.el)) {
+                const pos = activeMixEditor.el.selectionStart || 0;
+                currentPreviewBlocks.forEach((b, idx) => {
+                    if (Number(b.mixItemIndex) === activeMixEditor.mixIndex && pos >= b.start && pos <= b.end) {
+                        activeIdx = idx;
+                    }
+                });
+            }
+        } else {
+            if (!lyricsTextarea) return;
+            const pos = lyricsTextarea.selectionStart || 0;
+            currentPreviewBlocks.forEach((b, idx) => {
+                if (pos >= b.start && pos <= b.end) activeIdx = idx;
+            });
+        }
+
         const allowAutoScroll = isDesktopPreviewLayout();
         liveSlidesGrid.querySelectorAll('.hm-preview-slide-card').forEach((card, idx) => {
             const isActive = idx === activeIdx;
@@ -1082,7 +2344,6 @@ ob_start();
             }
         });
         lastActivePreviewIdx = activeIdx;
-        updatePreviewNavButtons(activeIdx);
     }
 
     function buildMixPreviewBlocks() {
@@ -1102,34 +2363,29 @@ ob_start();
         return allBlocks;
     }
 
-    function renderLiveSlidesPreview(force = false) {
+    function renderLiveSlidesPreview(force = false, options = {}) {
         if (!liveSlidesGrid) return;
         const mixMode = isMixSelected();
+        const desktopInteractive = isDesktopPreviewLayout();
         const signature = mixMode
             ? 'MIX::' + JSON.stringify(mixItems.map(i => [i.titulo || '', i.contenido || '']))
             : 'SONG::' + (lyricsTextarea?.value || '');
 
         if (!force && signature === lastRenderedLyrics) {
-            highlightActivePreviewSlide();
+            if (!options.skipAutoScroll) highlightActivePreviewSlide();
             return;
         }
-        lastRenderedLyrics   = signature;
-        currentPreviewBlocks = mixMode
-            ? buildMixPreviewBlocks()
-            : parseLyricsIntoSlideBlocks(lyricsTextarea?.value || '');
+        lastRenderedLyrics = signature;
+        if (!options.preserveBlocks) {
+            currentPreviewBlocks = mixMode
+                ? buildMixPreviewBlocks()
+                : parseLyricsIntoSlideBlocks(lyricsTextarea?.value || '');
+        }
 
         const styleCfg = getPreviewStyleConfig();
         const accent   = computePreviewAccent(styleCfg.bg);
 
-        if (previewBaseFontBadge) {
-            previewBaseFontBadge.textContent = `Tamaño base: ${styleCfg.font}px`;
-        }
-        if (previewSlidesCount) {
-            previewSlidesCount.textContent = currentPreviewBlocks.length === 1
-                ? '1 diapositiva'
-                : `${currentPreviewBlocks.length} diapositivas`;
-        }
-
+        updatePreviewCountBadge();
         liveSlidesGrid.innerHTML = '';
 
         if (currentPreviewBlocks.length === 0) {
@@ -1137,73 +2393,220 @@ ob_start();
                 <div class="text-center text-muted small py-4 w-100">
                     <i class="bi bi-easel2 d-block fs-4 mb-1 opacity-50"></i>
                     ${mixMode
-                        ? 'Agrega alabanzas al Mix y escribe sus letras para previsualizar todas las diapositivas en orden.'
-                        : 'Escribe la letra arriba y separa cada diapositiva con una línea vacía para ver cómo quedará en pantalla.'}
+                        ? 'Agrega alabanzas al Mix o presiona <strong>+</strong> arriba para comenzar a crear diapositivas.'
+                        : (desktopInteractive
+                            ? 'Escribe la letra o presiona <strong>+</strong> arriba para agregar una diapositiva en blanco.'
+                            : 'Escribe la letra y separa cada diapositiva con una línea vacía para ver cómo quedará en pantalla.')}
                 </div>`;
-            updatePreviewNavButtons(-1);
             return;
         }
 
         currentPreviewBlocks.forEach((block, idx) => {
             const card = document.createElement('div');
             card.className = 'hm-preview-slide-card';
-            card.title = 'Haz clic para ir a esta diapositiva en el editor';
+            card.dataset.slideIndex = String(idx);
+
+            if (desktopInteractive) {
+                card.draggable = true;
+                card.title = 'Haz clic para escribir en la diapositiva o arrastra para reordenar';
+            } else {
+                card.title = 'Vista previa de la diapositiva';
+            }
 
             const headingHtml = block.section
                 ? `<div class="stage-section-heading">${escapeHtml(block.section)}</div>`
                 : '';
 
-            const isFirst = idx === 0;
-            const isLast  = idx === currentPreviewBlocks.length - 1;
+            const metaLabel = buildSlideMetaLabelHtml(block, idx);
 
-            const metaLabel = block.isMixSlide
-                ? `#${idx + 1} · ${escapeHtml(block.songTitle)}${block.section ? ' · ' + escapeHtml(block.section) : ''}`
-                : `#${idx + 1}${block.section ? ' · ' + escapeHtml(block.section) : ''} <span class="text-muted fw-normal">(${block.lines.length} ${block.lines.length === 1 ? 'línea' : 'líneas'})</span>`;
-
-            const reorderControls = block.isMixSlide
-                ? ''
-                : `<div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Reordenar diapositiva">
-                            <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-slide-up" ${isFirst ? 'disabled' : ''} title="Subir diapositiva" aria-label="Subir">
-                                <i class="bi bi-arrow-up"></i>
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-slide-down" ${isLast ? 'disabled' : ''} title="Bajar diapositiva" aria-label="Bajar">
-                                <i class="bi bi-arrow-down"></i>
-                            </button>
+            if (desktopInteractive) {
+                card.innerHTML = `
+                    <div class="hm-preview-stage is-editable" style="background-color: ${escapeHtml(styleCfg.bg)}; color: ${escapeHtml(styleCfg.text)}; --stage-accent: ${escapeHtml(accent)};">
+                        <div class="hm-preview-lyrics" contenteditable="true" spellcheck="false" data-placeholder="Escribe aquí... ([CORO])">${formatEditableSlideHtml(block.raw)}</div>
+                    </div>
+                    <div class="hm-preview-meta">
+                        <div class="d-flex align-items-center gap-1 min-w-0">
+                            <span class="hm-preview-drag-handle" title="Arrastra para reordenar"><i class="bi bi-grip-vertical"></i></span>
+                            <span class="fw-semibold text-truncate hm-preview-meta-label">${metaLabel}</span>
                         </div>
-                    </div>`;
+                        <button type="button" class="hm-preview-delete-btn" title="Eliminar diapositiva" aria-label="Eliminar diapositiva">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                `;
 
-            card.innerHTML = `
-                <div class="hm-preview-stage" style="background-color: ${escapeHtml(styleCfg.bg)}; color: ${escapeHtml(styleCfg.text)}; --stage-accent: ${escapeHtml(accent)};">
-                    <div class="hm-preview-lyrics">${headingHtml}<div>${formatPreviewLyricsHtml(block.text)}</div></div>
-                </div>
-                <div class="hm-preview-meta">
-                    <span class="fw-semibold text-truncate">${metaLabel}</span>
-                    ${reorderControls}
-                </div>
-            `;
+                const stageEl     = card.querySelector('.hm-preview-stage');
+                const lyricsEl    = card.querySelector('.hm-preview-lyrics');
+                const metaLabelEl = card.querySelector('.hm-preview-meta-label');
+                const deleteBtn   = card.querySelector('.hm-preview-delete-btn');
 
-            if (!block.isMixSlide) {
-                card.querySelector('.btn-slide-up')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    movePreviewSlide(idx, -1);
+                const applyInlineSlideEdit = (nextRaw, nextCaret) => {
+                    const sanitized = String(nextRaw || '').replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n');
+                    const parsed = parseSingleSlideBlock(sanitized);
+                    block.raw     = sanitized;
+                    block.section = parsed.section;
+                    block.lines   = parsed.lines;
+                    block.text    = parsed.text;
+                    block.isBlank = sanitized.trim() === '';
+
+                    lyricsEl.innerHTML = formatEditableSlideHtml(sanitized);
+                    setCaretOffset(lyricsEl, Math.min(nextCaret, sanitized.length));
+                    if (metaLabelEl) {
+                        metaLabelEl.innerHTML = buildSlideMetaLabelHtml(block, idx);
+                    }
+                    fitPreviewSlideCard(card, styleCfg.font);
+                    syncPreviewBlocksToTextarea();
+                };
+
+                stageEl.addEventListener('click', (e) => {
+                    if (e.target === stageEl) {
+                        lyricsEl.focus();
+                        setCaretOffset(lyricsEl, getEditableRawText(lyricsEl).length);
+                    }
                 });
-                card.querySelector('.btn-slide-down')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    movePreviewSlide(idx, 1);
-                });
-            }
 
-            card.addEventListener('click', () => {
-                if (block.isMixSlide) {
-                    selectPreviewSlide(idx);
-                } else {
-                    lyricsTextarea.focus();
-                    lyricsTextarea.setSelectionRange(block.start, block.end);
-                    updateLineLimitFeedback();
-                    highlightActivePreviewSlide();
+                lyricsEl.addEventListener('focus', () => {
+                    card.draggable = false;
+                    activeSlideEditor = { el: lyricsEl, applyEdit: applyInlineSlideEdit, index: idx };
+                    lastFormatSource = 'preview';
+                    liveSlidesGrid.querySelectorAll('.hm-preview-slide-card').forEach((c, i) => {
+                        c.classList.toggle('is-active', i === idx);
+                    });
+                    lastActivePreviewIdx = idx;
+                });
+
+                lyricsEl.addEventListener('blur', () => {
+                    card.draggable = true;
+                });
+
+                lyricsEl.addEventListener('contextmenu', (e) => {
+                    if (!isDesktopPreviewLayout()) return;
+                    activeSlideEditor = { el: lyricsEl, applyEdit: applyInlineSlideEdit, index: idx };
+                    lastFormatSource = 'preview';
+                    showEditorContextMenu(e);
+                });
+
+                lyricsEl.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        flushTypingHistorySnapshot();
+                        const raw = getEditableRawText(lyricsEl);
+                        const { start, end } = getSelectionOffsets(lyricsEl);
+                        const nextRaw = raw.slice(0, start) + '\n' + raw.slice(end);
+                        applyInlineSlideEdit(nextRaw, start + 1);
+                        pushLyricsHistory();
+                    }
+                });
+
+                lyricsEl.addEventListener('copy', () => {
+                    const raw = getEditableRawText(lyricsEl);
+                    const { start, end } = getSelectionOffsets(lyricsEl);
+                    const selected = raw.slice(start, end);
+                    if (selected) internalClipboardText = selected;
+                });
+
+                lyricsEl.addEventListener('cut', () => {
+                    const raw = getEditableRawText(lyricsEl);
+                    const { start, end } = getSelectionOffsets(lyricsEl);
+                    const selected = raw.slice(start, end);
+                    if (selected) internalClipboardText = selected;
+                    flushTypingHistorySnapshot();
+                    setTimeout(() => pushLyricsHistory(), 0);
+                });
+
+                lyricsEl.addEventListener('paste', (e) => {
+                    e.preventDefault();
+                    flushTypingHistorySnapshot();
+                    const pasted = (e.clipboardData?.getData('text/plain') || '')
+                        .replace(/\r\n?/g, '\n')
+                        .replace(/\n{2,}/g, '\n');
+                    const raw = getEditableRawText(lyricsEl);
+                    const { start, end } = getSelectionOffsets(lyricsEl);
+                    const nextRaw = raw.slice(0, start) + pasted + raw.slice(end);
+                    applyInlineSlideEdit(nextRaw, start + pasted.length);
+                    pushLyricsHistory();
+                });
+
+                lyricsEl.addEventListener('input', () => {
+                    const caret = getCaretOffset(lyricsEl);
+                    const raw   = getEditableRawText(lyricsEl);
+                    applyInlineSlideEdit(raw, caret);
+                    scheduleTypingHistorySnapshot();
+                });
+
+                deleteBtn?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deletePreviewSlide(idx);
+                });
+
+                card.addEventListener('dragstart', (e) => {
+                    if (document.activeElement === lyricsEl) {
+                        e.preventDefault();
+                        return;
+                    }
+                    draggedSlideIdx = idx;
+                    card.classList.add('is-dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(idx));
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    if (draggedSlideIdx === null || draggedSlideIdx === idx) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    card.classList.add('is-drag-over');
+                });
+
+                card.addEventListener('dragleave', () => {
+                    card.classList.remove('is-drag-over');
+                });
+
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    card.classList.remove('is-drag-over');
+                    if (draggedSlideIdx === null || draggedSlideIdx === idx) return;
+                    const prevPreviewScrollTop = liveSlidesGrid ? liveSlidesGrid.scrollTop : 0;
+                    flushTypingHistorySnapshot();
+                    const targetBlock = currentPreviewBlocks[idx];
+                    const [moved] = currentPreviewBlocks.splice(draggedSlideIdx, 1);
+                    if (isMixSelected() && targetBlock && targetBlock.isMixSlide) {
+                        moved.isMixSlide   = true;
+                        moved.mixItemIndex = targetBlock.mixItemIndex;
+                        moved.songTitle    = targetBlock.songTitle;
+                    }
+                    currentPreviewBlocks.splice(idx, 0, moved);
+                    draggedSlideIdx = null;
+                    syncPreviewBlocksToTextarea();
+                    pushLyricsHistory();
+                    renderLiveSlidesPreview(true, { preserveBlocks: true, skipAutoScroll: true });
+                    if (liveSlidesGrid) {
+                        liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+                        requestAnimationFrame(() => {
+                            liveSlidesGrid.scrollTop = prevPreviewScrollTop;
+                        });
+                    }
+                });
+
+                card.addEventListener('dragend', () => {
+                    draggedSlideIdx = null;
+                    liveSlidesGrid.querySelectorAll('.hm-preview-slide-card').forEach(c => {
+                        c.classList.remove('is-dragging', 'is-drag-over');
+                    });
+                });
+            } else {
+                card.innerHTML = `
+                    <div class="hm-preview-stage" style="background-color: ${escapeHtml(styleCfg.bg)}; color: ${escapeHtml(styleCfg.text)}; --stage-accent: ${escapeHtml(accent)};">
+                        <div class="hm-preview-lyrics">${headingHtml}<div>${formatPreviewLyricsHtml(block.text)}</div></div>
+                    </div>
+                    <div class="hm-preview-meta">
+                        <span class="fw-semibold text-truncate">${metaLabel}</span>
+                    </div>
+                `;
+
+                if (block.isMixSlide && isDesktopPreviewLayout()) {
+                    card.addEventListener('click', () => selectPreviewSlide(idx));
                 }
-            });
+            }
 
             liveSlidesGrid.appendChild(card);
         });
@@ -1212,9 +2615,13 @@ ob_start();
             liveSlidesGrid.querySelectorAll('.hm-preview-slide-card').forEach(card => {
                 fitPreviewSlideCard(card, styleCfg.font);
             });
-            highlightActivePreviewSlide();
+            if (!options.preserveBlocks && !options.skipAutoScroll) {
+                highlightActivePreviewSlide();
+            }
         });
     }
+
+    btnAddPreviewSlide?.addEventListener('click', handleAddPreviewSlideClick);
 
     function enforceLineLengthOnInput() {
         if (!lyricsTextarea || maxCharsPerLine <= 0) return false;
@@ -1285,24 +2692,40 @@ ob_start();
         renderLiveSlidesPreview(false);
     }
 
-    btnPreviewScrollUp?.addEventListener('click', () => {
-        const target = lastActivePreviewIdx > 0 ? lastActivePreviewIdx - 1 : 0;
-        selectPreviewSlide(target);
+    lyricsTextarea?.addEventListener('input', () => {
+        handleLyricsUpdate(true);
+        scheduleTypingHistorySnapshot();
     });
-    btnPreviewScrollDown?.addEventListener('click', () => {
-        const target = lastActivePreviewIdx >= 0 ? lastActivePreviewIdx + 1 : 0;
-        selectPreviewSlide(target);
+    lyricsTextarea?.addEventListener('copy', () => {
+        const selected = lyricsTextarea.value.slice(lyricsTextarea.selectionStart, lyricsTextarea.selectionEnd);
+        if (selected) internalClipboardText = selected;
     });
-
-    lyricsTextarea?.addEventListener('input', () => handleLyricsUpdate(true));
+    lyricsTextarea?.addEventListener('cut', () => {
+        const selected = lyricsTextarea.value.slice(lyricsTextarea.selectionStart, lyricsTextarea.selectionEnd);
+        if (selected) internalClipboardText = selected;
+        flushTypingHistorySnapshot();
+        setTimeout(() => pushLyricsHistory(), 0);
+    });
+    lyricsTextarea?.addEventListener('paste', () => {
+        flushTypingHistorySnapshot();
+        setTimeout(() => pushLyricsHistory(), 0);
+    });
+    lyricsTextarea?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            flushTypingHistorySnapshot();
+        }
+    });
     lyricsTextarea?.addEventListener('keyup', () => handleLyricsUpdate(false));
     lyricsTextarea?.addEventListener('click', () => handleLyricsUpdate(false));
     window.addEventListener('resize', () => renderLiveSlidesPreview(true));
     handleLyricsUpdate();
+    initLyricsHistory();
 
-    // 4. Mostrar/ocultar Letra vs Canciones del Mix (y guía de Nota) según Tipo de Canción
-    const lyricsGuideAccordion = document.getElementById('lyricsGuideAccordion');
-    const noteGuideAccordion   = document.getElementById('noteGuideAccordion');
+    // 4. Mostrar/ocultar Letra vs Canciones del Mix (y guía en el modal) según Tipo de Canción
+    const modalGuideTitle  = document.getElementById('songFormatGuideModalLabel');
+    const modalLyricsGuide = document.getElementById('modalLyricsGuide');
+    const modalNoteGuide   = document.getElementById('modalNoteGuide');
+    const modalMixGuide    = document.getElementById('modalMixGuide');
 
     function isMixSelected() {
         const opt = typeSelect?.options[typeSelect.selectedIndex];
@@ -1326,19 +2749,32 @@ ob_start();
             lyricsCard.classList.remove('d-none');
             lyricsTextarea.required = true;
             mixBuilderCard.classList.add('d-none');
-            lyricsGuideAccordion?.classList.toggle('d-none', noteMode);
-            noteGuideAccordion?.classList.toggle('d-none', !noteMode);
         }
 
-        liveSlidesCol?.classList.remove('d-none');
-        editorMainCol?.classList.remove('col-12');
-        editorMainCol?.classList.add('col-lg-8');
+        modalLyricsGuide?.classList.toggle('d-none', mixMode || noteMode);
+        modalNoteGuide?.classList.toggle('d-none', mixMode || !noteMode);
+        modalMixGuide?.classList.toggle('d-none', !mixMode);
+        if (modalGuideTitle) {
+            if (mixMode) {
+                modalGuideTitle.innerHTML = '<i class="bi bi-lightbulb-fill me-2 text-primary"></i>Cómo armar y formatear un Mix correctamente';
+            } else if (noteMode) {
+                modalGuideTitle.innerHTML = '<i class="bi bi-sticky-fill me-2 text-primary"></i>Cómo escribir correctamente una Nota';
+            } else {
+                modalGuideTitle.innerHTML = '<i class="bi bi-lightbulb-fill me-2 text-primary"></i>Cómo escribir correctamente las diapositivas';
+            }
+        }
+
+        hideEditorContextMenu();
+        hideMixAddSlideMenu();
+        activeSlideEditor = null;
+        activeMixEditor   = null;
 
         mixList.querySelectorAll('input[name^="mix_item_"], textarea[name^="mix_item_"]').forEach(el => {
             el.disabled = !mixMode;
         });
 
         renderLiveSlidesPreview(true);
+        initLyricsHistory();
     }
 
     typeSelect?.addEventListener('change', syncTypeMode);
@@ -1403,43 +2839,6 @@ ob_start();
     renderAuthorChips();
 
     // 6. Constructor de Mix: alabanzas existentes (editables solo para el Mix) y no existentes
-    function wrapAnyTextareaSelection(targetTextarea, prefix, suffix, placeholder, uppercase = false, allowToggle = true, onAfter = null) {
-        if (!targetTextarea) return;
-        const start = targetTextarea.selectionStart;
-        const end   = targetTextarea.selectionEnd;
-        const value = targetTextarea.value;
-
-        const selected       = value.slice(start, end);
-        const leadingSpaces  = selected.match(/^\s*/)?.[0] ?? '';
-        const trailingSpaces = selected.match(/\s*$/)?.[0] ?? '';
-        const core           = selected.trim();
-
-        let replacement;
-        let selectStart;
-        let selectEnd;
-
-        if (core === '') {
-            replacement = prefix + placeholder + suffix;
-            selectStart = start + prefix.length;
-            selectEnd   = selectStart + placeholder.length;
-        } else if (allowToggle && core.startsWith(prefix) && core.endsWith(suffix) && core.length > prefix.length + suffix.length) {
-            const unwrapped = core.slice(prefix.length, core.length - suffix.length);
-            replacement = leadingSpaces + unwrapped + trailingSpaces;
-            selectStart = start + leadingSpaces.length;
-            selectEnd   = selectStart + unwrapped.length;
-        } else {
-            const formatted = uppercase ? core.toUpperCase() : core;
-            replacement = leadingSpaces + prefix + formatted + suffix + trailingSpaces;
-            selectStart = start + leadingSpaces.length;
-            selectEnd   = selectStart + prefix.length + formatted.length + suffix.length;
-        }
-
-        targetTextarea.value = value.slice(0, start) + replacement + value.slice(end);
-        targetTextarea.focus();
-        targetTextarea.setSelectionRange(selectStart, selectEnd);
-        if (typeof onAfter === 'function') onAfter();
-    }
-
     function updateMixTextareaLimitInfo(textarea, infoEl) {
         if (!textarea || !infoEl || maxCharsPerLine <= 0) return;
         const lines = textarea.value.split('\n');
@@ -1455,21 +2854,25 @@ ob_start();
             infoEl.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Exceden ${maxCharsPerLine} caracteres: ${escapeHtml(over.join(', '))}`;
         } else {
             infoEl.className = 'small text-muted mt-1';
-            infoEl.textContent = 'Separa cada diapositiva con una línea vacía.';
+            infoEl.textContent = '';
         }
     }
 
-    function renderMixList(focusLastField = null) {
+    function renderMixList(focusLastField = null, options = {}) {
         mixList.innerHTML = '';
         mixCountBadge.textContent = mixItems.length;
         const mixMode = isMixSelected();
+        activeMixEditor = null;
 
         if (mixItems.length === 0) {
             mixList.innerHTML = `
                 <div class="border rounded-3 text-center text-muted small py-4 px-3">
                     <i class="bi bi-collection-play d-block fs-4 mb-1 opacity-50"></i>
-                    Aún no has agregado alabanzas a este Mix. Elige una existente arriba o presiona <strong>Agregar alabanza no existente</strong>.
+                    Aún no has agregado alabanzas a este Mix. Elige una existente arriba o presiona <strong>Alabanza nueva</strong>.
                 </div>`;
+            if (!options.skipPreviewRender) {
+                renderLiveSlidesPreview(true, { skipAutoScroll: Boolean(options.skipAutoScroll) });
+            }
             return;
         }
 
@@ -1481,8 +2884,8 @@ ob_start();
 
             const originBadge = isExisting
                 ? `<span class="hm-code-badge">${escapeHtml(item.codigo || '')}</span>
-                   <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal">Editable solo para este Mix</span>`
-                : `<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">Alabanza no existente · Solo Mix</span>`;
+                   <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal">Solo para este Mix</span>`
+                : `<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">Nueva · Solo Mix</span>`;
 
             const tonoBadge = item.tono
                 ? `<span class="badge rounded-pill text-bg-light border text-secondary">${escapeHtml(item.tono)}</span>`
@@ -1495,50 +2898,40 @@ ob_start();
                         ${originBadge}
                         ${tonoBadge}
                     </div>
-                    <div class="btn-group btn-group-sm">
-                        <button type="button" class="btn btn-outline-secondary btn-up" ${index === 0 ? 'disabled' : ''} title="Subir alabanza">
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button" class="hm-mini-round btn-up" ${index === 0 ? 'disabled' : ''} title="Subir alabanza" aria-label="Subir alabanza">
                             <i class="bi bi-arrow-up"></i>
                         </button>
-                        <button type="button" class="btn btn-outline-secondary btn-down" ${index === mixItems.length - 1 ? 'disabled' : ''} title="Bajar alabanza">
+                        <button type="button" class="hm-mini-round btn-down" ${index === mixItems.length - 1 ? 'disabled' : ''} title="Bajar alabanza" aria-label="Bajar alabanza">
                             <i class="bi bi-arrow-down"></i>
                         </button>
-                        <button type="button" class="btn btn-outline-danger btn-remove" title="Quitar del Mix">
+                        <button type="button" class="hm-mini-round hm-back-btn-danger btn-remove" title="Quitar del Mix" aria-label="Quitar del Mix">
                             <i class="bi bi-trash"></i>
                         </button>
                     </div>
                 </div>
                 <div class="card-body p-3">
                     <input type="hidden" name="mix_item_song_id[]" value="${isExisting ? Number(item.id) : ''}" ${mixMode ? '' : 'disabled'}>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold mb-1">Nombre de la alabanza *</label>
+                    <div class="mb-2">
                         <input type="text"
-                               class="form-control form-control-sm mix-item-title-input"
+                               class="form-control form-control-sm fw-semibold mix-item-title-input"
                                name="mix_item_title[]"
                                maxlength="200"
                                required
-                               placeholder="Ej: Alabaré a mi Señor"
+                               placeholder="Nombre de la alabanza *"
+                               aria-label="Nombre de la alabanza"
                                value="${escapeHtml(item.titulo || '')}"
                                ${mixMode ? '' : 'disabled'}>
                     </div>
                     <div>
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                            <label class="form-label small fw-semibold mb-0">Letra y Estructura de Diapositivas *</label>
-                            <div class="hm-editor-toolbar d-flex flex-wrap gap-2">
-                                <button type="button" class="btn btn-outline-primary btn-sm btn-mix-title" title="Marcar selección como [TÍTULO]">
-                                    <i class="bi bi-type-h2 me-1"></i>Título <code>[ ]</code>
-                                </button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm btn-mix-repeat" title="Envolver selección con / /">
-                                    <i class="bi bi-arrow-repeat me-1"></i>Repetir <code>/ /</code>
-                                </button>
-                            </div>
-                        </div>
                         <textarea class="form-control font-monospace mix-item-content-input"
                                   name="mix_item_content[]"
                                   rows="8"
                                   required
-                                  placeholder="Escribe la letra de esta alabanza...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo/"
+                                  aria-label="Letra de la alabanza"
+                                  placeholder="[VERSO 1]&#10;Escribe la letra de esta alabanza...&#10;&#10;[CORO]&#10;/Santo, Santo, Santo/"
                                   ${mixMode ? '' : 'disabled'}>${escapeHtml(item.contenido || '')}</textarea>
-                        <div class="mix-item-limit-info small text-muted mt-1">Separa cada diapositiva con una línea vacía.</div>
+                        <div class="mix-item-limit-info small text-muted mt-1"></div>
                     </div>
                 </div>
             `;
@@ -1550,45 +2943,78 @@ ob_start();
             titleInput.addEventListener('input', () => {
                 mixItems[index].titulo = titleInput.value;
                 renderLiveSlidesPreview(false);
+                scheduleTypingHistorySnapshot();
+            });
+
+            contentInput.addEventListener('focus', () => {
+                activeSlideEditor = null;
+                activeMixEditor = { el: contentInput, mixIndex: index, limitInfoEl };
+                lastFormatSource = 'mix-textarea';
+                highlightActivePreviewSlide();
+            });
+
+            contentInput.addEventListener('contextmenu', (e) => {
+                if (!isDesktopPreviewLayout()) return;
+                activeSlideEditor = null;
+                activeMixEditor = { el: contentInput, mixIndex: index, limitInfoEl };
+                lastFormatSource = 'mix-textarea';
+                showEditorContextMenu(e);
             });
 
             contentInput.addEventListener('input', () => {
                 mixItems[index].contenido = contentInput.value;
                 updateMixTextareaLimitInfo(contentInput, limitInfoEl);
                 renderLiveSlidesPreview(false);
+                scheduleTypingHistorySnapshot();
             });
+
+            contentInput.addEventListener('copy', () => {
+                const selected = contentInput.value.slice(contentInput.selectionStart, contentInput.selectionEnd);
+                if (selected) internalClipboardText = selected;
+            });
+
+            contentInput.addEventListener('cut', () => {
+                const selected = contentInput.value.slice(contentInput.selectionStart, contentInput.selectionEnd);
+                if (selected) internalClipboardText = selected;
+                flushTypingHistorySnapshot();
+                setTimeout(() => pushLyricsHistory(), 0);
+            });
+
+            contentInput.addEventListener('paste', () => {
+                flushTypingHistorySnapshot();
+                setTimeout(() => pushLyricsHistory(), 0);
+            });
+
+            contentInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    flushTypingHistorySnapshot();
+                }
+            });
+
+            contentInput.addEventListener('keyup', () => highlightActivePreviewSlide());
+            contentInput.addEventListener('click', () => highlightActivePreviewSlide());
 
             updateMixTextareaLimitInfo(contentInput, limitInfoEl);
 
-            card.querySelector('.btn-mix-title').addEventListener('click', () => {
-                wrapAnyTextareaSelection(contentInput, '[', ']', 'CORO', true, true, () => {
-                    mixItems[index].contenido = contentInput.value;
-                    updateMixTextareaLimitInfo(contentInput, limitInfoEl);
-                    renderLiveSlidesPreview(false);
-                });
-            });
-
-            card.querySelector('.btn-mix-repeat').addEventListener('click', () => {
-                wrapAnyTextareaSelection(contentInput, '/', '/', 'texto repetido', false, false, () => {
-                    mixItems[index].contenido = contentInput.value;
-                    updateMixTextareaLimitInfo(contentInput, limitInfoEl);
-                    renderLiveSlidesPreview(false);
-                });
-            });
-
             card.querySelector('.btn-up').addEventListener('click', () => {
+                flushTypingHistorySnapshot();
                 [mixItems[index - 1], mixItems[index]] = [mixItems[index], mixItems[index - 1]];
                 renderMixList();
+                pushLyricsHistory();
             });
 
             card.querySelector('.btn-down').addEventListener('click', () => {
+                flushTypingHistorySnapshot();
                 [mixItems[index + 1], mixItems[index]] = [mixItems[index], mixItems[index + 1]];
                 renderMixList();
+                pushLyricsHistory();
             });
 
             card.querySelector('.btn-remove').addEventListener('click', () => {
+                flushTypingHistorySnapshot();
                 mixItems.splice(index, 1);
                 renderMixList();
+                pushLyricsHistory();
             });
 
             mixList.appendChild(card);
@@ -1599,7 +3025,9 @@ ob_start();
             }
         });
 
-        renderLiveSlidesPreview(true);
+        if (!options.skipPreviewRender) {
+            renderLiveSlidesPreview(true, { skipAutoScroll: Boolean(options.skipAutoScroll) });
+        }
     }
 
     btnAddMixSong?.addEventListener('click', async () => {
@@ -1619,6 +3047,7 @@ ob_start();
                 return;
             }
 
+            flushTypingHistorySnapshot();
             mixItems.push({
                 id: Number(data.song.id),
                 codigo: data.song.codigo || option.dataset.codigo || '',
@@ -1627,12 +3056,10 @@ ob_start();
                 contenido: data.song.contenido || '',
             });
 
-            if (mixSongSearch && mixSongSearch.value.trim() !== '') {
-                mixSongSearch.value = '';
-                filterMixSongSelector('');
-            }
+            resetMixSearchControls();
             mixSelector.value = '';
             renderMixList('content');
+            pushLyricsHistory();
         } catch {
             alert('Error de conexión al cargar la alabanza seleccionada.');
         } finally {
@@ -1641,43 +3068,206 @@ ob_start();
         }
     });
 
-    // Mini buscador en vivo por título/código/tono y contenido interno de slides
+    // Buscador con filtro por campo (igual al listado de canciones) para agregar alabanzas al Mix
     const SEARCH_LYRICS_URL = <?= json_encode($baseUrl . '/songs/search-lyrics', $jsonFlags) ?>;
+    const normalizeMixSearchText = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    const MIX_SEARCH_PLACEHOLDERS = {
+        '':       'Buscar por código, título, tono, autor, tópico o tipo...',
+        code:     'Buscar por código...',
+        title:    'Buscar por título...',
+        tone:     'Buscar por tono...',
+        author:   'Buscar por autor o intérprete...',
+        topic:    'Buscar por tópico...',
+        type:     'Buscar por tipo de canción...',
+        content:  'Buscar frase o palabra dentro de las diapositivas...',
+    };
+
+    const MIX_SELECTABLE_FIELDS = {
+        tone:   'Todos los tonos',
+        type:   'Todos los tipos',
+        author: 'Todos los autores',
+        topic:  'Todos los tópicos',
+    };
+
+    const mixFieldOptionMaps = {
+        tone:   new Map(),
+        type:   new Map(),
+        author: new Map(),
+        topic:  new Map(),
+    };
+
     const allMixSelectorGroups = mixSelector
         ? Array.from(mixSelector.querySelectorAll('optgroup')).map(group => ({
             label: group.label,
-            options: Array.from(group.querySelectorAll('option')).map(opt => ({
-                value: opt.value,
-                text: opt.textContent.trim(),
-                searchNorm: opt.textContent.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-                codigo: opt.dataset.codigo || '',
-                titulo: opt.dataset.titulo || '',
-                tono: opt.dataset.tono || '',
-            })),
+            options: Array.from(group.querySelectorAll('option')).map(opt => {
+                const codigo     = opt.dataset.codigo || '';
+                const titulo     = opt.dataset.titulo || '';
+                const tono       = (opt.dataset.tono || '').trim();
+                const autores    = (opt.dataset.autores || '').trim();
+                const tipo       = (opt.dataset.tipo || '').trim();
+                const topicVals  = (opt.dataset.tagsList || '').split('||').map(s => s.trim()).filter(Boolean);
+                const authorVals = autores.split(',').map(s => s.trim()).filter(Boolean);
+
+                const normCode   = normalizeMixSearchText(codigo);
+                const normTitle  = normalizeMixSearchText(titulo);
+                const normTone   = normalizeMixSearchText(tono);
+                const normAuthor = normalizeMixSearchText(autores);
+                const normTopic  = normalizeMixSearchText(topicVals.join(' '));
+                const normType   = normalizeMixSearchText(tipo);
+
+                const toneSet   = new Set();
+                const typeSet   = new Set();
+                const authorSet = new Set();
+                const topicSet  = new Set();
+
+                if (tono) {
+                    toneSet.add(normTone);
+                    if (!mixFieldOptionMaps.tone.has(normTone)) mixFieldOptionMaps.tone.set(normTone, tono);
+                }
+                if (tipo) {
+                    typeSet.add(normType);
+                    if (!mixFieldOptionMaps.type.has(normType)) mixFieldOptionMaps.type.set(normType, tipo);
+                }
+                authorVals.forEach(a => {
+                    const n = normalizeMixSearchText(a);
+                    if (!n) return;
+                    authorSet.add(n);
+                    if (!mixFieldOptionMaps.author.has(n)) mixFieldOptionMaps.author.set(n, a);
+                });
+                topicVals.forEach(t => {
+                    const n = normalizeMixSearchText(t);
+                    if (!n) return;
+                    topicSet.add(n);
+                    if (!mixFieldOptionMaps.topic.has(n)) mixFieldOptionMaps.topic.set(n, t);
+                });
+
+                return {
+                    value: opt.value,
+                    text: opt.textContent.trim(),
+                    codigo,
+                    titulo,
+                    tono,
+                    normCode,
+                    normTitle,
+                    normTone,
+                    normAuthor,
+                    normTopic,
+                    normType,
+                    normAll: [normCode, normTitle, normTone, normAuthor, normTopic, normType].join(' '),
+                    fieldItems: { tone: toneSet, type: typeSet, author: authorSet, topic: topicSet },
+                };
+            }),
         }))
         : [];
 
+    let mixContentMatchedIds = null;
     let mixLyricsSearchTimer = null;
     let mixLyricsAbortCtrl   = null;
 
-    function filterMixSongSelector(rawQuery, slideMatchIds = null) {
+    function setMixContentStatus(text, toneClass = 'text-muted') {
+        if (!mixSearchContentStatus) return;
+        if (!text) {
+            mixSearchContentStatus.textContent = '';
+            mixSearchContentStatus.className   = 'small text-muted mt-1 mb-0 d-none';
+            return;
+        }
+        mixSearchContentStatus.textContent = text;
+        mixSearchContentStatus.className   = `small ${toneClass} mt-1 mb-0`;
+    }
+
+    function resetMixContentSearchState() {
+        clearTimeout(mixLyricsSearchTimer);
+        if (mixLyricsAbortCtrl) {
+            mixLyricsAbortCtrl.abort();
+            mixLyricsAbortCtrl = null;
+        }
+        mixContentMatchedIds = null;
+        setMixContentStatus('');
+    }
+
+    function populateMixSearchValueSelect(field) {
+        if (!mixSongSearchValueSelect) return;
+        if (!Object.prototype.hasOwnProperty.call(MIX_SELECTABLE_FIELDS, field)) {
+            mixSongSearchValueSelect.innerHTML = '';
+            mixSongSearchValueSelect.value = '';
+            mixSongSearchValueSelect.classList.add('d-none');
+            mixSongSearch?.classList.remove('d-none');
+            return;
+        }
+
+        const options = Array.from(mixFieldOptionMaps[field].entries())
+            .sort((a, b) => a[1].localeCompare(b[1], 'es', { sensitivity: 'base', numeric: true }));
+
+        mixSongSearchValueSelect.innerHTML = '';
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = MIX_SELECTABLE_FIELDS[field];
+        mixSongSearchValueSelect.appendChild(defOpt);
+
+        options.forEach(([normKey, label]) => {
+            const opt = document.createElement('option');
+            opt.value = normKey;
+            opt.textContent = field === 'topic' ? `#${label}` : label;
+            mixSongSearchValueSelect.appendChild(opt);
+        });
+
+        if (mixSongSearch) {
+            mixSongSearch.value = '';
+            mixSongSearch.classList.add('d-none');
+        }
+        mixSongSearchValueSelect.value = '';
+        mixSongSearchValueSelect.classList.remove('d-none');
+    }
+
+    function getMixOptionFieldText(item, field) {
+        switch (field) {
+            case 'code':   return item.normCode || '';
+            case 'title':  return item.normTitle || '';
+            case 'tone':   return item.normTone || '';
+            case 'author': return item.normAuthor || '';
+            case 'topic':  return item.normTopic || '';
+            case 'type':   return item.normType || '';
+            default:       return item.normAll || '';
+        }
+    }
+
+    function filterMixSongSelector() {
         if (!mixSelector) return;
-        const normQuery = String(rawQuery || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const prevVal   = mixSelector.value;
+        const field       = mixSongSearchField?.value || '';
+        const normQuery   = normalizeMixSearchText((mixSongSearch?.value || '').trim());
+        const selectedOpt = (mixSongSearchValueSelect && !mixSongSearchValueSelect.classList.contains('d-none'))
+            ? (mixSongSearchValueSelect.value || '')
+            : '';
+        const hasActiveFilter = field === 'content'
+            ? mixContentMatchedIds !== null
+            : (normQuery !== '' || selectedOpt !== '');
+
+        const prevVal = mixSelector.value;
         mixSelector.innerHTML = '';
 
         const placeholder = document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = normQuery === '' ? 'Selecciona una alabanza...' : 'Resultados...';
+        placeholder.textContent = hasActiveFilter ? 'Resultados...' : 'Selecciona una alabanza...';
         mixSelector.appendChild(placeholder);
 
         let matchCount = 0;
         let firstMatchVal = '';
 
         allMixSelectorGroups.forEach(group => {
-            const matching = normQuery === ''
-                ? group.options
-                : group.options.filter(o => o.searchNorm.includes(normQuery) || (slideMatchIds && slideMatchIds.has(String(o.value))));
+            const matching = group.options.filter(o => {
+                if (field === 'content') {
+                    return mixContentMatchedIds === null || mixContentMatchedIds.has(String(o.value));
+                }
+                if (selectedOpt !== '' && Object.prototype.hasOwnProperty.call(MIX_SELECTABLE_FIELDS, field)) {
+                    const itemSet = o.fieldItems?.[field];
+                    if (!itemSet || !itemSet.has(selectedOpt)) return false;
+                }
+                if (normQuery !== '') {
+                    return getMixOptionFieldText(o, field).includes(normQuery);
+                }
+                return true;
+            });
 
             if (matching.length === 0) return;
 
@@ -1686,8 +3276,7 @@ ob_start();
             matching.forEach(o => {
                 const opt = document.createElement('option');
                 opt.value = o.value;
-                const matchedOnlyBySlide = normQuery !== '' && !o.searchNorm.includes(normQuery) && slideMatchIds && slideMatchIds.has(String(o.value));
-                opt.textContent = matchedOnlyBySlide ? `${o.text} · (en slide)` : o.text;
+                opt.textContent = (field === 'content' && mixContentMatchedIds !== null) ? `${o.text} · (en slide)` : o.text;
                 opt.dataset.codigo = o.codigo;
                 opt.dataset.titulo = o.titulo;
                 opt.dataset.tono = o.tono;
@@ -1698,10 +3287,10 @@ ob_start();
             mixSelector.appendChild(optgroup);
         });
 
-        if (normQuery !== '' && matchCount === 0) {
+        if (hasActiveFilter && matchCount === 0) {
             placeholder.textContent = 'Sin coincidencias...';
             mixSelector.value = '';
-        } else if (normQuery !== '' && firstMatchVal) {
+        } else if (hasActiveFilter && firstMatchVal) {
             mixSelector.value = firstMatchVal;
         } else if (prevVal && Array.from(mixSelector.options).some(o => o.value === prevVal)) {
             mixSelector.value = prevVal;
@@ -1710,51 +3299,108 @@ ob_start();
         }
     }
 
-    mixSongSearch?.addEventListener('input', () => {
-        const q = (mixSongSearch.value || '').trim();
-        filterMixSongSelector(q, null);
-
-        clearTimeout(mixLyricsSearchTimer);
+    async function runMixContentSearch(rawQuery) {
+        const q = String(rawQuery || '').trim();
         if (mixLyricsAbortCtrl) {
             mixLyricsAbortCtrl.abort();
             mixLyricsAbortCtrl = null;
         }
+        if (q === '') {
+            mixContentMatchedIds = null;
+            setMixContentStatus('');
+            filterMixSongSelector();
+            return;
+        }
+        if (q.length < 2) {
+            mixContentMatchedIds = null;
+            setMixContentStatus('Escribe al menos 2 caracteres para buscar dentro de las diapositivas.', 'text-warning-emphasis');
+            filterMixSongSelector();
+            return;
+        }
 
-        if (q.length < 2) return;
+        setMixContentStatus('Buscando dentro de las diapositivas...', 'text-muted');
+        mixLyricsAbortCtrl = new AbortController();
 
-        mixLyricsSearchTimer = setTimeout(async () => {
-            mixLyricsAbortCtrl = new AbortController();
-            try {
-                const res = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}`, {
-                    headers: { 'Accept': 'application/json' },
-                    signal: mixLyricsAbortCtrl.signal,
-                });
-                const data = await res.json();
-                if ((mixSongSearch.value || '').trim() !== q) return;
-                const ids = Array.isArray(data.ids) ? new Set(data.ids.map(String)) : null;
-                filterMixSongSelector(q, ids);
-            } catch {
-                // Ignorar cancelaciones o errores transitorios
+        try {
+            const res = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}`, {
+                headers: { 'Accept': 'application/json' },
+                signal: mixLyricsAbortCtrl.signal,
+            });
+            const data = await res.json();
+            if ((mixSongSearchField?.value || '') !== 'content' || (mixSongSearch?.value || '').trim() !== q) return;
+
+            const ids = Array.isArray(data.ids) ? data.ids.map(String) : [];
+            mixContentMatchedIds = new Set(ids);
+            setMixContentStatus(
+                ids.length === 1
+                    ? `1 coincidencia en diapositivas para "${q}".`
+                    : `${ids.length} coincidencias en diapositivas para "${q}".`,
+                'text-primary-emphasis fw-medium'
+            );
+            filterMixSongSelector();
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            setMixContentStatus('No se pudo completar la búsqueda en diapositivas.', 'text-danger');
+        }
+    }
+
+    function handleMixSearchChange(immediate = false) {
+        const field = mixSongSearchField?.value || '';
+        if (field === 'content') {
+            clearTimeout(mixLyricsSearchTimer);
+            const q = (mixSongSearch?.value || '').trim();
+            if (immediate || q.length < 2) {
+                runMixContentSearch(q);
+            } else {
+                mixLyricsSearchTimer = setTimeout(() => runMixContentSearch(q), 260);
             }
-        }, 240);
+        } else {
+            resetMixContentSearchState();
+            filterMixSongSelector();
+        }
+    }
+
+    function resetMixSearchControls() {
+        resetMixContentSearchState();
+        if (mixSongSearchField) mixSongSearchField.value = '';
+        if (mixSongSearch) {
+            mixSongSearch.value = '';
+            mixSongSearch.placeholder = MIX_SEARCH_PLACEHOLDERS[''];
+        }
+        populateMixSearchValueSelect('');
+        filterMixSongSelector();
+    }
+
+    mixSongSearchField?.addEventListener('change', () => {
+        const field = mixSongSearchField.value || '';
+        if (mixSongSearch) {
+            mixSongSearch.placeholder = MIX_SEARCH_PLACEHOLDERS[field] || MIX_SEARCH_PLACEHOLDERS[''];
+        }
+        populateMixSearchValueSelect(field);
+        handleMixSearchChange(true);
+        if (Object.prototype.hasOwnProperty.call(MIX_SELECTABLE_FIELDS, field)) {
+            mixSongSearchValueSelect?.focus();
+        } else {
+            mixSongSearch?.focus();
+        }
     });
+
+    mixSongSearchValueSelect?.addEventListener('change', () => filterMixSongSelector());
+    mixSongSearch?.addEventListener('input', () => handleMixSearchChange(false));
 
     mixSongSearch?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            if (mixSelector?.value) {
+            if ((mixSongSearchField?.value || '') === 'content' && mixContentMatchedIds === null) {
+                handleMixSearchChange(true);
+            } else if (mixSelector?.value) {
                 btnAddMixSong?.click();
             }
         }
     });
 
-    document.querySelectorAll('.btn-scroll-top').forEach(btn => {
-        btn.addEventListener('click', () => {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-    });
-
     btnAddCustomMixSong?.addEventListener('click', () => {
+        flushTypingHistorySnapshot();
         mixItems.push({
             id: 0,
             codigo: '',
@@ -1763,10 +3409,12 @@ ob_start();
             contenido: '',
         });
         renderMixList('title');
+        pushLyricsHistory();
     });
 
     renderMixList();
     syncTypeMode();
+    initLyricsHistory();
 
     // 7. Creación rápida de autor vía modal sin perder el formulario actual
     const QUICK_AUTHOR_URL = <?= json_encode($baseUrl . '/authors/quick-store', $jsonFlags) ?>;
@@ -1791,16 +3439,14 @@ ob_start();
             if (!res.ok || !data.ok) return;
 
             const isFav = Boolean(data.is_favorite);
+            const favLabel = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
             btnToggleSongFavorite.classList.toggle('is-favorite', isFav);
             btnToggleSongFavorite.setAttribute('aria-pressed', isFav ? 'true' : 'false');
-            btnToggleSongFavorite.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+            btnToggleSongFavorite.title = favLabel;
+            btnToggleSongFavorite.setAttribute('aria-label', favLabel);
             const icon = btnToggleSongFavorite.querySelector('i');
             if (icon) {
-                icon.className = isFav ? 'bi bi-heart-fill me-1' : 'bi bi-heart me-1';
-            }
-            const label = btnToggleSongFavorite.querySelector('.hm-fav-label');
-            if (label) {
-                label.textContent = isFav ? 'Favorita' : 'Favorito';
+                icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
             }
         } catch {
             // Ignorar error transitorio de red
