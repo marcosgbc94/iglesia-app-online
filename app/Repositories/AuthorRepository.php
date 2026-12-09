@@ -16,35 +16,54 @@ final class AuthorRepository
         $this->db = Database::getConnection();
     }
 
-    public function findAll(): array
+    public function findAll(?int $churchId = null): array
     {
-        $sql = 'SELECT a.id, a.nombre, a.activo,
-                    COUNT(ac.id) AS total_canciones
+        $sql = 'SELECT a.id, a.id_iglesia, i.nombre AS iglesia_nombre, a.nombre, a.activo,
+                    COUNT(DISTINCT c.id) AS total_canciones
                 FROM autor a
+                LEFT JOIN iglesia i ON i.id = a.id_iglesia
                 LEFT JOIN autor_cancion ac ON ac.id_autor = a.id AND ac.vigencia = 1 AND ac.activo = 1
-                WHERE a.vigencia = 1
-                GROUP BY a.id, a.nombre, a.activo
-                ORDER BY a.nombre ASC';
+                LEFT JOIN cancion c ON c.id = ac.id_cancion AND c.vigencia = 1 AND c.activo = 1
+                WHERE a.vigencia = 1';
 
-        return $this->db->query($sql)->fetchAll();
+        $params = [];
+        if ($churchId !== null) {
+            $sql .= ' AND a.id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $sql .= ' GROUP BY a.id, a.id_iglesia, i.nombre, a.nombre, a.activo
+                  ORDER BY a.nombre ASC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
-
-    public function findById(int $id): ?array
+    public function findById(int $id, ?int $churchId = null): ?array
     {
-        $stmt = $this->db->prepare(
-            'SELECT id, nombre, activo FROM autor WHERE id = :id AND vigencia = 1 LIMIT 1'
-        );
-        $stmt->execute(['id' => $id]);
+        $sql = 'SELECT id, id_iglesia, nombre, activo
+                FROM autor
+                WHERE id = :id AND vigencia = 1';
+        $params = ['id' => $id];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $sql .= ' LIMIT 1';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         $row = $stmt->fetch();
 
         return $row !== false ? $row : null;
     }
 
-    public function nameExists(string $name, ?int $excludeId = null): bool
+    public function nameExists(string $name, int $churchId, ?int $excludeId = null): bool
     {
-        $sql = 'SELECT COUNT(*) FROM autor WHERE LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
-        $params = ['nombre' => $name];
+        $sql = 'SELECT COUNT(*) FROM autor WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
+        $params = ['church_id' => $churchId, 'nombre' => $name];
 
         if ($excludeId !== null) {
             $sql .= ' AND id != :id';
@@ -57,13 +76,14 @@ final class AuthorRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(string $name, int $active, int $userId): int
+    public function create(string $name, int $active, int $userId, int $churchId): int
     {
-        $sql = 'INSERT INTO autor (nombre, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:nombre, CURDATE(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO autor (id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:id_iglesia, :nombre, CURDATE(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'id_iglesia'  => $churchId,
             'nombre'      => $name,
             'usuario_cre' => $userId,
             'activo'      => $active,
@@ -72,7 +92,7 @@ final class AuthorRepository
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, string $name, int $active, int $userId): void
+    public function update(int $id, string $name, int $active, int $userId, ?int $churchId = null): void
     {
         $sql = 'UPDATE autor
                 SET nombre = :nombre,
@@ -80,17 +100,23 @@ final class AuthorRepository
                     fecha_mod = CURDATE(),
                     usuario_mod = :usuario_mod
                 WHERE id = :id AND vigencia = 1';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $params = [
             'nombre'      => $name,
             'activo'      => $active,
             'usuario_mod' => $userId,
             'id'          => $id,
-        ]);
+        ];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
     }
 
-    public function softDelete(int $id, int $userId): void
+    public function softDelete(int $id, int $userId, ?int $churchId = null): void
     {
         $sql = 'UPDATE autor
                 SET activo = 0,
@@ -98,11 +124,17 @@ final class AuthorRepository
                     fecha_mod = CURDATE(),
                     usuario_mod = :usuario_mod
                 WHERE id = :id AND vigencia = 1';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $params = [
             'usuario_mod' => $userId,
             'id'          => $id,
-        ]);
+        ];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
     }
 }

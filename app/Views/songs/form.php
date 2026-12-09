@@ -169,18 +169,38 @@ $draftOwnerLabel = $draftOwnerName !== ''
         <!-- Fila superior completa: Identificación de la Canción -->
         <div class="col-12">
             <div class="card">
-                <div class="card-header fw-semibold">
-                    <i class="bi bi-music-note-beamed me-2 text-primary"></i>Identificación de la Canción
+                <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><i class="bi bi-music-note-beamed me-2 text-primary"></i>Identificación de la Canción</span>
+                    <?php if ($isEdit && !empty($isSuperAdmin) && empty($activeChurchId) && !empty($song['iglesia_nombre'])): ?>
+                        <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal">
+                            <i class="bi bi-building me-1"></i><?= htmlspecialchars((string) $song['iglesia_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                        </span>
+                    <?php endif; ?>
                 </div>
                 <div class="card-body">
+                    <?php $showChurchPicker = !$isEdit && !empty($isSuperAdmin) && empty($activeChurchId); ?>
+                    <?php if (!$showChurchPicker): ?>
+                        <input type="hidden" id="song_id_iglesia" name="id_iglesia" value="<?= (int) ($isEdit ? ($song['id_iglesia'] ?? 0) : ($activeChurchId ?? 0)) ?>">
+                    <?php endif; ?>
                     <div class="row g-3">
-                        <div class="col-md-8">
+                        <div class="<?= $showChurchPicker ? 'col-md-5' : 'col-md-8' ?>">
                             <label for="titulo" class="form-label small fw-semibold">Título *</label>
                             <input type="text" class="form-control" id="titulo" name="titulo"
                                    maxlength="200" required placeholder="Ej: ¡Cuán grande es Él!"
                                    value="<?= htmlspecialchars($isEdit ? $formatSongTitle((string) ($song['titulo'] ?? '')) : '', ENT_QUOTES, 'UTF-8') ?>">
                         </div>
-                        <div class="col-md-4">
+                        <?php if ($showChurchPicker): ?>
+                            <div class="col-md-4">
+                                <label for="song_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
+                                <select class="form-select" id="song_id_iglesia" name="id_iglesia" required>
+                                    <option value="">— Seleccionar iglesia —</option>
+                                    <?php foreach (($churches ?? []) as $ch): ?>
+                                        <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
+                        <div class="<?= $showChurchPicker ? 'col-md-3' : 'col-md-4' ?>">
                             <label for="id_tipo_cancion" class="form-label small fw-semibold">Tipo de Canción *</label>
                             <select class="form-select" id="id_tipo_cancion" name="id_tipo_cancion" required>
                                 <option value="">Seleccione...</option>
@@ -3605,6 +3625,8 @@ $draftOwnerLabel = $draftOwnerName !== ''
             const formData = new FormData();
             formData.append('_token', CSRF_TOKEN);
             formData.append('nombre', nombre);
+            const songChurchId = document.getElementById('song_id_iglesia')?.value || '';
+            if (songChurchId) formData.append('id_iglesia', songChurchId);
 
             const res  = await fetch(QUICK_AUTHOR_URL, {
                 method: 'POST',
@@ -3786,6 +3808,8 @@ $draftOwnerLabel = $draftOwnerName !== ''
             formData.append('_token', CSRF_TOKEN);
             formData.append('nombre', nombre);
             formData.append('color', selectedColor);
+            const songChurchId = document.getElementById('song_id_iglesia')?.value || '';
+            if (songChurchId) formData.append('id_iglesia', songChurchId);
 
             const res  = await fetch(QUICK_TAG_URL, {
                 method: 'POST',

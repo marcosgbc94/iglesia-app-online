@@ -49,20 +49,28 @@ ob_start();
         <p class="text-muted small mb-0" id="visibleSongsCount"><?= count($songs) ?> <?= count($songs) === 1 ? 'canción disponible' : 'canciones disponibles' ?></p>
     </div>
 
+    <?php
+    $globalChurchQuery = (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($selectedChurchId))
+        ? 'church_id=' . (int) $selectedChurchId
+        : '';
+    $songsBaseLink    = $baseUrl . '/songs' . ($globalChurchQuery !== '' ? '?' . $globalChurchQuery : '');
+    $songsDraftsLink  = $baseUrl . '/songs?borradores=1' . ($globalChurchQuery !== '' ? '&' . $globalChurchQuery : '');
+    $songsDeletedLink = $baseUrl . '/songs?eliminadas=1' . ($globalChurchQuery !== '' ? '&' . $globalChurchQuery : '');
+    ?>
     <div class="d-flex flex-wrap align-items-center gap-2">
         <?php if ($showDeleted || $showDrafts): ?>
-            <a href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a canciones activas">
+            <a href="<?= htmlspecialchars($songsBaseLink, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm" title="Volver a canciones activas">
                 <i class="bi bi-arrow-left me-1"></i>Ver activas
             </a>
         <?php else: ?>
             <?php if ($canEdit && $draftCount > 0): ?>
-                <a href="<?= htmlspecialchars($baseUrl . '/songs?borradores=1', ENT_QUOTES, 'UTF-8') ?>" class="btn hm-btn-draft btn-sm" title="Ver borradores guardados">
+                <a href="<?= htmlspecialchars($songsDraftsLink, ENT_QUOTES, 'UTF-8') ?>" class="btn hm-btn-draft btn-sm" title="Ver borradores guardados">
                     <i class="bi bi-file-earmark-text me-1"></i>Borradores
                     <span class="badge rounded-pill hm-btn-draft-badge ms-1"><?= $draftCount ?></span>
                 </a>
             <?php endif; ?>
             <?php if ($isAdmin): ?>
-                <a href="<?= htmlspecialchars($baseUrl . '/songs?eliminadas=1', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-danger btn-sm" title="Ver canciones eliminadas">
+                <a href="<?= htmlspecialchars($songsDeletedLink, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-danger btn-sm" title="Ver canciones eliminadas">
                     <i class="bi bi-trash3 me-1"></i>Eliminadas
                     <?php if ($deletedCount > 0): ?>
                         <span class="badge rounded-pill text-bg-danger ms-1"><?= $deletedCount ?></span>
@@ -113,6 +121,18 @@ ob_start();
                             <i class="bi bi-printer me-2 text-secondary"></i>Imprimir Selección (<span class="hm-selected-count">0</span>)
                         </button>
                     </li>
+                    <?php if (!empty($transferTargets)): ?>
+                        <li>
+                            <button type="button"
+                                    id="btnTransferSelected"
+                                    class="dropdown-item"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#transferSongModal"
+                                    disabled>
+                                <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar selección a otra iglesia (<span class="hm-selected-count">0</span>)
+                            </button>
+                        </li>
+                    <?php endif; ?>
                     <?php if ($isAdmin): ?>
                         <li><hr class="dropdown-divider"></li>
                         <li>
@@ -153,23 +173,43 @@ ob_start();
 
 <div class="card">
     <div class="card-header d-flex flex-column gap-3">
-        <div>
-            <div class="input-group input-group-sm" style="max-width: 540px;">
-                <select id="songSearchField" class="form-select flex-grow-0" style="width: auto;" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
-                    <option value="" selected>Todos</option>
-                    <option value="code">Código</option>
-                    <option value="title">Título</option>
-                    <option value="tone">Tono</option>
-                    <option value="author">Autor</option>
-                    <option value="topic">Tópico</option>
-                    <option value="type">Tipo</option>
-                    <option value="content">Contenido</option>
-                </select>
-                <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                <input type="search" id="songSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off">
-                <select id="songSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <div class="flex-grow-1" style="max-width: 540px;">
+                <div class="input-group input-group-sm">
+                    <select id="songSearchField" class="form-select flex-grow-0" style="width: auto;" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
+                        <option value="" selected>Todos</option>
+                        <option value="code">Código</option>
+                        <option value="title">Título</option>
+                        <option value="tone">Tono</option>
+                        <option value="author">Autor</option>
+                        <option value="topic">Tópico</option>
+                        <option value="type">Tipo</option>
+                        <option value="content">Contenido</option>
+                    </select>
+                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                    <input type="search" id="songSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off">
+                    <select id="songSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
+                </div>
+                <p id="searchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
             </div>
-            <p id="searchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
+            <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                <div class="hm-header-filters">
+                    <form method="GET" action="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                        <?php if ($showDrafts): ?><input type="hidden" name="borradores" value="1"><?php endif; ?>
+                        <?php if ($showDeleted): ?><input type="hidden" name="eliminadas" value="1"><?php endif; ?>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                            <select name="church_id" class="form-select form-select-sm" aria-label="Seleccionar iglesia del himnario" onchange="this.form.submit()">
+                                <?php foreach ($churches as $chOpt): ?>
+                                    <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+            <?php endif; ?>
         </div>
 
         <!-- Filtro rápido por letra inicial del código, favoritos y notas -->
@@ -304,6 +344,7 @@ ob_start();
                                                 <i class="bi bi-eye-slash me-1"></i>Oculta
                                             </span>
                                         <?php endif; ?>
+
                                     </div>
                                     <div class="d-md-none hm-song-mobile-meta mt-1">
                                         <?php if (!empty($s['tono'])): ?>
@@ -384,6 +425,31 @@ ob_start();
                                                 <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
                                             </button>
                                         <?php else: ?>
+                                            <?php
+                                            $songChurchId = (int) ($s['id_iglesia'] ?? 0);
+                                            $rowHasTransferTarget = false;
+                                            if (!empty($transferTargets)) {
+                                                foreach ($transferTargets as $tCh) {
+                                                    if ((int) ($tCh['id'] ?? 0) !== $songChurchId) {
+                                                        $rowHasTransferTarget = true;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            ?>
+                                            <?php if ($rowHasTransferTarget): ?>
+                                                <button type="button"
+                                                        class="hm-back-btn btn-transfer-song"
+                                                        data-song-id="<?= (int) $s['id'] ?>"
+                                                        data-song-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-song-church-id="<?= $songChurchId ?>"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#transferSongModal"
+                                                        title="Copiar a otra iglesia"
+                                                        aria-label="Copiar a otra iglesia">
+                                                    <i class="bi bi-arrow-left-right"></i>
+                                                </button>
+                                            <?php endif; ?>
                                             <?php $isOwner = $currentUserId !== null && (int) ($s['usuario_cre'] ?? 0) === $currentUserId; ?>
                                             <?php if ($canEdit && ((int) $s['editable'] === 1 || $isAdmin || $isOwner)): ?>
                                                 <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
@@ -465,11 +531,50 @@ ob_start();
     <?php endforeach; ?>
 <?php endif; ?>
 
+<?php if (!$showDeleted && !empty($transferTargets)): ?>
+<div class="modal fade" id="transferSongModal" tabindex="-1" aria-labelledby="transferSongModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="transferSongForm" action="<?= htmlspecialchars($baseUrl . '/songs/transfer-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="modal-content">
+            <?= \App\Core\Csrf::field() ?>
+            <input type="hidden" name="redirect" value="<?= $showDrafts ? 'drafts' : 'songs' ?>">
+            <div id="transferBulkInputs"></div>
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="transferSongModalLabel">
+                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otra iglesia
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small mb-3" id="transferSongSummary"></p>
+                <div class="mb-3">
+                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Iglesia destino *</label>
+                    <select class="form-select" id="transfer_target_church_id" name="target_church_id" required></select>
+                </div>
+                <div class="alert alert-light border small text-muted mb-0">
+                    <i class="bi bi-info-circle me-1 text-primary"></i>
+                    Se creará una <strong>copia independiente</strong> en la iglesia destino (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario en esa iglesia. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmTransfer">
+                    <i class="bi bi-copy me-1"></i>Copiar alabanza
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 (() => {
     const PAGE_SIZE_KEY        = 'himnario_songs_page_size_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
     const SEARCH_LYRICS_URL    = <?= json_encode($baseUrl . '/songs/search-lyrics', JSON_UNESCAPED_SLASHES) ?>;
+    const SELECTED_CHURCH_ID   = <?= json_encode((!empty($isSuperAdmin) && empty($activeChurchId) && !empty($selectedChurchId)) ? (int) $selectedChurchId : 0) ?>;
     const FAVORITE_URL_BASE    = <?= json_encode($baseUrl . '/songs/favorite/', JSON_UNESCAPED_SLASHES) ?>;
+    const TRANSFER_URL_BASE    = <?= json_encode($baseUrl . '/songs/transfer/', JSON_UNESCAPED_SLASHES) ?>;
+    const TRANSFER_BULK_URL    = <?= json_encode($baseUrl . '/songs/transfer-repertoire', JSON_UNESCAPED_SLASHES) ?>;
+    const TRANSFER_TARGETS     = <?= json_encode($transferTargets ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     const CSRF_TOKEN           = <?= json_encode(\App\Core\Csrf::token(), JSON_UNESCAPED_SLASHES) ?>;
     const searchInput          = document.getElementById('songSearch');
     const searchFieldSelect    = document.getElementById('songSearchField');
@@ -479,6 +584,7 @@ ob_start();
     const btnExportSelected    = document.getElementById('btnExportSelected');
     const btnExportSelectedPdf = document.getElementById('btnExportSelectedPdf');
     const btnPrintSelected     = document.getElementById('btnPrintSelected');
+    const btnTransferSelected  = document.getElementById('btnTransferSelected');
     const selectedCountSpans   = Array.from(document.querySelectorAll('.hm-selected-count'));
     const visibleSongsCount    = document.getElementById('visibleSongsCount');
     const noResultsRow         = document.getElementById('noResultsRow');
@@ -520,6 +626,7 @@ ob_start();
         if (btnExportSelected) btnExportSelected.disabled = checkedCount === 0;
         if (btnExportSelectedPdf) btnExportSelectedPdf.disabled = checkedCount === 0;
         if (btnPrintSelected) btnPrintSelected.disabled = checkedCount === 0;
+        if (btnTransferSelected) btnTransferSelected.disabled = checkedCount === 0;
     }
 
     function syncSelectAllCheckbox(pageRows) {
@@ -869,7 +976,8 @@ ob_start();
         contentAbortCtrl = new AbortController();
 
         try {
-            const res  = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}`, {
+            const churchParam = SELECTED_CHURCH_ID > 0 ? `&church_id=${encodeURIComponent(SELECTED_CHURCH_ID)}` : '';
+            const res  = await fetch(`${SEARCH_LYRICS_URL}?q=${encodeURIComponent(q)}${churchParam}`, {
                 headers: { 'Accept': 'application/json' },
                 signal: contentAbortCtrl.signal,
             });
@@ -1112,6 +1220,91 @@ ob_start();
         const visiblePageRows = songRows.filter(r => r.style.display !== 'none');
         syncSelectAllCheckbox(visiblePageRows);
     }));
+
+    const transferForm       = document.getElementById('transferSongForm');
+    const transferSummary    = document.getElementById('transferSongSummary');
+    const transferSelect     = document.getElementById('transfer_target_church_id');
+    const transferBulkInputs = document.getElementById('transferBulkInputs');
+    const btnConfirmTransfer = document.getElementById('btnConfirmTransfer');
+
+    function populateTransferSelect(excludeChurchId = 0) {
+        if (!transferSelect) return;
+        const options = Array.isArray(TRANSFER_TARGETS)
+            ? TRANSFER_TARGETS.filter(t => Number(t.id) !== Number(excludeChurchId))
+            : [];
+
+        transferSelect.innerHTML = '';
+        if (options.length > 1) {
+            const defOpt = document.createElement('option');
+            defOpt.value = '';
+            defOpt.textContent = '— Selecciona una iglesia —';
+            transferSelect.appendChild(defOpt);
+        }
+        options.forEach((t, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(t.id);
+            opt.textContent = `${t.nombre} (${t.rol_nombre})`;
+            if (options.length === 1 && idx === 0) opt.selected = true;
+            transferSelect.appendChild(opt);
+        });
+        if (btnConfirmTransfer) btnConfirmTransfer.disabled = options.length === 0;
+    }
+
+    document.querySelectorAll('.btn-transfer-song').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const songId       = btn.dataset.songId || '';
+            const songTitle    = btn.dataset.songTitle || 'Alabanza';
+            const songChurchId = Number(btn.dataset.songChurchId || 0);
+            if (!songId || !transferForm) return;
+
+            transferForm.action = `${TRANSFER_URL_BASE}${encodeURIComponent(songId)}`;
+            if (transferBulkInputs) transferBulkInputs.innerHTML = '';
+            if (transferSummary) {
+                transferSummary.textContent = '';
+                const label = document.createTextNode('Alabanza: ');
+                const strong = document.createElement('strong');
+                strong.textContent = songTitle;
+                transferSummary.appendChild(label);
+                transferSummary.appendChild(strong);
+            }
+            if (btnConfirmTransfer) {
+                btnConfirmTransfer.innerHTML = '<i class="bi bi-copy me-1"></i>Copiar alabanza';
+            }
+            populateTransferSelect(songChurchId);
+        });
+    });
+
+    btnTransferSelected?.addEventListener('click', () => {
+        const checked = songCheckboxes.filter(cb => cb.checked);
+        if (!checked.length || !transferForm) return;
+
+        transferForm.action = TRANSFER_BULK_URL;
+        if (transferBulkInputs) {
+            transferBulkInputs.innerHTML = '';
+            checked.forEach(cb => {
+                const input = document.createElement('input');
+                input.type  = 'hidden';
+                input.name  = 'song_ids[]';
+                input.value = cb.value;
+                transferBulkInputs.appendChild(input);
+            });
+        }
+        if (transferSummary) {
+            transferSummary.textContent = '';
+            const countText = checked.length === 1 ? '1 alabanza seleccionada' : `${checked.length} alabanzas seleccionadas`;
+            const strong = document.createElement('strong');
+            strong.textContent = countText;
+            transferSummary.appendChild(document.createTextNode('Se copiará(n) '));
+            transferSummary.appendChild(strong);
+            transferSummary.appendChild(document.createTextNode(' a la iglesia destino.'));
+        }
+        if (btnConfirmTransfer) {
+            btnConfirmTransfer.innerHTML = checked.length === 1
+                ? '<i class="bi bi-copy me-1"></i>Copiar alabanza'
+                : `<i class="bi bi-copy me-1"></i>Copiar ${checked.length} alabanzas`;
+        }
+        populateTransferSelect(0);
+    });
 
     renderCurrentPage();
 })();

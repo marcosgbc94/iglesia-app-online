@@ -175,6 +175,110 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
     </div>
 </div>
 
+<?php if (!empty($isSuperAdmin)): ?>
+<!-- Tarjeta 4 (Super Admin): Mis Perfiles de Acceso -->
+<?php
+$myProfiles = $userProfiles ?? [];
+if (empty($myProfiles)) {
+    $defaultRoleId = !empty($roles) ? (int) $roles[0]['id'] : 0;
+    $myProfiles = [[
+        'id_rol'     => $defaultRoleId,
+        'id_iglesia' => null,
+        'activo'     => 1,
+    ]];
+}
+?>
+<form action="<?= htmlspecialchars($baseUrl . '/profile/profiles', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card mt-4"
+      data-confirm="¿Guardar los cambios en tus perfiles de acceso?"
+      data-confirm-title="Guardar perfiles"
+      data-confirm-ok="Guardar"
+      data-confirm-variant="primary">
+    <?= \App\Core\Csrf::field() ?>
+    <div class="card-header fw-semibold d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
+        <span class="d-inline-flex align-items-center">
+            <i class="bi bi-person-badge me-2 text-primary"></i>Mis Perfiles de Acceso
+        </span>
+        <button type="button" id="btnAddMyProfileRow" class="btn btn-outline-primary btn-sm text-nowrap">
+            <i class="bi bi-plus-lg me-1"></i>Agregar Perfil
+        </button>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">
+            Administra tus roles globales y por iglesia. Debes mantener al menos un perfil activo de <strong>Super Administrador</strong>.
+        </p>
+
+        <!-- Encabezados de columnas solo en escritorio -->
+        <div class="d-none d-md-block px-2 mb-1">
+            <div class="row g-2 text-muted fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.04em;">
+                <div class="col-md-4">Rol</div>
+                <div class="col-md-5">Iglesia / Ámbito</div>
+                <div class="col-md-2">Estado</div>
+                <div class="col-md-1 text-end"></div>
+            </div>
+        </div>
+
+        <div id="myProfilesRowsContainer" class="d-flex flex-column gap-2">
+            <?php foreach ($myProfiles as $up): ?>
+                <div class="hm-profile-row border rounded-3 p-2 bg-body">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Rol</label>
+                            <select name="profile_rol[]" class="form-select form-select-sm js-profile-role" required>
+                                <option value="">Rol...</option>
+                                <?php foreach (($roles ?? []) as $rol): ?>
+                                    <option value="<?= (int) $rol['id'] ?>"
+                                            data-scope="<?= htmlspecialchars(strtoupper((string) ($rol['ambito'] ?? 'IGLESIA')), ENT_QUOTES, 'UTF-8') ?>"
+                                            <?= ((int) ($up['id_rol'] ?? 0) === (int) $rol['id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $rol['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Iglesia / Ámbito</label>
+                            <select name="profile_iglesia[]" class="form-select form-select-sm js-profile-church">
+                                <option value="">Seleccione iglesia...</option>
+                                <?php foreach (($churches ?? []) as $ch): ?>
+                                    <option value="<?= (int) $ch['id'] ?>"
+                                            <?= ((int) ($up['id_iglesia'] ?? 0) === (int) $ch['id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-control form-control-sm bg-body-secondary text-muted d-none align-items-center gap-1 text-truncate js-profile-global-badge">
+                                <i class="bi bi-globe2 text-primary flex-shrink-0"></i>
+                                <span class="text-truncate">Todas las iglesias (Global)</span>
+                            </div>
+                            <input type="hidden" class="js-profile-church-global" value="" disabled>
+                        </div>
+
+                        <div class="col-9 col-md-2">
+                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Estado</label>
+                            <select name="profile_activo[]" class="form-select form-select-sm">
+                                <option value="1" <?= ((int) ($up['activo'] ?? 1) === 1) ? 'selected' : '' ?>>Activo</option>
+                                <option value="0" <?= ((int) ($up['activo'] ?? 1) !== 1) ? 'selected' : '' ?>>Inactivo</option>
+                            </select>
+                        </div>
+
+                        <div class="col-3 col-md-1 d-flex flex-column align-items-end justify-content-end">
+                            <span class="form-label d-md-none mb-1" style="font-size: 0.72rem; visibility: hidden;">&nbsp;</span>
+                            <button type="button" class="hm-back-btn hm-back-btn-danger js-remove-profile-row" title="Quitar perfil" aria-label="Quitar perfil">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <div class="card-footer d-flex justify-content-end">
+        <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-check-lg me-1"></i>Guardar Perfiles
+        </button>
+    </div>
+</form>
+<?php elseif (empty($hideChurchInfo)): ?>
 <!-- Tarjeta 4: Datos de la Iglesia -->
 <div class="card mt-4">
     <div class="card-header fw-semibold">
@@ -211,6 +315,7 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
         </table>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Modal Historial de Cambios del Usuario -->
 <div class="modal fade" id="myChangesModal" tabindex="-1" aria-labelledby="myChangesModalLabel" aria-hidden="true">
@@ -245,8 +350,9 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
 
 <script>
 (() => {
-    const BASE_URL   = <?= json_encode($baseUrl, $jsonFlags) ?>;
-    const allChanges = <?= json_encode($userChanges, $jsonFlags) ?>;
+    const BASE_URL       = <?= json_encode($baseUrl, $jsonFlags) ?>;
+    const IS_SUPER_ADMIN = <?= json_encode(!empty($isSuperAdmin), $jsonFlags) ?>;
+    const allChanges     = <?= json_encode($userChanges, $jsonFlags) ?>;
     const PAGE_SIZE  = 10;
     const modalEl    = document.getElementById('myChangesModal');
     const listEl     = document.getElementById('myChangesList');
@@ -335,11 +441,18 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
                 : `<span class="fw-semibold">${escapeHtml(item.label)}</span>`;
             const dateMain = item.date_exact || item.date_raw || 'Sin fecha';
             const dateSub  = item.date_relative ? ` · ${item.date_relative}` : '';
+            let scopeBadge = '';
+            if (IS_SUPER_ADMIN && item.scope_label) {
+                scopeBadge = item.is_global
+                    ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-globe2 me-1"></i>${escapeHtml(item.scope_label)}</span>`
+                    : `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+            }
 
             row.innerHTML = `
                 <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
                     <span class="badge rounded-pill ${actionBadgeClass(item.action)}">${escapeHtml(item.action)}</span>
                     <span class="badge rounded-pill text-bg-light border text-secondary">${escapeHtml(item.entity)}</span>
+                    ${scopeBadge}
                     ${titleHtml}
                 </div>
                 <div class="text-muted text-nowrap" style="font-size: 0.76rem;">${escapeHtml(dateMain)}${escapeHtml(dateSub)}</div>
@@ -352,6 +465,90 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
 
     modalEl?.addEventListener('show.bs.modal', () => renderChangesPage(1));
     renderChangesPage(1);
+
+    // Gestión dinámica de filas de perfiles (Super Administrador)
+    const profilesContainer = document.getElementById('myProfilesRowsContainer');
+    const addProfileBtn     = document.getElementById('btnAddMyProfileRow');
+
+    function syncProfileRow(row) {
+        const roleSelect   = row.querySelector('.js-profile-role');
+        const churchSelect = row.querySelector('.js-profile-church');
+        const globalBadge  = row.querySelector('.js-profile-global-badge');
+        if (!roleSelect || !churchSelect) return;
+
+        const selectedOpt = roleSelect.options[roleSelect.selectedIndex];
+        const scope       = (selectedOpt?.dataset?.scope || 'IGLESIA').toUpperCase();
+        const isGlobal    = scope === 'GLOBAL';
+
+        if (isGlobal) {
+            churchSelect.value    = '';
+            churchSelect.disabled = true;
+            churchSelect.required = false;
+            churchSelect.classList.add('d-none');
+            if (globalBadge) {
+                globalBadge.classList.remove('d-none');
+                globalBadge.classList.add('d-flex');
+            }
+            const hidden = row.querySelector('.js-profile-church-global');
+            if (hidden) {
+                hidden.name     = 'profile_iglesia[]';
+                hidden.disabled = false;
+            }
+        } else {
+            churchSelect.disabled = false;
+            churchSelect.required = true;
+            churchSelect.classList.remove('d-none');
+            if (globalBadge) {
+                globalBadge.classList.add('d-none');
+                globalBadge.classList.remove('d-flex');
+            }
+            const hidden = row.querySelector('.js-profile-church-global');
+            if (hidden) {
+                hidden.removeAttribute('name');
+                hidden.disabled = true;
+            }
+        }
+    }
+
+    function updateRemoveButtons() {
+        if (!profilesContainer) return;
+        const rows = profilesContainer.querySelectorAll('.hm-profile-row');
+        rows.forEach(row => {
+            const rm = row.querySelector('.js-remove-profile-row');
+            if (rm) rm.disabled = rows.length <= 1;
+        });
+    }
+
+    function bindProfileRow(row) {
+        row.querySelector('.js-profile-role')?.addEventListener('change', () => syncProfileRow(row));
+        row.querySelector('.js-remove-profile-row')?.addEventListener('click', () => {
+            if (profilesContainer.querySelectorAll('.hm-profile-row').length > 1) {
+                row.remove();
+                updateRemoveButtons();
+            }
+        });
+        syncProfileRow(row);
+    }
+
+    if (profilesContainer) {
+        profilesContainer.querySelectorAll('.hm-profile-row').forEach(bindProfileRow);
+        updateRemoveButtons();
+
+        addProfileBtn?.addEventListener('click', () => {
+            const firstRow = profilesContainer.querySelector('.hm-profile-row');
+            if (!firstRow) return;
+            const clone     = firstRow.cloneNode(true);
+            const roleSel   = clone.querySelector('.js-profile-role');
+            if (roleSel) roleSel.selectedIndex = 0;
+            const churchSel = clone.querySelector('.js-profile-church');
+            if (churchSel) churchSel.selectedIndex = 0;
+            const actSel    = clone.querySelector('select[name="profile_activo[]"]');
+            if (actSel) actSel.value = '1';
+            profilesContainer.appendChild(clone);
+            bindProfileRow(clone);
+            updateRemoveButtons();
+        });
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
         if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {

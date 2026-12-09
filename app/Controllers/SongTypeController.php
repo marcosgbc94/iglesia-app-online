@@ -14,7 +14,7 @@ final class SongTypeController extends Controller
 {
     public function index(): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireSuperAdmin();
 
         $repo = new SongTypeRepository();
 
@@ -29,7 +29,7 @@ final class SongTypeController extends Controller
 
     public function store(): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireSuperAdmin();
 
         $name   = trim((string) ($_POST['nombre'] ?? ''));
         $active = isset($_POST['activo']) ? 1 : 0;
@@ -56,7 +56,7 @@ final class SongTypeController extends Controller
 
     public function update(string $id): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireSuperAdmin();
         $typeId = (int) $id;
 
         $name   = trim((string) ($_POST['nombre'] ?? ''));
@@ -89,7 +89,7 @@ final class SongTypeController extends Controller
 
     public function delete(string $id): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireSuperAdmin();
         $typeId = (int) $id;
 
         $repo = new SongTypeRepository();

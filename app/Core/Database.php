@@ -48,6 +48,7 @@ final class Database
                     $config['DB_PASS'] ?? '',
                     $options
                 );
+                TenantMigration::ensure(self::$instance);
             } catch (PDOException $e) {
                 Logger::error('Error de conexión a BD', [
                     'pdo_error' => $e->getMessage(),

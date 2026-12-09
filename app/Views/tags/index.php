@@ -33,6 +33,21 @@ ob_start();
                       data-confirm-ok="Guardar"
                       data-confirm-variant="primary">
                     <?= \App\Core\Csrf::field() ?>
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+                        <div class="mb-3">
+                            <label for="tag_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
+                            <select class="form-select form-select-sm" id="tag_id_iglesia" name="id_iglesia" required>
+                                <option value="">— Seleccionar iglesia —</option>
+                                <?php foreach (($churches ?? []) as $ch): ?>
+                                    <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php elseif (!empty($activeChurchId)): ?>
+                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label for="tag_nombre" class="form-label small fw-semibold">Nombre del Tag / Tópico *</label>
                         <input type="text" class="form-control" id="tag_nombre" name="nombre" maxlength="64" required placeholder="Ej: Infantil, Piedad, Limpieza, Navidad">
@@ -74,9 +89,25 @@ ob_start();
                     <span>Tags / Tópicos registrados</span>
                     <span class="badge rounded-pill text-bg-light border text-secondary" id="tagCatalogCount"><?= count($tags) ?></span>
                 </div>
-                <div class="input-group input-group-sm" style="max-width: 240px;">
-                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="search" id="tagTableSearch" class="form-control" placeholder="Filtrar tópicos...">
+                <div class="hm-header-filters">
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                        <form method="GET" action="<?= htmlspecialchars($baseUrl . '/tags', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                                <select name="church_id" class="form-select form-select-sm" aria-label="Filtrar tópicos por iglesia" onchange="this.form.submit()">
+                                    <?php foreach ($churches as $chOpt): ?>
+                                        <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                    <div class="input-group input-group-sm hm-filter-search">
+                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" id="tagTableSearch" class="form-control" placeholder="Filtrar tópicos...">
+                    </div>
                 </div>
             </div>
             <div class="table-responsive hm-table-scroll">
@@ -145,10 +176,31 @@ ob_start();
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="tagCatalogNoMatch" class="d-none">
+                                <td colspan="4" class="text-center text-muted py-4">No se encontraron tags o tópicos con ese criterio.</td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php if (!empty($tags)): ?>
+                <div id="tagsPaginationFooter" class="card-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center justify-content-center gap-2 small text-muted">
+                        <span id="tagsPaginationInfo"></span>
+                        <div class="d-inline-flex align-items-center gap-1 ms-md-2">
+                            <label for="tagsPageSize" class="mb-0">Por página:</label>
+                            <select id="tagsPageSize" class="form-select form-select-sm" style="width: auto;">
+                                <option value="10" selected>10</option>
+                                <option value="20">20</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                    </div>
+                    <nav aria-label="Paginación de tags y tópicos">
+                        <ul id="tagsPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
+                    </nav>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -226,19 +278,114 @@ document.querySelectorAll('.btn-edit-tag').forEach(btn => {
     });
 });
 
-const tagTableSearch  = document.getElementById('tagTableSearch');
-const tagCatalogCount = document.getElementById('tagCatalogCount');
-tagTableSearch?.addEventListener('input', () => {
+(() => {
+    const PAGE_SIZE_KEY    = 'himnario_tags_page_size_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
+    const searchInput      = document.getElementById('tagTableSearch');
+    const countBadge       = document.getElementById('tagCatalogCount');
+    const noMatchRow       = document.getElementById('tagCatalogNoMatch');
+    const pagFooter        = document.getElementById('tagsPaginationFooter');
+    const pagInfo          = document.getElementById('tagsPaginationInfo');
+    const pagList          = document.getElementById('tagsPagination');
+    const pageSizeSelect   = document.getElementById('tagsPageSize');
+    const allRows          = Array.from(document.querySelectorAll('#tagsTable tbody tr.tag-row'));
+
+    let currentPage  = 1;
+    let pageSize     = 10;
+    let filteredRows = [...allRows];
+
     const normalize = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const term = normalize(tagTableSearch.value.trim());
-    let visible = 0;
-    document.querySelectorAll('#tagsTable tbody tr.tag-row').forEach(row => {
-        const match = term === '' || normalize(row.textContent).includes(term);
-        row.style.display = match ? '' : 'none';
-        if (match) visible++;
+
+    try {
+        const saved = Number(localStorage.getItem(PAGE_SIZE_KEY) || 0);
+        if ([10, 20, 50].includes(saved)) {
+            pageSize = saved;
+            if (pageSizeSelect) pageSizeSelect.value = String(saved);
+        }
+    } catch {}
+
+    function renderPagination(totalItems, totalPages) {
+        if (!pagFooter || !pagList) return;
+        pagFooter.classList.toggle('d-none', totalItems === 0);
+        if (totalItems === 0) return;
+
+        const startIdx = (currentPage - 1) * pageSize + 1;
+        const endIdx   = Math.min(currentPage * pageSize, totalItems);
+        if (pagInfo) pagInfo.textContent = `Mostrando ${startIdx}–${endIdx} de ${totalItems}`;
+
+        pagList.innerHTML = '';
+        if (totalPages <= 1) return;
+
+        function addItem(label, targetPage, disabled = false, active = false, ariaLabel = '') {
+            const li = document.createElement('li');
+            li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'page-link';
+            btn.innerHTML = label;
+            if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+            if (!disabled && !active && targetPage !== null) {
+                btn.addEventListener('click', () => {
+                    currentPage = targetPage;
+                    renderPage();
+                    document.getElementById('tagsTable')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            }
+            li.appendChild(btn);
+            pagList.appendChild(li);
+        }
+
+        addItem('<i class="bi bi-chevron-left"></i>', currentPage - 1, currentPage === 1, false, 'Página anterior');
+        const pages = [];
+        for (let p = 1; p <= totalPages; p++) {
+            if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
+                pages.push(p);
+            } else if (pages[pages.length - 1] !== '...') {
+                pages.push('...');
+            }
+        }
+        pages.forEach(p => {
+            if (p === '...') addItem('&hellip;', null, true, false);
+            else addItem(String(p), p, false, p === currentPage);
+        });
+        addItem('<i class="bi bi-chevron-right"></i>', currentPage + 1, currentPage === totalPages, false, 'Página siguiente');
+    }
+
+    function renderPage() {
+        const totalItems = filteredRows.length;
+        const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const start   = (currentPage - 1) * pageSize;
+        const pageSet = new Set(filteredRows.slice(start, start + pageSize));
+
+        allRows.forEach(row => {
+            row.classList.toggle('d-none', !pageSet.has(row));
+        });
+
+        if (countBadge) countBadge.textContent = String(totalItems);
+        if (noMatchRow) noMatchRow.classList.toggle('d-none', totalItems > 0 || allRows.length === 0);
+        renderPagination(totalItems, totalPages);
+    }
+
+    searchInput?.addEventListener('input', () => {
+        const term = normalize(searchInput.value.trim());
+        filteredRows = allRows.filter(row => term === '' || normalize(row.cells[0]?.textContent || '').includes(term));
+        currentPage = 1;
+        renderPage();
     });
-    if (tagCatalogCount) tagCatalogCount.textContent = String(visible);
-});
+
+    pageSizeSelect?.addEventListener('change', () => {
+        const val = Number(pageSizeSelect.value || 10);
+        if ([10, 20, 50].includes(val)) {
+            pageSize = val;
+            try { localStorage.setItem(PAGE_SIZE_KEY, String(pageSize)); } catch {}
+            currentPage = 1;
+            renderPage();
+        }
+    });
+
+    renderPage();
+})();
 </script>
 
 <?php

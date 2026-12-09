@@ -35,16 +35,21 @@ final class SongImportService
      * @param array<string, mixed> $uploadedFile Entrada de $_FILES['js_file']
      * @param string               $duplicateMode 'skip' | 'update'
      * @param int                  $userId
-     * @return array{inserted:int, updated:int, skipped:int, authors_created:int, types_created:int, total_processed:int}
+     * @param int                  $churchId
+     * @return array{inserted:int, updated:int, skipped:int, recoded:int, authors_created:int, types_created:int, total_processed:int}
      */
-    public function importFromUploadedFile(array $uploadedFile, string $duplicateMode, int $userId): array
+    public function importFromUploadedFile(array $uploadedFile, string $duplicateMode, int $userId, int $churchId): array
     {
+        if ($churchId <= 0) {
+            throw new RuntimeException('Debes seleccionar una iglesia destino para importar las canciones.');
+        }
+
         $duplicateMode = in_array($duplicateMode, ['skip', 'update'], true) ? $duplicateMode : 'skip';
 
         $rawContent = $this->readAndValidateUpload($uploadedFile);
         $praiseList = $this->parseAndValidateStructure($rawContent);
 
-        return $this->persistSongs($praiseList, $duplicateMode, $userId);
+        return $this->persistSongs($praiseList, $duplicateMode, $userId, $churchId);
     }
 
     private function readAndValidateUpload(array $file): string
@@ -253,7 +258,7 @@ final class SongImportService
      * @param array<int, array<string, mixed>> $items
      * @return array{inserted:int, updated:int, skipped:int, recoded:int, authors_created:int, types_created:int, total_processed:int}
      */
-    private function persistSongs(array $items, string $duplicateMode, int $userId): array
+    private function persistSongs(array $items, string $duplicateMode, int $userId, int $churchId): array
     {
         $inserted       = 0;
         $updated        = 0;
@@ -277,19 +282,19 @@ final class SongImportService
         $this->db->beginTransaction();
 
         try {
-            // Cargar mapas en memoria: por tipo, por código, por identidad (título normalizado + mix/song) y por título simple
+            // Cargar mapas en memoria filtrados por iglesia destino
             $typeMap     = $this->loadTypeMap();
-            $codeMap     = $this->loadActiveCodeMap();
-            $identityMap = $this->loadActiveIdentityMap();
-            $titleMap    = $this->loadActiveTitleMap();
+            $codeMap     = $this->loadActiveCodeMap($churchId);
+            $identityMap = $this->loadActiveIdentityMap($churchId);
+            $titleMap    = $this->loadActiveTitleMap($churchId);
 
             $stmtInsertSong = $this->db->prepare(
                 'INSERT INTO cancion (
-                    id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
+                    id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
                     obs, contenido, version, fecha_cre, usuario_cre, fecha_mod,
                     activo, vigencia, editable, eliminable
                 ) VALUES (
-                    :id_tipo_cancion, NULL, :codigo, :titulo, :pagina, :numero,
+                    :id_iglesia, :id_tipo_cancion, NULL, :codigo, :titulo, :pagina, :numero,
                     :obs, :contenido, :version, :fecha_cre, :usuario_cre, :fecha_mod,
                     1, 1, 1, 0
                 )'
@@ -306,7 +311,7 @@ final class SongImportService
                      version         = version + 1,
                      fecha_mod       = CURDATE(),
                      usuario_mod     = :usuario_mod
-                 WHERE id = :id AND vigencia = 1'
+                 WHERE id = :id AND id_iglesia = :id_iglesia AND vigencia = 1'
             );
 
             $stmtClearMix = $this->db->prepare(
@@ -382,11 +387,12 @@ final class SongImportService
                         'contenido'       => $contenido,
                         'usuario_mod'     => $userId,
                         'id'              => $existingId,
+                        'id_iglesia'      => $churchId,
                     ]);
                     $songId = $existingId;
                     $updated++;
                 } else {
-                    // Si es canción nueva pero su código ya lo ocupa otra canción distinta en la BD,
+                    // Si es canción nueva pero su código ya lo ocupa otra canción distinta en la iglesia,
                     // le asignamos el siguiente código libre de su letra para no chocar ni pisar nada
                     $finalCode = $rawCode;
                     if (isset($codeMap[$codeKey])) {
@@ -396,6 +402,7 @@ final class SongImportService
                     }
 
                     $stmtInsertSong->execute([
+                        'id_iglesia'      => $churchId,
                         'id_tipo_cancion' => $typeId,
                         'codigo'          => $finalCode,
                         'titulo'          => $titulo,
@@ -444,6 +451,7 @@ final class SongImportService
 
             Logger::info('Importación masiva JS completada', [
                 'admin_id'        => $userId,
+                'id_iglesia'      => $churchId,
                 'mode'            => $duplicateMode,
                 'inserted'        => $inserted,
                 'updated'         => $updated,
@@ -601,9 +609,11 @@ final class SongImportService
     }
 
     /** @return array<string, int> */
-    private function loadAuthorMap(): array
+    private function loadAuthorMap(int $churchId): array
     {
-        $rows = $this->db->query('SELECT id, nombre FROM autor WHERE vigencia = 1')->fetchAll();
+        $stmt = $this->db->prepare('SELECT id, nombre FROM autor WHERE vigencia = 1 AND id_iglesia = :iglesia');
+        $stmt->execute(['iglesia' => $churchId]);
+        $rows = $stmt->fetchAll();
         $map  = [];
         foreach ($rows as $row) {
             $map[mb_strtolower(trim((string) $row['nombre']), 'UTF-8')] = (int) $row['id'];
@@ -612,9 +622,11 @@ final class SongImportService
     }
 
     /** @return array<string, int> */
-    private function loadActiveCodeMap(): array
+    private function loadActiveCodeMap(int $churchId): array
     {
-        $rows = $this->db->query('SELECT id, codigo FROM cancion WHERE vigencia = 1')->fetchAll();
+        $stmt = $this->db->prepare('SELECT id, codigo FROM cancion WHERE vigencia = 1 AND id_iglesia = :iglesia');
+        $stmt->execute(['iglesia' => $churchId]);
+        $rows = $stmt->fetchAll();
         $map  = [];
         foreach ($rows as $row) {
             $map[mb_strtolower(trim((string) $row['codigo']), 'UTF-8')] = (int) $row['id'];
@@ -623,15 +635,16 @@ final class SongImportService
     }
 
     /** @return array<string, int> */
-    /** @return array<string, int> */
-    private function loadActiveIdentityMap(): array
+    private function loadActiveIdentityMap(int $churchId): array
     {
-        $rows = $this->db->query(
+        $stmt = $this->db->prepare(
             'SELECT c.id, c.titulo, tc.nombre AS tipo_nombre
              FROM cancion c
              INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-             WHERE c.vigencia = 1 AND c.activo = 1'
-        )->fetchAll();
+             WHERE c.vigencia = 1 AND c.activo = 1 AND c.id_iglesia = :iglesia'
+        );
+        $stmt->execute(['iglesia' => $churchId]);
+        $rows = $stmt->fetchAll();
         $map = [];
         foreach ($rows as $row) {
             $isMix = mb_strtolower(trim((string) $row['tipo_nombre']), 'UTF-8') === 'mix';
@@ -644,14 +657,16 @@ final class SongImportService
     }
 
     /** @return array<string, int> */
-    private function loadActiveTitleMap(): array
+    private function loadActiveTitleMap(int $churchId): array
     {
-        $rows = $this->db->query(
+        $stmt = $this->db->prepare(
             "SELECT c.id, c.titulo
              FROM cancion c
              INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-             WHERE c.vigencia = 1 AND c.activo = 1 AND LOWER(tc.nombre) != 'mix'"
-        )->fetchAll();
+             WHERE c.vigencia = 1 AND c.activo = 1 AND c.id_iglesia = :iglesia AND LOWER(tc.nombre) != 'mix'"
+        );
+        $stmt->execute(['iglesia' => $churchId]);
+        $rows = $stmt->fetchAll();
         $map = [];
         foreach ($rows as $row) {
             $norm = $this->normalizeComparableText((string) $row['titulo']);
@@ -720,13 +735,14 @@ final class SongImportService
         return (int) $this->db->lastInsertId();
     }
 
-    private function createAuthor(string $name, int $userId): int
+    private function createAuthor(string $name, int $userId, int $churchId): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO autor (nombre, fecha_cre, usuario_cre, activo, vigencia)
-             VALUES (:nombre, CURDATE(), :usuario_cre, 1, 1)'
+            'INSERT INTO autor (id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:id_iglesia, :nombre, CURDATE(), :usuario_cre, 1, 1)'
         );
         $stmt->execute([
+            'id_iglesia'  => $churchId,
             'nombre'      => mb_substr($name, 0, 128, 'UTF-8'),
             'usuario_cre' => $userId,
         ]);

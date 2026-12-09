@@ -53,6 +53,7 @@ final class TagRepository
             $pdo->exec(
                 'CREATE TABLE IF NOT EXISTS `tag` (
                     `id` INT NOT NULL AUTO_INCREMENT,
+                    `id_iglesia` INT NOT NULL,
                     `nombre` VARCHAR(64) NOT NULL,
                     `color` VARCHAR(20) NOT NULL DEFAULT \'primary\',
                     `fecha_cre` DATETIME DEFAULT NULL,
@@ -62,8 +63,10 @@ final class TagRepository
                     `activo` BOOLEAN NOT NULL DEFAULT TRUE,
                     `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
                     PRIMARY KEY (`id`),
+                    KEY `fk_tag_iglesia` (`id_iglesia`),
                     KEY `fk_tag_usuario_cre` (`usuario_cre`),
                     KEY `fk_tag_usuario_mod` (`usuario_mod`),
+                    CONSTRAINT `fk_tag_iglesia` FOREIGN KEY (`id_iglesia`) REFERENCES `iglesia` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
                     CONSTRAINT `fk_tag_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
                     CONSTRAINT `fk_tag_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -97,47 +100,74 @@ final class TagRepository
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
         } catch (Throwable) {
-            // Si las tablas ya existen o hay permisos restringidos, continuar sin interrumpir
         }
 
         self::$tablesEnsured = true;
     }
 
-    public function findAll(): array
+    public function findAll(?int $churchId = null): array
     {
-        $sql = 'SELECT t.id, t.nombre, t.color, t.activo,
+        $sql = 'SELECT t.id, t.id_iglesia, i.nombre AS iglesia_nombre, t.nombre, t.color, t.activo,
                     COUNT(DISTINCT c.id) AS total_canciones
                 FROM tag t
+                LEFT JOIN iglesia i ON i.id = t.id_iglesia
                 LEFT JOIN cancion_tag ct ON ct.id_tag = t.id AND ct.vigencia = 1 AND ct.activo = 1
                 LEFT JOIN cancion c ON c.id = ct.id_cancion AND c.vigencia = 1 AND c.activo = 1
-                WHERE t.vigencia = 1
-                GROUP BY t.id, t.nombre, t.color, t.activo
-                ORDER BY t.nombre ASC';
+                WHERE t.vigencia = 1';
 
-        return $this->db->query($sql)->fetchAll();
+        $params = [];
+        if ($churchId !== null) {
+            $sql .= ' AND t.id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $sql .= ' GROUP BY t.id, t.id_iglesia, i.nombre, t.nombre, t.color, t.activo
+                  ORDER BY t.nombre ASC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
-    public function findActive(): array
+    public function findActive(?int $churchId = null): array
     {
-        $sql = 'SELECT id, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1 ORDER BY nombre ASC';
-        return $this->db->query($sql)->fetchAll();
+        $sql = 'SELECT id, id_iglesia, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1';
+        $params = [];
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+        $sql .= ' ORDER BY nombre ASC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
-    public function findById(int $id): ?array
+    public function findById(int $id, ?int $churchId = null): ?array
     {
-        $stmt = $this->db->prepare(
-            'SELECT id, nombre, color, activo FROM tag WHERE id = :id AND vigencia = 1 LIMIT 1'
-        );
-        $stmt->execute(['id' => $id]);
+        $sql = 'SELECT id, id_iglesia, nombre, color, activo
+                FROM tag
+                WHERE id = :id AND vigencia = 1';
+        $params = ['id' => $id];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $sql .= ' LIMIT 1';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         $row = $stmt->fetch();
 
         return $row !== false ? $row : null;
     }
 
-    public function nameExists(string $name, ?int $excludeId = null): bool
+    public function nameExists(string $name, int $churchId, ?int $excludeId = null): bool
     {
-        $sql = 'SELECT COUNT(*) FROM tag WHERE LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
-        $params = ['nombre' => $name];
+        $sql = 'SELECT COUNT(*) FROM tag WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
+        $params = ['church_id' => $churchId, 'nombre' => $name];
 
         if ($excludeId !== null) {
             $sql .= ' AND id != :id';
@@ -150,13 +180,14 @@ final class TagRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(string $name, int $active, int $userId, string $color = 'primary'): int
+    public function create(string $name, int $active, int $userId, int $churchId, string $color = 'primary'): int
     {
-        $sql = 'INSERT INTO tag (nombre, color, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO tag (id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'id_iglesia'  => $churchId,
             'nombre'      => $name,
             'color'       => self::normalizeColor($color),
             'usuario_cre' => $userId,
@@ -166,7 +197,7 @@ final class TagRepository
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, string $name, int $active, int $userId, string $color = 'primary'): void
+    public function update(int $id, string $name, int $active, int $userId, string $color = 'primary', ?int $churchId = null): void
     {
         $sql = 'UPDATE tag
                 SET nombre = :nombre,
@@ -175,18 +206,24 @@ final class TagRepository
                     fecha_mod = CURDATE(),
                     usuario_mod = :usuario_mod
                 WHERE id = :id AND vigencia = 1';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $params = [
             'nombre'      => $name,
             'color'       => self::normalizeColor($color),
             'activo'      => $active,
             'usuario_mod' => $userId,
             'id'          => $id,
-        ]);
+        ];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
     }
 
-    public function softDelete(int $id, int $userId): void
+    public function softDelete(int $id, int $userId, ?int $churchId = null): void
     {
         $sql = 'UPDATE tag
                 SET activo = 0,
@@ -194,11 +231,17 @@ final class TagRepository
                     fecha_mod = CURDATE(),
                     usuario_mod = :usuario_mod
                 WHERE id = :id AND vigencia = 1';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $params = [
             'usuario_mod' => $userId,
             'id'          => $id,
-        ]);
+        ];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
     }
 }

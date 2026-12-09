@@ -78,7 +78,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     </li>
                 <?php endif; ?>
 
-                <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
+                <?php if (\App\Core\Auth::isSuperAdmin()): ?>
                     <li class="nav-item">
                         <a class="nav-link <?= $isNavActive('/song-types') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/song-types', ENT_QUOTES, 'UTF-8') ?>">
                             <i class="bi bi-tags me-1"></i>Tipos
@@ -148,13 +148,73 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <?php endif; ?>
                 </div>
 
+                <?php
+                $isSuperAdmin      = \App\Core\Auth::isSuperAdmin();
+                $activeChurchName  = \App\Core\Auth::activeChurchName();
+                $userProfilesCount = (int) ($user['profiles_count'] ?? 1);
+                $userProfilesList  = ($userProfilesCount > 1 && \App\Core\Auth::id() !== null)
+                    ? (new \App\Repositories\UserProfileRepository())->findActiveByUser((int) \App\Core\Auth::id())
+                    : [];
+                $roleShortLabel = $isSuperAdmin ? 'Super Admin' : ($user['rol_nombre'] ?? 'Usuario');
+                ?>
                 <div class="d-flex align-items-center gap-1 min-w-0">
-                    <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
-                       class="hm-user-pill text-decoration-none min-w-0 <?= $isNavActive('/profile') ? 'active' : '' ?>"
-                       title="<?= htmlspecialchars($fullName . ' · Mi Cuenta', ENT_QUOTES, 'UTF-8') ?>">
-                        <i class="bi bi-person-circle flex-shrink-0"></i>
-                        <span class="text-truncate"><?= htmlspecialchars($user['rol_nombre'] ?? 'Usuario', ENT_QUOTES, 'UTF-8') ?></span>
-                    </a>
+                    <?php if (count($userProfilesList) > 1): ?>
+                        <div class="dropdown min-w-0">
+                            <button type="button"
+                                    class="hm-user-pill border-0 min-w-0 dropdown-toggle <?= $isNavActive('/profile') ? 'active' : '' ?>"
+                                    data-bs-toggle="dropdown" aria-expanded="false"
+                                    title="<?= htmlspecialchars($fullName . ($activeChurchName ? ' · ' . $activeChurchName : ' · Sistema Global'), ENT_QUOTES, 'UTF-8') ?>">
+                                <i class="bi <?= $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : 'bi-person-circle' ?> flex-shrink-0"></i>
+                                <span class="text-truncate"><?= htmlspecialchars($roleShortLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 250px;">
+                                <li class="px-3 py-2 border-bottom">
+                                    <div class="small fw-semibold text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <div class="text-muted text-truncate" style="font-size: 0.75rem;">
+                                        <?= $isSuperAdmin ? 'Sistema Global' : htmlspecialchars($activeChurchName ?? 'Iglesia', ENT_QUOTES, 'UTF-8') ?>
+                                    </div>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item small py-2" href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>">
+                                        <i class="bi bi-person-gear me-2"></i>Mi Cuenta
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li class="dropdown-header small py-1">Cambiar perfil</li>
+                                <?php foreach ($userProfilesList as $up): ?>
+                                    <?php
+                                    $upGlobal  = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA')) === 'GLOBAL';
+                                    $upCurrent = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
+                                    $upTitle   = $upGlobal ? 'Sistema Global' : (string) ($up['iglesia_nombre'] ?? 'Iglesia');
+                                    ?>
+                                    <li>
+                                        <form action="<?= htmlspecialchars($baseUrl . '/switch-profile', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <input type="hidden" name="profile_id" value="<?= (int) $up['id'] ?>">
+                                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="dropdown-item small py-2 d-flex align-items-center justify-content-between gap-2 <?= $upCurrent ? 'active' : '' ?>">
+                                                <span class="min-w-0 text-truncate">
+                                                    <i class="bi <?= $upGlobal ? 'bi-shield-lock-fill' : 'bi-building' ?> me-1"></i>
+                                                    <span class="fw-semibold"><?= htmlspecialchars((string) $up['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <span class="d-block opacity-75 text-truncate" style="font-size: 0.72rem;"><?= htmlspecialchars($upTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                                                </span>
+                                                <?php if ($upCurrent): ?>
+                                                    <i class="bi bi-check2 flex-shrink-0"></i>
+                                                <?php endif; ?>
+                                            </button>
+                                        </form>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php else: ?>
+                        <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
+                           class="hm-user-pill text-decoration-none min-w-0 <?= $isNavActive('/profile') ? 'active' : '' ?>"
+                           title="<?= htmlspecialchars($fullName . ($activeChurchName ? ' · ' . $activeChurchName : ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi <?= $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : 'bi-person-circle' ?> flex-shrink-0"></i>
+                            <span class="text-truncate"><?= htmlspecialchars($roleShortLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                        </a>
+                    <?php endif; ?>
 
                     <span class="hm-nav-divider" aria-hidden="true"></span>
 
@@ -169,6 +229,45 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
         </div>
     </div>
 </nav>
+
+<?php if (\App\Core\Auth::isSuperAdmin()): ?>
+    <?php
+    $scopeChurches = (new \App\Repositories\ChurchRepository())->findAllActive();
+    $selectedScopeChurchId = \App\Core\Auth::activeChurchId();
+    ?>
+    <div class="container mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3 border bg-primary-subtle bg-opacity-50 small">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-shield-lock-fill text-primary"></i>
+                <span class="fw-semibold">Super Administrador</span>
+                <span class="text-muted d-none d-sm-inline">&middot;</span>
+                <span class="text-muted">
+                    <?= $selectedScopeChurchId !== null ? 'Filtrado a una iglesia' : 'Viendo todas las iglesias' ?>
+                </span>
+            </div>
+            <form action="<?= htmlspecialchars($baseUrl . '/switch-church-scope', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-flex align-items-center gap-2 m-0">
+                <?= \App\Core\Csrf::field() ?>
+                <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
+                <label for="hmSuperChurchScope" class="visually-hidden">Filtrar por iglesia</label>
+                <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" style="min-width: 210px;" onchange="this.form.submit()">
+                    <option value="0" <?= $selectedScopeChurchId === null ? 'selected' : '' ?>>Todas las iglesias (Global)</option>
+                    <?php foreach ($scopeChurches as $sc): ?>
+                        <option value="<?= (int) $sc['id'] ?>" <?= $selectedScopeChurchId === (int) $sc['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string) $sc['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </form>
+        </div>
+    </div>
+<?php elseif (\App\Core\Auth::activeChurchName() !== null): ?>
+    <div class="container mb-2">
+        <div class="d-flex align-items-center gap-1 small text-muted">
+            <i class="bi bi-building text-primary"></i>
+            <span><?= htmlspecialchars((string) \App\Core\Auth::activeChurchName(), ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php
 if (!isset($breadcrumbs) || !is_array($breadcrumbs)) {

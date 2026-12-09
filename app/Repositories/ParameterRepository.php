@@ -4,12 +4,24 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Core\Auth;
 use App\Core\Database;
 use PDO;
 use Throwable;
 
 final class ParameterRepository
 {
+    public const DEFAULTS = [
+        'MAX_CARACTERES_LINEA'    => ['45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)'],
+        'PROYECTOR_BG_COLOR'      => ['#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)'],
+        'PROYECTOR_TEXT_COLOR'    => ['#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)'],
+        'HIMNARIO_FONT_SIZE'      => ['68', 'Tamaño base de letra (px) en el visor local del Himnario'],
+        'BIBLIA_FONT_SIZE'        => ['52', 'Tamaño base de letra (px) en el visor local de Biblia'],
+        'BIBLIA_MAX_LECTURAS'     => ['10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'],
+        'PROYECTOR_FONT_SIZE'     => ['68', 'Tamaño base de letra (px) en el proyector (visor externo)'],
+        'PROYECTOR_SALVAPANTALLAS'=> ['salvapantallas.svg', 'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo'],
+    ];
+
     private PDO $db;
 
     public function __construct()
@@ -17,29 +29,81 @@ final class ParameterRepository
         $this->db = Database::getConnection();
     }
 
-    public function findAll(): array
+    private function resolveReadChurchId(?int $churchId): ?int
+    {
+        if ($churchId !== null && $churchId > 0) {
+            return $churchId;
+        }
+        return Auth::activeChurchId();
+    }
+
+    public function findAll(?int $churchId = null): array
     {
         try {
-            $sql = 'SELECT id, clave, valor, descripcion, fecha_mod
-                    FROM parametro
-                    WHERE activo = 1 AND vigencia = 1
-                    ORDER BY id ASC';
-            return $this->db->query($sql)->fetchAll();
+            $cid = $this->resolveReadChurchId($churchId);
+            if ($cid !== null) {
+                $stmt = $this->db->prepare(
+                    'SELECT p.id, p.id_iglesia, i.nombre AS iglesia_nombre, p.clave, p.valor, p.descripcion, p.fecha_mod
+                     FROM parametro p
+                     LEFT JOIN iglesia i ON i.id = p.id_iglesia
+                     WHERE p.activo = 1 AND p.vigencia = 1 AND p.id_iglesia = :church_id'
+                );
+                $stmt->execute(['church_id' => $cid]);
+                $rows = $stmt->fetchAll();
+            } else {
+                $sql = 'SELECT p.id, p.id_iglesia, i.nombre AS iglesia_nombre, p.clave, p.valor, p.descripcion, p.fecha_mod
+                        FROM parametro p
+                        LEFT JOIN iglesia i ON i.id = p.id_iglesia
+                        WHERE p.activo = 1 AND p.vigencia = 1';
+                $rows = $this->db->query($sql)->fetchAll();
+            }
+
+            return $this->sortParametersCanonically($rows);
         } catch (Throwable) {
             return [];
         }
     }
 
-    public function findById(int $id): ?array
+    /**
+     * Ordena los parámetros según el orden fijo de self::DEFAULTS (y alfabéticamente cualquier clave extra),
+     * garantizando que siempre se muestren en el mismo orden sin importar la iglesia ni su ID.
+     */
+    private function sortParametersCanonically(array $rows): array
+    {
+        $orderMap = array_flip(array_keys(self::DEFAULTS));
+        usort($rows, static function (array $a, array $b) use ($orderMap): int {
+            $churchCmp = strcasecmp((string) ($a['iglesia_nombre'] ?? ''), (string) ($b['iglesia_nombre'] ?? ''));
+            if ($churchCmp !== 0) {
+                return $churchCmp;
+            }
+            $keyA = (string) ($a['clave'] ?? '');
+            $keyB = (string) ($b['clave'] ?? '');
+            $posA = $orderMap[$keyA] ?? 9999;
+            $posB = $orderMap[$keyB] ?? 9999;
+            if ($posA !== $posB) {
+                return $posA <=> $posB;
+            }
+            return strcasecmp($keyA, $keyB);
+        });
+        return $rows;
+    }
+
+    public function findById(int $id, ?int $churchId = null): ?array
     {
         try {
-            $stmt = $this->db->prepare(
-                'SELECT id, clave, valor, descripcion
-                 FROM parametro
-                 WHERE id = :id AND activo = 1 AND vigencia = 1
-                 LIMIT 1'
-            );
-            $stmt->execute(['id' => $id]);
+            $sql = 'SELECT id, id_iglesia, clave, valor, descripcion
+                    FROM parametro
+                    WHERE id = :id AND activo = 1 AND vigencia = 1';
+            $params = ['id' => $id];
+
+            if ($churchId !== null) {
+                $sql .= ' AND id_iglesia = :church_id';
+                $params['church_id'] = $churchId;
+            }
+
+            $sql .= ' LIMIT 1';
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute($params);
             $row = $stmt->fetch();
 
             return $row !== false ? $row : null;
@@ -48,27 +112,108 @@ final class ParameterRepository
         }
     }
 
-    public function updateValue(int $id, string $value, int $userId): void
+    public function updateValue(int $id, string $value, int $userId, ?int $churchId = null): void
     {
-        $stmt = $this->db->prepare(
-            'UPDATE parametro
-             SET valor = :valor,
-                 fecha_mod = NOW(),
-                 usuario_mod = :usuario_mod
-             WHERE id = :id AND vigencia = 1'
-        );
-        $stmt->execute([
+        $sql = 'UPDATE parametro
+                SET valor = :valor,
+                    fecha_mod = NOW(),
+                    usuario_mod = :usuario_mod
+                WHERE id = :id AND vigencia = 1';
+        $params = [
             'valor'       => $value,
             'usuario_mod' => $userId,
             'id'          => $id,
-        ]);
+        ];
+
+        if ($churchId !== null) {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
     }
 
-    public function getValue(string $key, ?string $default = null): ?string
+    /**
+     * Actualiza (o crea si faltaba) un parámetro con el mismo valor en todas las iglesias vigentes.
+     * Retorna la cantidad de iglesias actualizadas.
+     */
+    public function updateValueForAllChurches(string $key, string $value, int $userId, ?string $description = null): int
+    {
+        $churchIds = $this->db->query('SELECT id FROM iglesia WHERE vigencia = 1')->fetchAll(PDO::FETCH_COLUMN);
+        if (empty($churchIds)) {
+            return 0;
+        }
+
+        $desc = $description !== null && trim($description) !== ''
+            ? $description
+            : (self::DEFAULTS[$key][1] ?? '');
+
+        $checkStmt = $this->db->prepare(
+            'SELECT id FROM parametro WHERE id_iglesia = :church_id AND clave = :clave LIMIT 1'
+        );
+        $updateStmt = $this->db->prepare(
+            'UPDATE parametro
+             SET valor = :valor,
+                 activo = 1,
+                 vigencia = 1,
+                 fecha_mod = NOW(),
+                 usuario_mod = :usuario_mod
+             WHERE id = :id'
+        );
+        $insertStmt = $this->db->prepare(
+            'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
+             VALUES (:church_id, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
+        );
+
+        $updated = 0;
+        foreach ($churchIds as $rawId) {
+            $cid = (int) $rawId;
+            if ($cid <= 0) {
+                continue;
+            }
+            $checkStmt->execute(['church_id' => $cid, 'clave' => $key]);
+            $existingId = $checkStmt->fetchColumn();
+            if ($existingId !== false) {
+                $updateStmt->execute([
+                    'valor'       => $value,
+                    'usuario_mod' => $userId,
+                    'id'          => (int) $existingId,
+                ]);
+            } else {
+                $insertStmt->execute([
+                    'church_id'   => $cid,
+                    'clave'       => $key,
+                    'valor'       => $value,
+                    'descripcion' => $desc,
+                    'usuario_cre' => $userId,
+                    'usuario_mod' => $userId,
+                ]);
+            }
+            $updated++;
+        }
+
+        return $updated;
+    }
+
+    public function getValue(string $key, ?string $default = null, ?int $churchId = null): ?string
     {
         try {
+            $cid = $this->resolveReadChurchId($churchId);
+            if ($cid !== null) {
+                $stmt = $this->db->prepare(
+                    'SELECT valor FROM parametro WHERE id_iglesia = :church_id AND clave = :clave AND activo = 1 AND vigencia = 1 LIMIT 1'
+                );
+                $stmt->execute(['church_id' => $cid, 'clave' => $key]);
+                $value = $stmt->fetchColumn();
+                if ($value !== false) {
+                    return (string) $value;
+                }
+            }
+
+            // Fallback (ej. Super Admin en vista global): tomar el primer valor vigente o default
             $stmt = $this->db->prepare(
-                'SELECT valor FROM parametro WHERE clave = :clave AND activo = 1 AND vigencia = 1 LIMIT 1'
+                'SELECT valor FROM parametro WHERE clave = :clave AND activo = 1 AND vigencia = 1 ORDER BY id ASC LIMIT 1'
             );
             $stmt->execute(['clave' => $key]);
             $value = $stmt->fetchColumn();
@@ -79,9 +224,9 @@ final class ParameterRepository
         }
     }
 
-    public function getInt(string $key, int $default): int
+    public function getInt(string $key, int $default, ?int $churchId = null): int
     {
-        $raw = $this->getValue($key);
+        $raw = $this->getValue($key, null, $churchId);
         if ($raw === null || !is_numeric(trim($raw))) {
             return $default;
         }
@@ -89,26 +234,42 @@ final class ParameterRepository
         return max(0, (int) trim($raw));
     }
 
-    public function ensureDefault(string $key, string $defaultValue, string $description): void
+    public function ensureDefault(string $key, string $defaultValue, string $description, ?int $churchId = null): void
     {
+        $cid = $this->resolveReadChurchId($churchId);
+        if ($cid === null || $cid <= 0) {
+            return;
+        }
+
         try {
-            $stmt = $this->db->prepare('SELECT id FROM parametro WHERE clave = :clave LIMIT 1');
-            $stmt->execute(['clave' => $key]);
+            $stmt = $this->db->prepare('SELECT id FROM parametro WHERE id_iglesia = :church_id AND clave = :clave LIMIT 1');
+            $stmt->execute(['church_id' => $cid, 'clave' => $key]);
             if ($stmt->fetchColumn() !== false) {
                 return;
             }
 
             $insert = $this->db->prepare(
-                'INSERT INTO parametro (clave, valor, descripcion, activo, vigencia)
-                 VALUES (:clave, :valor, :descripcion, 1, 1)'
+                'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, activo, vigencia)
+                 VALUES (:church_id, :clave, :valor, :descripcion, 1, 1)'
             );
             $insert->execute([
+                'church_id'   => $cid,
                 'clave'       => $key,
                 'valor'       => $defaultValue,
                 'descripcion' => $description,
             ]);
         } catch (Throwable) {
             // No bloquear la vista si la tabla aún no existe
+        }
+    }
+
+    public function ensureDefaultsForChurch(int $churchId): void
+    {
+        if ($churchId <= 0) {
+            return;
+        }
+        foreach (self::DEFAULTS as $key => [$val, $desc]) {
+            $this->ensureDefault($key, $val, $desc, $churchId);
         }
     }
 }

@@ -204,6 +204,14 @@ if (!empty($song['numero'])) {
                         <i class="bi bi-printer me-2 text-secondary"></i>Imprimir
                     </a>
                 </li>
+                <?php if (!$isDeletedSong && !empty($transferTargets)): ?>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#transferSongModal">
+                            <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar a otra iglesia
+                        </button>
+                    </li>
+                <?php endif; ?>
                 <?php if ($isAdmin): ?>
                     <li><hr class="dropdown-divider"></li>
                     <li>
@@ -230,6 +238,17 @@ if (!empty($song['numero'])) {
         </div>
     </div>
 </div>
+
+<?php if (!empty($success)): ?>
+    <div class="alert alert-success py-2 small mb-3">
+        <i class="bi bi-check-circle me-1"></i><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
+    </div>
+<?php endif; ?>
+<?php if (!empty($error)): ?>
+    <div class="alert alert-danger py-2 small mb-3">
+        <i class="bi bi-exclamation-triangle me-1"></i><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+    </div>
+<?php endif; ?>
 
 <!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil) -->
 <div class="d-flex justify-content-end mb-3">
@@ -633,6 +652,53 @@ $modifierLabel = $modifierName !== ''
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if (!$isDeletedSong && !empty($transferTargets)): ?>
+<div class="modal fade" id="transferSongModal" tabindex="-1" aria-labelledby="transferSongModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="<?= htmlspecialchars($baseUrl . '/songs/transfer/' . (int) $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+              method="POST"
+              class="modal-content">
+            <?= \App\Core\Csrf::field() ?>
+            <input type="hidden" name="redirect" value="slides">
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold" id="transferSongModalLabel">
+                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otra iglesia
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small mb-3">
+                    Alabanza: <strong><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></strong>
+                </p>
+                <div class="mb-3">
+                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Iglesia destino *</label>
+                    <select class="form-select" id="transfer_target_church_id" name="target_church_id" required>
+                        <?php if (count($transferTargets) > 1): ?>
+                            <option value="">— Selecciona una iglesia —</option>
+                        <?php endif; ?>
+                        <?php foreach ($transferTargets as $tChurch): ?>
+                            <option value="<?= (int) $tChurch['id'] ?>" <?= count($transferTargets) === 1 ? 'selected' : '' ?>>
+                                <?= htmlspecialchars((string) $tChurch['nombre'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars((string) $tChurch['rol_nombre'], ENT_QUOTES, 'UTF-8') ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="alert alert-light border small text-muted mb-0">
+                    <i class="bi bi-info-circle me-1 text-primary"></i>
+                    Se creará una <strong>copia independiente</strong> en la iglesia destino (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario en esa iglesia. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-copy me-1"></i>Copiar alabanza
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 <?php endif; ?>

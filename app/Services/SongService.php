@@ -7,9 +7,11 @@ namespace App\Services;
 use App\Core\Auth;
 use App\Core\Logger;
 use App\Core\TextFormat;
+use App\Repositories\ChurchRepository;
 use App\Repositories\FavoriteRepository;
 use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
+use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use RuntimeException;
 
@@ -57,7 +59,7 @@ final class SongService
 
     public function toggleFavorite(int $songId, int $userId): array
     {
-        $song = $this->repo->findById($songId);
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La canción solicitada no existe.');
         }
@@ -77,32 +79,32 @@ final class SongService
         ];
     }
 
-    public function listSongs(): array
+    public function listSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']));
+        return $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
     }
 
-    public function listDraftSongs(): array
+    public function listDraftSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllDrafts(Auth::id(), Auth::hasRole(['Administrador']));
+        return $this->repo->findAllDrafts(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
     }
 
-    public function countDraftSongs(): int
+    public function countDraftSongs(?int $churchIdOverride = null): int
     {
-        return $this->repo->countDrafts(Auth::id(), Auth::hasRole(['Administrador']));
+        return $this->repo->countDrafts(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
     }
 
-    public function listDeletedSongs(): array
+    public function listDeletedSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllDeleted();
+        return $this->repo->findAllDeleted($churchIdOverride ?? Auth::activeChurchId());
     }
 
-    public function countDeletedSongs(): int
+    public function countDeletedSongs(?int $churchIdOverride = null): int
     {
-        return $this->repo->countDeleted();
+        return $this->repo->countDeleted($churchIdOverride ?? Auth::activeChurchId());
     }
 
-    public function searchSongsBySlides(string $query): array
+    public function searchSongsBySlides(string $query, ?int $churchIdOverride = null): array
     {
         $cleanQuery = trim($query);
         if (mb_strlen($cleanQuery, 'UTF-8') < 2) {
@@ -114,7 +116,7 @@ final class SongService
         }
 
         $normQuery  = TextFormat::normalizeForSearch($cleanQuery);
-        $candidates = $this->repo->searchBySlideContent($cleanQuery, Auth::id(), Auth::hasRole(['Administrador']));
+        $candidates = $this->repo->searchBySlideContent($cleanQuery, Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
         $matchedIds = [];
         $snippets   = [];
 
@@ -147,7 +149,7 @@ final class SongService
 
     public function getSongForEdit(int $id): array
     {
-        $song = $this->repo->findById($id);
+        $song = $this->repo->findById($id, false, Auth::activeChurchId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -165,16 +167,19 @@ final class SongService
 
     public function createSong(array $input, int $userId): int
     {
-        $clean = $this->validateAndNormalize($input, null);
+        $churchId = Auth::resolveChurchIdForWrite((int) ($input['id_iglesia'] ?? 0));
+        $clean    = $this->validateAndNormalize($input, null, $churchId);
 
-        $clean['data']['borrador'] = (($input['save_mode'] ?? '') === 'draft') ? 1 : 0;
-        $clean['data']['visible']  = isset($input['visible']) ? 1 : 0;
+        $clean['data']['id_iglesia'] = $churchId;
+        $clean['data']['borrador']   = (($input['save_mode'] ?? '') === 'draft') ? 1 : 0;
+        $clean['data']['visible']    = isset($input['visible']) ? 1 : 0;
 
         $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
         (new UserRepository())->incrementChanges($userId);
 
         Logger::info($clean['data']['borrador'] === 1 ? 'Borrador de canción creado' : 'Canción creada', [
             'id_cancion' => $songId,
+            'id_iglesia' => $churchId,
             'codigo'     => $clean['data']['codigo'],
             'borrador'   => $clean['data']['borrador'],
             'visible'    => $clean['data']['visible'],
@@ -187,11 +192,11 @@ final class SongService
     public function updateSong(int $songId, array $input, int $userId): void
     {
         $existing = $this->getSongForEdit($songId);
-        $clean    = $this->validateAndNormalize($input, $existing);
+        $churchId = (int) ($existing['id_iglesia'] ?? Auth::resolveChurchIdForWrite());
+        $clean    = $this->validateAndNormalize($input, $existing, $churchId);
         $isAdmin  = Auth::hasRole(['Administrador']);
         $isOwner  = (int) ($existing['usuario_cre'] ?? 0) === $userId;
 
-        // Solo el creador o el Administrador pueden cambiar visibilidad, editable y eliminable
         if ($isAdmin || $isOwner) {
             $clean['data']['visible'] = isset($input['visible']) ? 1 : 0;
         } else {
@@ -200,8 +205,6 @@ final class SongService
             $clean['data']['visible']    = (int) ($existing['visible'] ?? 1);
         }
 
-        // Solo una canción que ya es borrador puede mantenerse como borrador o publicarse;
-        // una canción ya publicada nunca vuelve a borrador
         $wasDraft = (int) ($existing['borrador'] ?? 0) === 1;
         $clean['data']['borrador'] = ($wasDraft && (($input['save_mode'] ?? '') === 'draft')) ? 1 : 0;
 
@@ -210,6 +213,7 @@ final class SongService
 
         Logger::info('Canción actualizada', [
             'id_cancion' => $songId,
+            'id_iglesia' => $churchId,
             'version'    => (int) $existing['version'] + 1,
             'borrador'   => $clean['data']['borrador'],
             'visible'    => $clean['data']['visible'],
@@ -219,7 +223,7 @@ final class SongService
 
     public function deleteSong(int $songId, int $userId): void
     {
-        $song = $this->repo->findById($songId);
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
 
         if ($song === null) {
             throw new RuntimeException('Canción no encontrada.');
@@ -248,7 +252,7 @@ final class SongService
             throw new RuntimeException('Solo un Administrador puede restablecer canciones eliminadas.');
         }
 
-        $song = $this->repo->findById($songId, true);
+        $song = $this->repo->findById($songId, true, Auth::activeChurchId());
         if ($song === null) {
             throw new RuntimeException('Canción no encontrada.');
         }
@@ -265,7 +269,7 @@ final class SongService
         return $song;
     }
 
-    private function validateAndNormalize(array $input, ?array $existingSong): array
+    private function validateAndNormalize(array $input, ?array $existingSong, int $churchId): array
     {
         $titulo    = trim((string) ($input['titulo'] ?? ''));
         $idTonoRaw = trim((string) ($input['id_tono'] ?? ''));
@@ -289,7 +293,7 @@ final class SongService
         $mixItems  = [];
 
         if ($isMixType) {
-            $mixItems = $this->parseMixItemsFromInput($input);
+            $mixItems = $this->parseMixItemsFromInput($input, $churchId);
             if (empty($mixItems)) {
                 throw new RuntimeException('Debes agregar al menos una alabanza para el Mix.');
             }
@@ -298,15 +302,14 @@ final class SongService
             if ($contenido === '') {
                 throw new RuntimeException('El contenido / letra de la canción no puede estar vacío.');
             }
-            $this->validateLineLengths($contenido);
+            $this->validateLineLengths($contenido, $churchId);
         }
 
-        // El código se genera automáticamente al crear y se conserva al editar
         if ($existingSong !== null) {
             $codigo = (string) $existingSong['codigo'];
         } else {
             $prefixLetter = $this->extractCodeLetter($titulo);
-            $codigo       = $this->repo->generateNextCode($prefixLetter);
+            $codigo       = $this->repo->generateNextCode($prefixLetter, $churchId);
         }
 
         $numero = null;
@@ -346,7 +349,7 @@ final class SongService
         ];
     }
 
-    private function parseMixItemsFromInput(array $input): array
+    private function parseMixItemsFromInput(array $input, ?int $churchId = null): array
     {
         $items = [];
 
@@ -370,7 +373,7 @@ final class SongService
                     $label = $itemTitle !== '' ? "\"{$itemTitle}\"" : "#{$pos}";
                     throw new RuntimeException("La letra de la alabanza {$label} en el Mix no puede estar vacía.");
                 }
-                $this->validateLineLengths($itemText);
+                $this->validateLineLengths($itemText, $churchId);
 
                 $items[] = [
                     'id_cancion'       => $songId,
@@ -382,7 +385,6 @@ final class SongService
             return $items;
         }
 
-        // Compatibilidad con envíos simples heredados (mix_songs[])
         if (is_array($input['mix_songs'] ?? null)) {
             foreach ($input['mix_songs'] as $rawId) {
                 $id = (int) $rawId;
@@ -401,7 +403,7 @@ final class SongService
 
     public function getSongContentForMix(int $songId): array
     {
-        $song = $this->repo->findById($songId);
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La alabanza seleccionada no existe.');
         }
@@ -437,7 +439,7 @@ final class SongService
 
     public function registerView(int $songId): void
     {
-        $song = $this->repo->findById($songId);
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
         if ($song !== null && (int) ($song['borrador'] ?? 0) === 1) {
             return;
         }
@@ -447,7 +449,7 @@ final class SongService
     public function buildSlidesPayload(int $songId): array
     {
         $includeDeleted = Auth::hasRole(['Administrador']);
-        $song = $this->repo->findById($songId, $includeDeleted);
+        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -548,9 +550,9 @@ final class SongService
         return $result;
     }
 
-    private function getAuthorsLabel(int $songId): string
+    private function getAuthorsLabel(int $songId, ?int $churchId = null): string
     {
-        $all = $this->repo->findAllActive();
+        $all = $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']), $churchId ?? Auth::activeChurchId());
         foreach ($all as $item) {
             if ((int) $item['id'] === $songId) {
                 return (string) ($item['autores'] ?? '');
@@ -559,9 +561,9 @@ final class SongService
         return '';
     }
 
-    private function validateLineLengths(string $rawContent): void
+    private function validateLineLengths(string $rawContent, ?int $churchId = null): void
     {
-        $maxChars = $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE);
+        $maxChars = $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE, $churchId);
         if ($maxChars <= 0) {
             return;
         }
@@ -629,16 +631,17 @@ final class SongService
         ];
     }
 
-    public function getFormCatalogs(?int $excludeSongId = null): array
+    public function getFormCatalogs(?int $excludeSongId = null, ?int $churchId = null): array
     {
+        $targetChurchId = $churchId ?? Auth::activeChurchId();
         return [
             'types'               => $this->repo->getActiveTypes(),
-            'authors'             => $this->repo->getActiveAuthors(),
-            'tags'                => $this->repo->getActiveTags(),
-            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador'])),
+            'authors'             => $this->repo->getActiveAuthors($targetChurchId),
+            'tags'                => $this->repo->getActiveTags($targetChurchId),
+            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador']), $targetChurchId),
             'tones'               => $this->repo->getActiveTones(),
-            'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter(),
-            'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE),
+            'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter($targetChurchId),
+            'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE, $targetChurchId),
         ];
     }
 
@@ -647,9 +650,10 @@ final class SongService
         $authorsBySongId = [];
         $viewerId        = Auth::id();
         $isAdmin         = Auth::hasRole(['Administrador']);
+        $churchId        = Auth::activeChurchId();
 
         if ($exportAll) {
-            $allSongs = $this->repo->findAllActive($viewerId, $isAdmin);
+            $allSongs = $this->repo->findAllActive($viewerId, $isAdmin, $churchId);
             $songIds  = [];
             foreach ($allSongs as $s) {
                 $id = (int) $s['id'];
@@ -662,7 +666,7 @@ final class SongService
                 static fn(int $id): bool => $id > 0
             )));
             if (!empty($songIds)) {
-                foreach ($this->repo->findAllActive($viewerId, $isAdmin) as $s) {
+                foreach ($this->repo->findAllActive($viewerId, $isAdmin, $churchId) as $s) {
                     $authorsBySongId[(int) $s['id']] = (string) ($s['autores'] ?? '');
                 }
             }
@@ -685,7 +689,7 @@ final class SongService
     public function buildPraiseItem(int $songId, ?string $preloadedAuthors = null): array
     {
         $includeDeleted = Auth::hasRole(['Administrador']);
-        $song = $this->repo->findById($songId, $includeDeleted);
+        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -847,4 +851,216 @@ final class SongService
         return $this->buildWindowDataExport($songIds, $exportAll);
     }
 
+    /**
+     * Retorna las iglesias activas a las que el usuario puede copiar alabanzas.
+     * - Super Administrador: cualquier iglesia activa (excepto $excludeChurchId si se indica).
+     * - Usuario de iglesia: iglesias activas donde tiene perfil de Administrador o Editor
+     *   (excepto $excludeChurchId si se indica).
+     *
+     * @return array<int, array{id:int, nombre:string, rol_nombre:string}>
+     */
+    public function getTransferTargetChurches(int $userId, ?int $excludeChurchId = null): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+
+        $targets = [];
+
+        if (Auth::isSuperAdmin()) {
+            $churchRepo = new ChurchRepository();
+            foreach ($churchRepo->findAllActive() as $ch) {
+                $cid = (int) ($ch['id'] ?? 0);
+                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId)) {
+                    continue;
+                }
+                $targets[$cid] = [
+                    'id'         => $cid,
+                    'nombre'     => (string) ($ch['nombre'] ?? ''),
+                    'rol_nombre' => 'Super Administrador',
+                ];
+            }
+            return array_values($targets);
+        }
+
+        $profileRepo = new UserProfileRepository();
+        $profiles    = $profileRepo->findActiveByUser($userId);
+        $hasGlobal   = false;
+
+        foreach ($profiles as $p) {
+            $scope = strtoupper(trim((string) ($p['rol_ambito'] ?? 'IGLESIA')));
+            $role  = trim((string) ($p['rol_nombre'] ?? ''));
+            if ($scope === 'GLOBAL' || strcasecmp($role, 'Super Administrador') === 0) {
+                $hasGlobal = true;
+                continue;
+            }
+            if (!in_array($role, ['Administrador', 'Editor'], true)) {
+                continue;
+            }
+
+            $cid = (int) ($p['id_iglesia'] ?? 0);
+            if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId)) {
+                continue;
+            }
+
+            if (!isset($targets[$cid]) || strcasecmp($role, 'Administrador') === 0) {
+                $targets[$cid] = [
+                    'id'         => $cid,
+                    'nombre'     => (string) ($p['iglesia_nombre'] ?? ''),
+                    'rol_nombre' => $role,
+                ];
+            }
+        }
+
+        if ($hasGlobal) {
+            $churchRepo = new ChurchRepository();
+            foreach ($churchRepo->findAllActive() as $ch) {
+                $cid = (int) ($ch['id'] ?? 0);
+                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId) || isset($targets[$cid])) {
+                    continue;
+                }
+                $targets[$cid] = [
+                    'id'         => $cid,
+                    'nombre'     => (string) ($ch['nombre'] ?? ''),
+                    'rol_nombre' => 'Super Administrador',
+                ];
+            }
+        }
+
+        usort($targets, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
+        return array_values($targets);
+    }
+
+    /**
+     * Copia una alabanza de forma completa e independiente (sin referencias ni favoritos)
+     * hacia otra iglesia donde el usuario tenga permisos de escritura.
+     *
+     * @return array{new_song_id:int, codigo:string, titulo:string, target_church_name:string}
+     */
+    public function copySongToChurch(int $songId, int $targetChurchId, int $userId): array
+    {
+        if ($targetChurchId <= 0) {
+            throw new RuntimeException('Debes seleccionar una iglesia de destino válida.');
+        }
+
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
+            throw new RuntimeException('La canción solicitada no existe o no está disponible.');
+        }
+        $this->assertCanAccessSong($song);
+
+        $sourceChurchId = (int) ($song['id_iglesia'] ?? 0);
+        if ($sourceChurchId === $targetChurchId) {
+            throw new RuntimeException('La canción ya pertenece a la iglesia seleccionada.');
+        }
+
+        $allowedTargets = $this->getTransferTargetChurches($userId, $sourceChurchId);
+        $targetChurch   = null;
+        foreach ($allowedTargets as $t) {
+            if ((int) $t['id'] === $targetChurchId) {
+                $targetChurch = $t;
+                break;
+            }
+        }
+
+        if ($targetChurch === null) {
+            throw new RuntimeException('No tienes permisos de escritura (Administrador o Editor) en la iglesia destino.');
+        }
+
+        $sourceCode = trim((string) ($song['codigo'] ?? ''));
+        if ($sourceCode !== '' && !$this->repo->codeExistsAny($sourceCode, $targetChurchId)) {
+            $targetCode = $sourceCode;
+        } else {
+            $prefixLetter = $this->extractCodeLetter((string) ($song['titulo'] ?? ''));
+            $targetCode   = $this->repo->generateNextCode($prefixLetter, $targetChurchId);
+        }
+
+        $authorDetails = $this->repo->findAuthorDetailsBySong($songId);
+        $tags          = is_array($song['tags'] ?? null) ? $song['tags'] : [];
+        $mixChildren   = is_array($song['mix_children'] ?? null) ? $song['mix_children'] : [];
+
+        $newSongId = $this->repo->duplicateToChurch(
+            $song,
+            $authorDetails,
+            $tags,
+            $mixChildren,
+            $targetChurchId,
+            $targetCode,
+            $userId
+        );
+
+        (new UserRepository())->incrementChanges($userId);
+
+        Logger::info('Canción copiada a otra iglesia', [
+            'source_song_id'   => $songId,
+            'source_church_id' => $sourceChurchId,
+            'new_song_id'      => $newSongId,
+            'target_church_id' => $targetChurchId,
+            'target_codigo'    => $targetCode,
+            'usuario_id'       => $userId,
+        ]);
+
+        return [
+            'new_song_id'        => $newSongId,
+            'codigo'             => $targetCode,
+            'titulo'             => (string) $song['titulo'],
+            'target_church_name' => (string) $targetChurch['nombre'],
+        ];
+    }
+
+    /**
+     * Copia varias alabanzas seleccionadas a otra iglesia de forma independiente.
+     *
+     * @param int[] $songIds
+     * @return array{copied:int, skipped:int, target_church_name:string}
+     */
+    public function copyMultipleSongsToChurch(array $songIds, int $targetChurchId, int $userId): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(
+            array_map('intval', $songIds),
+            static fn(int $id): bool => $id > 0
+        )));
+
+        if (empty($cleanIds)) {
+            throw new RuntimeException('Selecciona al menos una canción para copiar.');
+        }
+
+        if ($targetChurchId <= 0) {
+            throw new RuntimeException('Debes seleccionar una iglesia de destino válida.');
+        }
+
+        $allowedTargets = $this->getTransferTargetChurches($userId, null);
+        $targetChurch   = null;
+        foreach ($allowedTargets as $t) {
+            if ((int) $t['id'] === $targetChurchId) {
+                $targetChurch = $t;
+                break;
+            }
+        }
+
+        if ($targetChurch === null) {
+            throw new RuntimeException('No tienes permisos de escritura (Administrador o Editor) en la iglesia destino.');
+        }
+
+        $copied  = 0;
+        $skipped = 0;
+        foreach ($cleanIds as $songId) {
+            try {
+                $this->copySongToChurch($songId, $targetChurchId, $userId);
+                $copied++;
+            } catch (RuntimeException) {
+                $skipped++;
+            }
+        }
+
+        if ($copied === 0) {
+            throw new RuntimeException('No se pudo copiar ninguna de las canciones seleccionadas (puede que ya pertenezcan a esa iglesia).');
+        }
+
+        return [
+            'copied'             => $copied,
+            'skipped'            => $skipped,
+            'target_church_name' => (string) $targetChurch['nombre'],
+        ];
+    }
 }

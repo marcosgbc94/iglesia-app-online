@@ -113,11 +113,16 @@ $router = new Router();
 $router->get('/', 'AuthController@showLogin');
 $router->get('/login', 'AuthController@showLogin');
 $router->post('/login', 'AuthController@login');
+$router->get('/select-profile', 'AuthController@showSelectProfile');
+$router->post('/select-profile', 'AuthController@selectProfile');
+$router->post('/switch-profile', 'AuthController@selectProfile');
+$router->post('/switch-church-scope', 'AuthController@switchChurchScope');
 $router->post('/logout', 'AuthController@logout');
 
 $router->get('/profile', 'ProfileController@edit');
 $router->post('/profile/update', 'ProfileController@updateInfo');
 $router->post('/profile/password', 'ProfileController@updatePassword');
+$router->post('/profile/profiles', 'ProfileController@updateProfiles');
 
 $router->get('/users', 'UserController@index');
 $router->get('/users/create', 'UserController@create');
@@ -136,6 +141,8 @@ $router->post('/songs/update/{id}', 'SongController@update');
 $router->post('/songs/delete/{id}', 'SongController@delete');
 $router->post('/songs/restore/{id}', 'SongController@restore');
 $router->post('/songs/favorite/{id}', 'SongController@toggleFavorite');
+$router->post('/songs/transfer/{id}', 'SongController@transfer');
+$router->post('/songs/transfer-repertoire', 'SongController@transferRepertoire');
 $router->get('/songs/slides/{id}', 'SongController@slides');
 $router->get('/songs/export-js/{id}', 'SongController@exportJs');
 $router->get('/songs/export-pdf/{id}', 'SongController@exportPdf');
@@ -179,6 +186,7 @@ $router->post('/configuraciones/update/{id}', 'SettingsController@update');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
 
 $router->post('/churches/save', 'ChurchController@save');
+$router->post('/churches/delete/{id}', 'ChurchController@delete');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

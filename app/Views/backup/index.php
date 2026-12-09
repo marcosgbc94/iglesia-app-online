@@ -1,19 +1,24 @@
 <?php
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$isAdmin   = isset($isAdmin) ? (bool) $isAdmin : \App\Core\Auth::hasRole(['Administrador']);
+$isAdmin        = isset($isAdmin) ? (bool) $isAdmin : \App\Core\Auth::hasRole(['Administrador']);
+$isSuperAdmin   = !empty($isSuperAdmin);
+$activeChurchId = $activeChurchId ?? null;
+$isGlobalView   = $isSuperAdmin && $activeChurchId === null;
 
 $stats          = $stats ?? [];
 $totalSongs     = (int) ($stats['total_songs'] ?? 0);
 $totalAuthors   = (int) ($stats['total_authors'] ?? 0);
 $totalUsers     = (int) ($stats['total_users'] ?? 0);
 $totalTags      = (int) ($stats['total_tags'] ?? 0);
+$totalChurches  = (int) ($stats['total_churches'] ?? 0);
 $totalViews     = (int) ($stats['total_views'] ?? 0);
 $viewsAvailable = (bool) ($stats['views_available'] ?? false);
 $byType         = $stats['by_type'] ?? [];
 $byTone         = $stats['by_tone'] ?? [];
 $topViewed      = $stats['top_viewed'] ?? [];
 $recentSongs    = $stats['recent_songs'] ?? [];
+$byChurch       = $stats['by_church'] ?? [];
 
 // Colores para el gráfico de dona (por tipo de canción)
 $palette = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
@@ -47,7 +52,18 @@ ob_start();
 
 <div class="hm-page-header">
     <div>
-        <h1 class="hm-page-title"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</h1>
+        <h1 class="hm-page-title d-flex flex-wrap align-items-center gap-2">
+            <span><i class="bi bi-bar-chart-line me-2 text-primary"></i>Estadísticas</span>
+            <?php if ($isGlobalView): ?>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal" style="font-size: 0.72rem;">
+                    <i class="bi bi-globe2 me-1"></i>Global · <?= number_format($totalChurches) ?> <?= $totalChurches === 1 ? 'iglesia activa' : 'iglesias activas' ?>
+                </span>
+            <?php elseif (!empty($activeChurchName)): ?>
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal" style="font-size: 0.72rem;">
+                    <i class="bi bi-building me-1"></i><?= htmlspecialchars((string) $activeChurchName, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+            <?php endif; ?>
+        </h1>
     </div>
 </div>
 
@@ -123,6 +139,56 @@ ob_start();
         </div>
     </div>
 </div>
+
+<?php if ($isGlobalView && !empty($byChurch)): ?>
+<!-- Resumen comparativo por Iglesia (solo Super Administrador en vista global) -->
+<div class="card mb-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-buildings me-2 text-primary"></i>Estadísticas por Iglesia</span>
+        <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($byChurch) ?></span>
+    </div>
+    <div class="table-responsive hm-table-scroll">
+        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
+            <thead>
+                <tr>
+                    <th>Iglesia</th>
+                    <th class="text-center">Canciones</th>
+                    <th class="text-center">Autores</th>
+                    <th class="text-center">Usuarios</th>
+                    <th class="text-center">Vistas</th>
+                    <th class="text-end">Ver en foco</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($byChurch as $ch): ?>
+                    <tr>
+                        <td class="fw-semibold">
+                            <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                            <?php if ((int) ($ch['activo'] ?? 1) === 0): ?>
+                                <span class="badge bg-secondary ms-1" style="font-size: 0.68rem;">Inactiva</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-center"><span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><?= number_format((int) $ch['total_songs']) ?></span></td>
+                        <td class="text-center small text-muted"><?= number_format((int) $ch['total_authors']) ?></td>
+                        <td class="text-center small text-muted"><?= number_format((int) $ch['total_users']) ?></td>
+                        <td class="text-center small"><i class="bi bi-eye me-1 text-primary"></i><?= number_format((int) $ch['total_views']) ?></td>
+                        <td class="text-end">
+                            <form action="<?= htmlspecialchars($baseUrl . '/switch-church-scope', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-inline">
+                                <?= \App\Core\Csrf::field() ?>
+                                <input type="hidden" name="church_id" value="<?= (int) $ch['id'] ?>">
+                                <input type="hidden" name="return_to" value="/backup">
+                                <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 0.78rem;">
+                                    <i class="bi bi-funnel me-1"></i>Filtrar
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Fila 2: Gráfico por Tipo de Canción + Top Más Vistas -->
 <div class="row g-4 mb-4">
@@ -212,6 +278,11 @@ ob_start();
                                            class="text-decoration-none text-dark fw-semibold text-truncate">
                                             <?= htmlspecialchars(\App\Core\TextFormat::songTitle((string) $item['titulo']), ENT_QUOTES, 'UTF-8') ?>
                                         </a>
+                                        <?php if ($isGlobalView && !empty($item['iglesia_nombre'])): ?>
+                                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal flex-shrink-0" style="font-size: 0.68rem;">
+                                                <?= htmlspecialchars((string) $item['iglesia_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                     <span class="badge rounded-pill text-bg-light border text-nowrap">
                                         <i class="bi bi-eye me-1 text-primary"></i><?= number_format($views) ?>
@@ -282,6 +353,11 @@ ob_start();
                                            class="text-decoration-none text-dark fw-semibold small">
                                             <?= htmlspecialchars(\App\Core\TextFormat::songTitle((string) $rs['titulo']), ENT_QUOTES, 'UTF-8') ?>
                                         </a>
+                                        <?php if ($isGlobalView && !empty($rs['iglesia_nombre'])): ?>
+                                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal ms-1" style="font-size: 0.68rem;">
+                                                <?= htmlspecialchars((string) $rs['iglesia_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
                                         <span class="badge rounded-pill text-bg-light border text-secondary">
@@ -298,8 +374,8 @@ ob_start();
     </div>
 </div>
 
-<?php if ($isAdmin): ?>
-<!-- Fila 4: Estado Actual de las Tablas (solo Administrador) -->
+<?php if ($isSuperAdmin): ?>
+<!-- Fila 4: Estado Actual de las Tablas (solo Super Administrador) -->
 <div class="card">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>

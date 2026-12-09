@@ -32,6 +32,21 @@ ob_start();
                       data-confirm-ok="Guardar"
                       data-confirm-variant="primary">
                     <?= \App\Core\Csrf::field() ?>
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+                        <div class="mb-3">
+                            <label for="author_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
+                            <select class="form-select form-select-sm" id="author_id_iglesia" name="id_iglesia" required>
+                                <option value="">— Seleccionar iglesia —</option>
+                                <?php foreach (($churches ?? []) as $ch): ?>
+                                    <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php elseif (!empty($activeChurchId)): ?>
+                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
                         <input type="text" class="form-control" id="nombre" name="nombre" maxlength="128" required placeholder="Ej: Marcos Witt">
@@ -56,12 +71,28 @@ ob_start();
                     <span>Autores / Intérpretes registrados</span>
                     <span class="badge rounded-pill text-bg-light border text-secondary" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
                 </div>
-                <div class="input-group input-group-sm" style="max-width: 240px;">
-                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor o intérprete...">
+                <div class="hm-header-filters">
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                        <form method="GET" action="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                                <select name="church_id" class="form-select form-select-sm" aria-label="Filtrar autores por iglesia" onchange="this.form.submit()">
+                                    <?php foreach ($churches as $chOpt): ?>
+                                        <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                    <div class="input-group input-group-sm hm-filter-search">
+                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor o intérprete...">
+                    </div>
                 </div>
             </div>
-            <div class="table-responsive hm-table-scroll hm-authors-table-scroll">
+            <div class="table-responsive hm-table-scroll">
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm" id="authorsCatalogTable">
                     <thead class="table-light">
                         <tr>
@@ -79,7 +110,9 @@ ob_start();
                         <?php else: ?>
                             <?php foreach ($authors as $a): ?>
                                 <tr class="author-catalog-row">
-                                    <td class="fw-semibold"><?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="fw-semibold">
+                                        <?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </td>
                                     <td class="text-center text-nowrap d-none d-md-table-cell">
                                         <span class="badge bg-light text-dark border"><?= (int) $a['total_canciones'] ?></span>
                                     </td>
@@ -125,6 +158,24 @@ ob_start();
                     </tbody>
                 </table>
             </div>
+            <?php if (!empty($authors)): ?>
+                <div id="authorsPaginationFooter" class="card-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center justify-content-center gap-2 small text-muted">
+                        <span id="authorsPaginationInfo"></span>
+                        <div class="d-inline-flex align-items-center gap-1 ms-md-2">
+                            <label for="authorsPageSize" class="mb-0">Por página:</label>
+                            <select id="authorsPageSize" class="form-select form-select-sm" style="width: auto;">
+                                <option value="10" selected>10</option>
+                                <option value="20">20</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                    </div>
+                    <nav aria-label="Paginación de autores">
+                        <ul id="authorsPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
+                    </nav>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -173,31 +224,114 @@ document.querySelectorAll('.btn-edit-author').forEach(btn => {
     });
 });
 
-const authorCatalogSearch  = document.getElementById('authorCatalogSearch');
-const authorCatalogCount   = document.getElementById('authorCatalogCount');
-const authorCatalogNoMatch = document.getElementById('authorCatalogNoMatch');
+(() => {
+    const PAGE_SIZE_KEY    = 'himnario_authors_page_size_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
+    const searchInput      = document.getElementById('authorCatalogSearch');
+    const countBadge       = document.getElementById('authorCatalogCount');
+    const noMatchRow       = document.getElementById('authorCatalogNoMatch');
+    const pagFooter        = document.getElementById('authorsPaginationFooter');
+    const pagInfo          = document.getElementById('authorsPaginationInfo');
+    const pagList          = document.getElementById('authorsPagination');
+    const pageSizeSelect   = document.getElementById('authorsPageSize');
+    const allRows          = Array.from(document.querySelectorAll('#authorsCatalogTable tbody tr.author-catalog-row'));
 
-const normalizeAuthorSearch = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let currentPage  = 1;
+    let pageSize     = 10;
+    let filteredRows = [...allRows];
 
-authorCatalogSearch?.addEventListener('input', (e) => {
-    const term = normalizeAuthorSearch(e.target.value.trim());
-    const rows = document.querySelectorAll('.author-catalog-row');
-    let visible = 0;
+    const normalize = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    rows.forEach(row => {
-        const name = normalizeAuthorSearch(row.cells[0]?.textContent || '');
-        const match = term === '' || name.includes(term);
-        row.classList.toggle('d-none', !match);
-        if (match) visible++;
+    try {
+        const saved = Number(localStorage.getItem(PAGE_SIZE_KEY) || 0);
+        if ([10, 20, 50].includes(saved)) {
+            pageSize = saved;
+            if (pageSizeSelect) pageSizeSelect.value = String(saved);
+        }
+    } catch {}
+
+    function renderPagination(totalItems, totalPages) {
+        if (!pagFooter || !pagList) return;
+        pagFooter.classList.toggle('d-none', totalItems === 0);
+        if (totalItems === 0) return;
+
+        const startIdx = (currentPage - 1) * pageSize + 1;
+        const endIdx   = Math.min(currentPage * pageSize, totalItems);
+        if (pagInfo) pagInfo.textContent = `Mostrando ${startIdx}–${endIdx} de ${totalItems}`;
+
+        pagList.innerHTML = '';
+        if (totalPages <= 1) return;
+
+        function addItem(label, targetPage, disabled = false, active = false, ariaLabel = '') {
+            const li = document.createElement('li');
+            li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'page-link';
+            btn.innerHTML = label;
+            if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+            if (!disabled && !active && targetPage !== null) {
+                btn.addEventListener('click', () => {
+                    currentPage = targetPage;
+                    renderPage();
+                    document.getElementById('authorsCatalogTable')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            }
+            li.appendChild(btn);
+            pagList.appendChild(li);
+        }
+
+        addItem('<i class="bi bi-chevron-left"></i>', currentPage - 1, currentPage === 1, false, 'Página anterior');
+        const pages = [];
+        for (let p = 1; p <= totalPages; p++) {
+            if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
+                pages.push(p);
+            } else if (pages[pages.length - 1] !== '...') {
+                pages.push('...');
+            }
+        }
+        pages.forEach(p => {
+            if (p === '...') addItem('&hellip;', null, true, false);
+            else addItem(String(p), p, false, p === currentPage);
+        });
+        addItem('<i class="bi bi-chevron-right"></i>', currentPage + 1, currentPage === totalPages, false, 'Página siguiente');
+    }
+
+    function renderPage() {
+        const totalItems = filteredRows.length;
+        const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const start   = (currentPage - 1) * pageSize;
+        const pageSet = new Set(filteredRows.slice(start, start + pageSize));
+
+        allRows.forEach(row => {
+            row.classList.toggle('d-none', !pageSet.has(row));
+        });
+
+        if (countBadge) countBadge.textContent = String(totalItems);
+        if (noMatchRow) noMatchRow.classList.toggle('d-none', totalItems > 0 || allRows.length === 0);
+        renderPagination(totalItems, totalPages);
+    }
+
+    searchInput?.addEventListener('input', () => {
+        const term = normalize(searchInput.value.trim());
+        filteredRows = allRows.filter(row => term === '' || normalize(row.cells[0]?.textContent || '').includes(term));
+        currentPage = 1;
+        renderPage();
     });
 
-    if (authorCatalogCount) {
-        authorCatalogCount.textContent = String(visible);
-    }
-    if (authorCatalogNoMatch) {
-        authorCatalogNoMatch.classList.toggle('d-none', visible > 0 || rows.length === 0);
-    }
-});
+    pageSizeSelect?.addEventListener('change', () => {
+        const val = Number(pageSizeSelect.value || 10);
+        if ([10, 20, 50].includes(val)) {
+            pageSize = val;
+            try { localStorage.setItem(PAGE_SIZE_KEY, String(pageSize)); } catch {}
+            currentPage = 1;
+            renderPage();
+        }
+    });
+
+    renderPage();
+})();
 </script>
 
 <?php

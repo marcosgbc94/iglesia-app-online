@@ -7,7 +7,10 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
+use App\Repositories\ChurchRepository;
+use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
+use RuntimeException;
 
 final class UserController extends Controller
 {
@@ -18,11 +21,12 @@ final class UserController extends Controller
         $repo = new UserRepository();
 
         $this->view('users/index', [
-            'title'   => 'Administración de Usuarios',
-            'user'    => Auth::user(),
-            'users'   => $repo->findAll(),
-            'success' => $this->pullFlash('flash_success'),
-            'error'   => $this->pullFlash('flash_error'),
+            'title'        => 'Administración de Usuarios',
+            'user'         => Auth::user(),
+            'users'        => $repo->findAll(Auth::activeChurchId()),
+            'isSuperAdmin' => Auth::isSuperAdmin(),
+            'success'      => $this->pullFlash('flash_success'),
+            'error'        => $this->pullFlash('flash_error'),
         ]);
     }
 
@@ -30,14 +34,23 @@ final class UserController extends Controller
     {
         Auth::requireRole(['Administrador']);
 
-        $repo = new UserRepository();
+        $repo         = new UserRepository();
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $roles        = $repo->getActiveRoles($isSuperAdmin ? null : 'IGLESIA');
+        $churches     = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
 
         $this->view('users/form', [
-            'title'    => 'Nuevo Usuario',
-            'user'     => Auth::user(),
-            'editUser' => null,
-            'roles'    => $repo->getActiveRoles(),
-            'error'    => $this->pullFlash('flash_error'),
+            'title'              => 'Nuevo Usuario',
+            'user'               => Auth::user(),
+            'editUser'           => null,
+            'userProfiles'       => [],
+            'roles'              => $roles,
+            'churches'           => $churches,
+            'isSuperAdmin'       => $isSuperAdmin,
+            'activeChurchId'     => Auth::activeChurchId(),
+            'activeChurchName'   => Auth::activeChurchName(),
+            'isSharedUser'       => false,
+            'error'              => $this->pullFlash('flash_error'),
         ]);
     }
 
@@ -48,10 +61,10 @@ final class UserController extends Controller
         $username        = trim((string) ($_POST['usuario'] ?? ''));
         $password        = (string) ($_POST['clave'] ?? '');
         $confirmPassword = (string) ($_POST['clave_confirmar'] ?? '');
-        $idRol           = (int) ($_POST['id_rol'] ?? 0);
+        $isSuperAdmin    = Auth::isSuperAdmin();
 
-        if ($username === '' || strlen($password) < 6 || $idRol <= 0) {
-            $_SESSION['flash_error'] = 'Usuario, rol y una contraseña de al menos 6 caracteres son obligatorios.';
+        if ($username === '' || mb_strlen($username, 'UTF-8') > 32 || strlen($password) < 6) {
+            $_SESSION['flash_error'] = 'Usuario (máx. 32 caracteres) y una contraseña de al menos 6 caracteres son obligatorios.';
             $this->redirect('/users/create');
         }
 
@@ -60,15 +73,25 @@ final class UserController extends Controller
             $this->redirect('/users/create');
         }
 
-        $repo = new UserRepository();
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
 
         if ($repo->usernameExists($username)) {
             $_SESSION['flash_error'] = "El nombre de usuario '{$username}' ya está en uso.";
             $this->redirect('/users/create');
         }
 
+        try {
+            $profiles = $this->parseProfilesInput($_POST, $repo, $isSuperAdmin);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect('/users/create');
+        }
+
+        $primaryRoleId = (int) ($profiles[0]['id_rol'] ?? 0);
+
         $newId = $repo->create([
-            'id_rol'  => $idRol,
+            'id_rol'  => $primaryRoleId > 0 ? $primaryRoleId : null,
             'usuario' => $username,
             'clave'   => password_hash($password, PASSWORD_DEFAULT),
             'nombres' => trim((string) ($_POST['nombres'] ?? '')),
@@ -76,12 +99,15 @@ final class UserController extends Controller
             'materno' => trim((string) ($_POST['materno'] ?? '')),
             'obs'     => trim((string) ($_POST['obs'] ?? '')),
             'activo'  => isset($_POST['activo']) ? 1 : 0,
-        ], Auth::id());
-        $repo->incrementChanges(Auth::id());
+        ], (int) Auth::id());
+
+        $profileRepo->syncAllProfiles($newId, $profiles, (int) Auth::id());
+        $repo->incrementChanges((int) Auth::id());
 
         Logger::info('Administrador creó nuevo usuario', [
             'nuevo_usuario_id' => $newId,
             'usuario'          => $username,
+            'perfiles'         => count($profiles),
             'admin_id'         => Auth::id(),
         ]);
 
@@ -92,99 +118,159 @@ final class UserController extends Controller
     public function edit(string $id): void
     {
         Auth::requireRole(['Administrador']);
+        $targetId     = (int) $id;
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $churchId     = Auth::activeChurchId();
 
-        $repo = new UserRepository();
-        $targetUser = $repo->findById((int) $id);
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
+        $targetUser  = $repo->findById($targetId);
 
         if ($targetUser === null) {
             $_SESSION['flash_error'] = 'Usuario no encontrado.';
-            $this->redirect('/users');
+            $this->redirect('/configuraciones');
         }
 
+        if (!$isSuperAdmin) {
+            if ($churchId === null || !$profileRepo->userBelongsToChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'No tienes permiso para editar usuarios fuera de tu iglesia.';
+                $this->redirect('/configuraciones');
+            }
+        }
+
+        $userProfiles = $profileRepo->findAllByUser($targetId, $isSuperAdmin ? null : $churchId);
+        $isSharedUser = !$isSuperAdmin && $churchId !== null && $profileRepo->hasProfilesOutsideChurch($targetId, $churchId);
+
         $this->view('users/form', [
-            'title'    => 'Editar Usuario',
-            'user'     => Auth::user(),
-            'editUser' => $targetUser,
-            'roles'    => $repo->getActiveRoles(),
-            'success'  => $this->pullFlash('flash_success'),
-            'error'    => $this->pullFlash('flash_error'),
+            'title'            => 'Editar Usuario',
+            'user'             => Auth::user(),
+            'editUser'         => $targetUser,
+            'userProfiles'     => $userProfiles,
+            'roles'            => $repo->getActiveRoles($isSuperAdmin ? null : 'IGLESIA'),
+            'churches'         => $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [],
+            'isSuperAdmin'     => $isSuperAdmin,
+            'activeChurchId'   => $churchId,
+            'activeChurchName' => Auth::activeChurchName(),
+            'isSharedUser'     => $isSharedUser,
+            'success'          => $this->pullFlash('flash_success'),
+            'error'            => $this->pullFlash('flash_error'),
         ]);
     }
 
     public function update(string $id): void
     {
         Auth::requireRole(['Administrador']);
-        $targetId = (int) $id;
+        $targetId     = (int) $id;
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $churchId     = Auth::activeChurchId();
 
-        $repo = new UserRepository();
-        $targetUser = $repo->findById($targetId);
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
+        $targetUser  = $repo->findById($targetId);
 
         if ($targetUser === null) {
             $_SESSION['flash_error'] = 'Usuario no encontrado.';
-            $this->redirect('/users');
+            $this->redirect('/configuraciones');
         }
 
-        $username = trim((string) ($_POST['usuario'] ?? ''));
-        $idRol    = (int) ($_POST['id_rol'] ?? 0);
-        $activo   = isset($_POST['activo']) ? 1 : 0;
-
-        if ($username === '' || mb_strlen($username) > 32 || $idRol <= 0) {
-            $_SESSION['flash_error'] = 'El nombre de usuario (máx. 32 caracteres) y el rol son obligatorios.';
-            $this->redirect("/users/edit/{$targetId}");
-        }
-
-        if ($repo->usernameExists($username, $targetId)) {
-            $_SESSION['flash_error'] = "El nombre de usuario '{$username}' ya está en uso.";
-            $this->redirect("/users/edit/{$targetId}");
-        }
-
-        // Evitar que el propio administrador se desactive a sí mismo por accidente
-        if ($targetId === Auth::id() && $activo === 0) {
-            $_SESSION['flash_error'] = 'No puedes desactivar tu propia cuenta mientras tienes sesión activa.';
-            $this->redirect("/users/edit/{$targetId}");
-        }
-
-        $nombres = trim((string) ($_POST['nombres'] ?? ''));
-        $paterno = trim((string) ($_POST['paterno'] ?? ''));
-
-        $repo->updateByAdmin($targetId, [
-            'id_rol'  => $idRol,
-            'usuario' => $username,
-            'nombres' => $nombres,
-            'paterno' => $paterno,
-            'materno' => trim((string) ($_POST['materno'] ?? '')),
-            'obs'     => trim((string) ($_POST['obs'] ?? '')),
-            'activo'  => $activo,
-        ], Auth::id());
-        $repo->incrementChanges(Auth::id());
-
-        // Si el administrador editó su propia cuenta, reflejar los cambios en la sesión activa
-        if ($targetId === Auth::id()) {
-            $updated = $repo->findById($targetId);
-            $_SESSION['user']['usuario'] = $username;
-            $_SESSION['user']['nombres'] = $nombres;
-            $_SESSION['user']['paterno'] = $paterno;
-            if ($updated !== null) {
-                $_SESSION['user']['id_rol']     = (int) $updated['id_rol'];
-                $_SESSION['user']['rol_nombre'] = $updated['rol_nombre'];
+        if (!$isSuperAdmin) {
+            if ($churchId === null || !$profileRepo->userBelongsToChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'No tienes permiso para editar este usuario.';
+                $this->redirect('/configuraciones');
             }
         }
 
-        Logger::info('Administrador actualizó usuario', [
+        $isSharedUser = !$isSuperAdmin && $churchId !== null && $profileRepo->hasProfilesOutsideChurch($targetId, $churchId);
+
+        try {
+            $profiles = $this->parseProfilesInput($_POST, $repo, $isSuperAdmin);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+            $this->redirect("/users/edit/{$targetId}");
+        }
+
+        if ($isSuperAdmin || !$isSharedUser) {
+            $username = trim((string) ($_POST['usuario'] ?? ''));
+            $activo   = isset($_POST['activo']) ? 1 : 0;
+
+            if ($username === '' || mb_strlen($username, 'UTF-8') > 32) {
+                $_SESSION['flash_error'] = 'El nombre de usuario es obligatorio (máx. 32 caracteres).';
+                $this->redirect("/users/edit/{$targetId}");
+            }
+
+            if ($repo->usernameExists($username, $targetId)) {
+                $_SESSION['flash_error'] = "El nombre de usuario '{$username}' ya está en uso.";
+                $this->redirect("/users/edit/{$targetId}");
+            }
+
+            if ($targetId === Auth::id() && $activo === 0) {
+                $_SESSION['flash_error'] = 'No puedes desactivar tu propia cuenta mientras tienes sesión activa.';
+                $this->redirect("/users/edit/{$targetId}");
+            }
+
+            $nombres = trim((string) ($_POST['nombres'] ?? ''));
+            $paterno = trim((string) ($_POST['paterno'] ?? ''));
+
+            $repo->updateByAdmin($targetId, [
+                'id_rol'  => (int) ($profiles[0]['id_rol'] ?? ($targetUser['id_rol'] ?? 1)),
+                'usuario' => $username,
+                'nombres' => $nombres,
+                'paterno' => $paterno,
+                'materno' => trim((string) ($_POST['materno'] ?? '')),
+                'obs'     => trim((string) ($_POST['obs'] ?? '')),
+                'activo'  => $activo,
+            ], (int) Auth::id());
+
+            if ($targetId === Auth::id()) {
+                $_SESSION['user']['usuario'] = $username;
+                $_SESSION['user']['nombres'] = $nombres;
+                $_SESSION['user']['paterno'] = $paterno;
+            }
+        }
+
+        if ($isSuperAdmin) {
+            $profileRepo->syncAllProfiles($targetId, $profiles, (int) Auth::id());
+        } else {
+            $profileRepo->syncChurchProfiles($targetId, (int) $churchId, $profiles, (int) Auth::id());
+        }
+
+        if ($targetId === Auth::id()) {
+            $activeProfiles = $profileRepo->findActiveByUser($targetId);
+            $_SESSION['user']['profiles_count'] = count($activeProfiles);
+        }
+
+        $repo->incrementChanges((int) Auth::id());
+
+        Logger::info('Administrador actualizó usuario y perfiles', [
             'usuario_editado_id' => $targetId,
-            'usuario_anterior'   => $targetUser['usuario'],
-            'usuario_nuevo'      => $username,
             'admin_id'           => Auth::id(),
+            'es_super_admin'     => $isSuperAdmin,
         ]);
 
-        $_SESSION['flash_success'] = 'Datos del usuario actualizados.';
+        $_SESSION['flash_success'] = 'Datos y perfiles del usuario actualizados.';
         $this->redirect('/configuraciones');
     }
 
     public function resetPassword(string $id): void
     {
         Auth::requireRole(['Administrador']);
-        $targetId = (int) $id;
+        $targetId     = (int) $id;
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $churchId     = Auth::activeChurchId();
+
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
+
+        if (!$isSuperAdmin) {
+            if ($churchId === null || !$profileRepo->userBelongsToChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'No tienes permiso para cambiar la contraseña de este usuario.';
+                $this->redirect('/configuraciones');
+            }
+            if ($profileRepo->hasProfilesOutsideChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'Este usuario pertenece a más de una iglesia; solo un Super Administrador puede restablecer su contraseña global.';
+                $this->redirect("/users/edit/{$targetId}");
+            }
+        }
 
         $newPassword     = (string) ($_POST['nueva_clave'] ?? '');
         $confirmPassword = (string) ($_POST['confirmar_clave'] ?? '');
@@ -194,9 +280,8 @@ final class UserController extends Controller
             $this->redirect("/users/edit/{$targetId}");
         }
 
-        $repo = new UserRepository();
-        $repo->updatePassword($targetId, password_hash($newPassword, PASSWORD_DEFAULT), Auth::id());
-        $repo->incrementChanges(Auth::id());
+        $repo->updatePassword($targetId, password_hash($newPassword, PASSWORD_DEFAULT), (int) Auth::id());
+        $repo->incrementChanges((int) Auth::id());
 
         Logger::warning('Administrador reseteó contraseña de usuario', [
             'usuario_editado_id' => $targetId,
@@ -205,6 +290,71 @@ final class UserController extends Controller
 
         $_SESSION['flash_success'] = 'Contraseña restablecida correctamente.';
         $this->redirect("/users/edit/{$targetId}");
+    }
+
+    /**
+     * @return array<int, array{id_rol:int, id_iglesia:?int, activo:int}>
+     */
+    private function parseProfilesInput(array $post, UserRepository $repo, bool $isSuperAdmin): array
+    {
+        $rolesMap = [];
+        foreach ($repo->getActiveRoles($isSuperAdmin ? null : 'IGLESIA') as $r) {
+            $rolesMap[(int) $r['id']] = strtoupper((string) ($r['ambito'] ?? 'IGLESIA'));
+        }
+
+        $roleIds   = is_array($post['profile_rol'] ?? null) ? $post['profile_rol'] : [];
+        $churchIds = is_array($post['profile_iglesia'] ?? null) ? $post['profile_iglesia'] : [];
+        $actives   = is_array($post['profile_activo'] ?? null) ? $post['profile_activo'] : [];
+
+        // Compatibilidad si viene el selector simple id_rol (iglesia fija)
+        if (empty($roleIds) && !empty($post['id_rol'])) {
+            $roleIds   = [(int) $post['id_rol']];
+            $churchIds = [Auth::activeChurchId() ?? 0];
+            $actives   = [1];
+        }
+
+        $profiles = [];
+        $count    = count($roleIds);
+        for ($i = 0; $i < $count; $i++) {
+            $roleId = (int) ($roleIds[$i] ?? 0);
+            if ($roleId <= 0 || !isset($rolesMap[$roleId])) {
+                continue;
+            }
+
+            $scope  = $rolesMap[$roleId];
+            $active = isset($actives[$i]) ? ((int) $actives[$i] === 1 ? 1 : 0) : 1;
+
+            if ($scope === 'GLOBAL') {
+                if (!$isSuperAdmin) {
+                    throw new RuntimeException('No tienes permiso para asignar el perfil de Super Administrador.');
+                }
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => null,
+                    'activo'     => $active,
+                ];
+            } else {
+                $targetChurchId = $isSuperAdmin
+                    ? (int) ($churchIds[$i] ?? 0)
+                    : (int) (Auth::activeChurchId() ?? 0);
+
+                if ($targetChurchId <= 0) {
+                    throw new RuntimeException('Cada perfil de iglesia debe tener una iglesia asignada.');
+                }
+
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => $targetChurchId,
+                    'activo'     => $active,
+                ];
+            }
+        }
+
+        if (empty($profiles)) {
+            throw new RuntimeException('Debes asignar al menos un perfil al usuario.');
+        }
+
+        return $profiles;
     }
 
     private function pullFlash(string $key): ?string

@@ -15,32 +15,40 @@ final class BackupController extends Controller
     {
         Auth::requireRole(['Administrador', 'Editor']);
 
-        $isAdmin = Auth::hasRole(['Administrador']);
-        $service = new BackupService();
+        $isAdmin        = Auth::hasRole(['Administrador']);
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $activeChurchId = Auth::activeChurchId();
+        $service        = new BackupService();
 
         $this->view('backup/index', [
-            'title'   => $isAdmin ? 'Estadísticas y Respaldo' : 'Estadísticas',
-            'user'    => Auth::user(),
-            'isAdmin' => $isAdmin,
-            'stats'   => $service->getDashboardStats($isAdmin ? null : Auth::id()),
-            'summary' => $isAdmin ? $service->getTablesSummary() : [],
+            'title'            => $isSuperAdmin ? 'Estadísticas y Respaldo' : 'Estadísticas',
+            'user'             => Auth::user(),
+            'isAdmin'          => $isAdmin,
+            'isSuperAdmin'     => $isSuperAdmin,
+            'activeChurchId'   => $activeChurchId,
+            'activeChurchName' => Auth::activeChurchName(),
+            'stats'            => $service->getDashboardStats($isAdmin ? null : Auth::id(), $activeChurchId),
+            'summary'          => $isSuperAdmin ? $service->getTablesSummary($activeChurchId) : [],
         ]);
     }
 
     public function download(): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireSuperAdmin();
 
-        $includeUsers = ($_POST['include_users'] ?? '0') === '1';
+        $includeUsers   = ($_POST['include_users'] ?? '0') === '1';
+        $activeChurchId = Auth::activeChurchId();
 
         $service = new BackupService();
-        $sqlDump = $service->generateSqlDump($includeUsers);
+        $sqlDump = $service->generateSqlDump($includeUsers, $activeChurchId);
 
+        $scopeTag = $activeChurchId !== null ? "iglesia{$activeChurchId}_" : 'global_';
         $suffix   = $includeUsers ? 'completo_' : 'himnario_';
-        $filename = 'backup_' . $suffix . date('Y-m-d_His') . '.sql';
+        $filename = 'backup_' . $scopeTag . $suffix . date('Y-m-d_His') . '.sql';
 
         Logger::info('Administrador descargó respaldo SQL', [
             'admin_id'      => Auth::id(),
+            'id_iglesia'    => $activeChurchId,
             'include_users' => $includeUsers,
             'archivo'       => $filename,
         ]);

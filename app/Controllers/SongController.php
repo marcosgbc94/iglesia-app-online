@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\SimplePdf;
 use App\Core\TextFormat;
+use App\Repositories\ChurchRepository;
 use App\Services\SongService;
 use RuntimeException;
 
@@ -17,34 +18,56 @@ final class SongController extends Controller
     {
         Auth::requireLogin();
 
-        $service      = new SongService();
-        $isAdmin      = Auth::hasRole(['Administrador']);
-        $canEdit      = Auth::hasRole(['Administrador', 'Editor']);
+        $service        = new SongService();
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $isAdmin        = Auth::hasRole(['Administrador']);
+        $canEdit        = Auth::hasRole(['Administrador', 'Editor']);
+        $activeChurchId = Auth::activeChurchId();
+        $churches       = ($isSuperAdmin && $activeChurchId === null)
+            ? (new ChurchRepository())->findAllActive()
+            : [];
+        $selectedChurchId = $activeChurchId;
+
+        if ($isSuperAdmin && $activeChurchId === null && !empty($churches)) {
+            $requestedId      = (int) ($_GET['church_id'] ?? 0);
+            $validChurchIds   = array_map(static fn(array $c): int => (int) ($c['id'] ?? 0), $churches);
+            $selectedChurchId = ($requestedId > 0 && in_array($requestedId, $validChurchIds, true))
+                ? $requestedId
+                : (((int) ($churches[0]['id'] ?? 0)) ?: null);
+        }
+
         $showDeleted  = $isAdmin && (($_GET['eliminadas'] ?? '') === '1');
         $showDrafts   = !$showDeleted && $canEdit && (($_GET['borradores'] ?? '') === '1');
-        $deletedCount = $isAdmin ? $service->countDeletedSongs() : 0;
-        $draftCount   = $canEdit ? $service->countDraftSongs() : 0;
+        $deletedCount = $isAdmin ? $service->countDeletedSongs($selectedChurchId) : 0;
+        $draftCount   = $canEdit ? $service->countDraftSongs($selectedChurchId) : 0;
         $favoriteIds  = ($showDeleted || $showDrafts) ? [] : $service->getUserFavoriteSongIds((int) Auth::id());
 
         $songs = $showDeleted
-            ? $service->listDeletedSongs()
-            : ($showDrafts ? $service->listDraftSongs() : $service->listSongs());
+            ? $service->listDeletedSongs($selectedChurchId)
+            : ($showDrafts ? $service->listDraftSongs($selectedChurchId) : $service->listSongs($selectedChurchId));
 
         $pageTitle = $showDeleted
             ? 'Canciones Eliminadas'
             : ($showDrafts ? 'Borradores' : 'Himnario');
 
+        $transferTargets = $showDeleted ? [] : $service->getTransferTargetChurches((int) Auth::id(), $selectedChurchId);
+
         $this->view('songs/index', [
-            'title'        => $pageTitle,
-            'user'         => Auth::user(),
-            'songs'        => $songs,
-            'favoriteIds'  => $favoriteIds,
-            'showDeleted'  => $showDeleted,
-            'showDrafts'   => $showDrafts,
-            'deletedCount' => $deletedCount,
-            'draftCount'   => $draftCount,
-            'success'      => $this->pullFlash('flash_success'),
-            'error'        => $this->pullFlash('flash_error'),
+            'title'            => $pageTitle,
+            'user'             => Auth::user(),
+            'songs'            => $songs,
+            'favoriteIds'      => $favoriteIds,
+            'showDeleted'      => $showDeleted,
+            'showDrafts'       => $showDrafts,
+            'deletedCount'     => $deletedCount,
+            'draftCount'       => $draftCount,
+            'isSuperAdmin'     => $isSuperAdmin,
+            'activeChurchId'   => $activeChurchId,
+            'selectedChurchId' => $selectedChurchId,
+            'churches'         => $churches,
+            'transferTargets'  => $transferTargets,
+            'success'          => $this->pullFlash('flash_success'),
+            'error'            => $this->pullFlash('flash_error'),
         ]);
     }
 
@@ -53,9 +76,16 @@ final class SongController extends Controller
         Auth::requireLogin();
 
         header('Content-Type: application/json; charset=utf-8');
-        $query   = (string) ($_GET['q'] ?? '');
+        $query    = (string) ($_GET['q'] ?? '');
+        $churchId = null;
+        if (Auth::isSuperAdmin() && Auth::activeChurchId() === null && !empty($_GET['church_id'])) {
+            $reqChurchId = (int) $_GET['church_id'];
+            if ($reqChurchId > 0) {
+                $churchId = $reqChurchId;
+            }
+        }
         $service = new SongService();
-        $result  = $service->searchSongsBySlides($query);
+        $result  = $service->searchSongsBySlides($query, $churchId);
 
         echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
@@ -89,8 +119,11 @@ final class SongController extends Controller
     {
         Auth::requireRole(['Administrador', 'Editor']);
 
-        $service  = new SongService();
-        $catalogs = $service->getFormCatalogs();
+        $service        = new SongService();
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $churches       = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
+        $activeChurchId = Auth::activeChurchId();
+        $catalogs       = $service->getFormCatalogs(null, $activeChurchId);
 
         $this->view('songs/form', [
             'title'               => 'Nueva Canción',
@@ -104,6 +137,9 @@ final class SongController extends Controller
             'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
             'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
             'projectorConfig'     => $service->getProjectorConfig(),
+            'isSuperAdmin'        => $isSuperAdmin,
+            'churches'            => $churches,
+            'activeChurchId'      => $activeChurchId,
             'isFavorite'          => false,
             'error'               => $this->pullFlash('flash_error'),
         ]);
@@ -134,10 +170,11 @@ final class SongController extends Controller
         $songId = (int) $id;
 
         try {
-            $service    = new SongService();
-            $song       = $service->getSongForEdit($songId);
-            $catalogs   = $service->getFormCatalogs($songId);
-            $isFavorite = $service->isFavorite((int) Auth::id(), $songId);
+            $service      = new SongService();
+            $song         = $service->getSongForEdit($songId);
+            $songChurchId = (int) ($song['id_iglesia'] ?? 0);
+            $catalogs     = $service->getFormCatalogs($songId, $songChurchId > 0 ? $songChurchId : null);
+            $isFavorite   = $service->isFavorite((int) Auth::id(), $songId);
 
             $this->view('songs/form', [
                 'title'               => 'Editar Canción',
@@ -151,6 +188,9 @@ final class SongController extends Controller
                 'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
                 'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
                 'projectorConfig'     => $service->getProjectorConfig(),
+                'isSuperAdmin'        => Auth::isSuperAdmin(),
+                'churches'            => [],
+                'activeChurchId'      => $songChurchId > 0 ? $songChurchId : Auth::activeChurchId(),
                 'isFavorite'          => $isFavorite,
                 'error'               => $this->pullFlash('flash_error'),
             ]);
@@ -259,6 +299,12 @@ final class SongController extends Controller
             $payload = $service->buildSlidesPayload($songId);
             $service->registerView($songId);
 
+            $songChurchId    = (int) ($payload['song']['id_iglesia'] ?? 0);
+            $isDeletedSong   = (int) ($payload['song']['vigencia'] ?? 1) === 0 || (int) ($payload['song']['activo'] ?? 1) === 0;
+            $transferTargets = $isDeletedSong
+                ? []
+                : $service->getTransferTargetChurches((int) Auth::id(), $songChurchId > 0 ? $songChurchId : null);
+
             $this->view('songs/slides', [
                 'title'           => 'Diapositivas: ' . TextFormat::songTitle((string) $payload['song']['titulo']),
                 'user'            => Auth::user(),
@@ -268,6 +314,9 @@ final class SongController extends Controller
                 'isFavorite'      => $service->isFavorite((int) Auth::id(), $songId),
                 'praiseExport'    => $service->buildWindowDataExport([$songId], false),
                 'projectorConfig' => $service->getProjectorConfig(),
+                'transferTargets' => $transferTargets,
+                'success'         => $this->pullFlash('flash_success'),
+                'error'           => $this->pullFlash('flash_error'),
             ]);
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
@@ -582,6 +631,59 @@ final class SongController extends Controller
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect('/songs');
         }
+    }
+
+    public function transfer(string $id): void
+    {
+        Auth::requireLogin();
+        $songId         = (int) $id;
+        $targetChurchId = (int) ($_POST['target_church_id'] ?? 0);
+        $redirectTarget = (string) ($_POST['redirect'] ?? 'songs');
+
+        try {
+            $service = new SongService();
+            $result  = $service->copySongToChurch($songId, $targetChurchId, (int) Auth::id());
+
+            $title = TextFormat::songTitle((string) $result['titulo']);
+            $_SESSION['flash_success'] = "Alabanza \"{$title}\" copiada a {$result['target_church_name']} con código {$result['codigo']}.";
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        if ($redirectTarget === 'slides') {
+            $this->redirect("/songs/slides/{$songId}");
+        }
+        if ($redirectTarget === 'drafts') {
+            $this->redirect('/songs?borradores=1');
+        }
+        $this->redirect('/songs');
+    }
+
+    public function transferRepertoire(): void
+    {
+        Auth::requireLogin();
+
+        $targetChurchId = (int) ($_POST['target_church_id'] ?? 0);
+        $rawIds         = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
+
+        try {
+            $service = new SongService();
+            $result  = $service->copyMultipleSongsToChurch($rawIds, $targetChurchId, (int) Auth::id());
+
+            $copied = (int) $result['copied'];
+            $msg    = $copied === 1
+                ? "1 alabanza copiada a {$result['target_church_name']}."
+                : "{$copied} alabanzas copiadas a {$result['target_church_name']}.";
+            if ((int) $result['skipped'] > 0) {
+                $skipped = (int) $result['skipped'];
+                $msg .= " ({$skipped} omitida" . ($skipped === 1 ? '' : 's') . ' por pertenecer ya a esa iglesia o no estar disponible).';
+            }
+            $_SESSION['flash_success'] = $msg;
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $this->redirect('/songs');
     }
 
 }

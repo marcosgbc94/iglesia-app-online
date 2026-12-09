@@ -23,11 +23,32 @@ ob_start();
 
 <div class="row g-4">
     <!-- Columna izquierda: Parámetros del sistema -->
-    <div class="col-lg-7">
+    <div class="<?= !empty($isSuperAdmin) ? 'col-lg-7' : 'col-12' ?>">
         <div class="card h-100">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
-                <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($parameters ?? []) ?></span>
+            <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($parameters ?? []) ?></span>
+                </span>
+                <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                    <div class="hm-header-filters">
+                        <form method="GET" action="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                                <select name="param_church_id"
+                                        class="form-select form-select-sm"
+                                        aria-label="Seleccionar iglesia para parámetros"
+                                        onchange="this.form.submit()">
+                                    <?php foreach ($churches as $chOpt): ?>
+                                        <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedParamChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?><?= (int) ($chOpt['activo'] ?? 1) === 0 ? ' (Inactiva)' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                <?php endif; ?>
             </div>
             <div class="card-body">
                 <?php if (empty($parameters)): ?>
@@ -54,10 +75,15 @@ ob_start();
                                   data-confirm-ok="Guardar"
                                   data-confirm-variant="primary">
                                 <?= \App\Core\Csrf::field() ?>
+                                <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($selectedParamChurchId)): ?>
+                                    <input type="hidden" name="param_church_id" value="<?= (int) $selectedParamChurchId ?>">
+                                <?php endif; ?>
                                 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
                                     <div class="flex-grow-1">
-                                        <div class="fw-bold small font-monospace text-primary">
-                                            <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="fw-bold small font-monospace text-primary">
+                                                <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
                                         </div>
                                         <?php if (!empty($param['descripcion'])): ?>
                                             <div class="small text-muted mt-1">
@@ -66,7 +92,7 @@ ob_start();
                                         <?php endif; ?>
                                     </div>
 
-                                    <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end" style="max-width: 240px;">
+                                    <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 w-100 w-sm-auto justify-content-end" style="max-width: <?= (!empty($isSuperAdmin) && empty($activeChurchId)) ? '330px' : '240px' ?>;">
                                         <?php if ($isColor): ?>
                                             <input type="color"
                                                    class="form-control form-control-color form-control-sm param-color-picker"
@@ -101,6 +127,19 @@ ob_start();
                                         <button type="submit" class="btn btn-primary btn-sm text-nowrap">
                                             <i class="bi bi-check-lg me-1"></i>Guardar
                                         </button>
+                                        <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+                                            <button type="submit"
+                                                    name="apply_all"
+                                                    value="1"
+                                                    class="btn btn-outline-primary btn-sm text-nowrap"
+                                                    title="Aplicar este valor a todas las iglesias"
+                                                    data-confirm="¿Aplicar este valor de '<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>' a TODAS las iglesias registradas?"
+                                                    data-confirm-title="Guardar para todas las iglesias"
+                                                    data-confirm-ok="Aplicar a todas"
+                                                    data-confirm-variant="warning">
+                                                <i class="bi bi-globe2 me-1"></i>Todas
+                                            </button>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </form>
@@ -111,7 +150,8 @@ ob_start();
         </div>
     </div>
 
-    <!-- Columna derecha: Exportación SQL + Importación masiva JS -->
+    <?php if (!empty($isSuperAdmin)): ?>
+    <!-- Columna derecha: Exportación SQL + Importación masiva JS (solo Super Administrador) -->
     <div class="col-lg-5 d-flex flex-column gap-4">
         <div class="card">
             <div class="card-header fw-semibold">
@@ -161,6 +201,22 @@ ob_start();
                       data-confirm-variant="warning">
                     <?= \App\Core\Csrf::field() ?>
 
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+                        <div class="mb-3">
+                            <label for="import_id_iglesia" class="form-label small fw-semibold">Iglesia destino *</label>
+                            <select class="form-select form-select-sm" id="import_id_iglesia" name="id_iglesia" required>
+                                <option value="">— Seleccionar iglesia —</option>
+                                <?php foreach (($churches ?? []) as $ch): ?>
+                                    <?php if ((int) ($ch['activo'] ?? 0) === 1): ?>
+                                        <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php elseif (!empty($activeChurchId)): ?>
+                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                    <?php endif; ?>
+
                     <div class="mb-3">
                         <label for="js_file" class="form-label small fw-semibold">Archivo JavaScript (.js) *</label>
                         <input type="file" class="form-control form-control-sm" id="js_file" name="js_file" required>
@@ -187,47 +243,141 @@ ob_start();
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 
-<!-- Sección de Iglesia / Control del Sistema (registro único, solo Administrador) -->
-<div class="card mt-4">
-    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Control del Sistema</span>
-        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#churchModal">
-            <i class="bi bi-pencil-square me-1"></i><?= !empty($church) ? 'Editar Datos' : 'Configurar Iglesia' ?>
-        </button>
+<!-- Sección de Iglesias / Control del Sistema -->
+<?php if (!empty($isSuperAdmin)): ?>
+    <div class="card mt-4">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <i class="bi bi-buildings me-2 text-primary"></i>Iglesias Registradas
+                <span class="badge rounded-pill text-bg-light border text-secondary ms-1"><?= count($churches ?? []) ?></span>
+            </span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnNewChurch" data-bs-toggle="modal" data-bs-target="#churchModal">
+                <i class="bi bi-plus-lg me-1"></i>Nueva Iglesia
+            </button>
+        </div>
+        <div class="table-responsive hm-table-scroll">
+            <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Dirección</th>
+                        <th>Pastores / A Cargo</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($churches)): ?>
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No hay iglesias registradas.</td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($churches as $ch): ?>
+                            <?php $isSystemChurch = (int) ($ch['es_sistema'] ?? 0) === 1; ?>
+                            <tr>
+                                <td class="fw-semibold">
+                                    <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    <?php if ($isSystemChurch): ?>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.7rem;">
+                                            <i class="bi bi-shield-lock me-1"></i>Sistema
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ((int) ($activeChurchId ?? 0) === (int) $ch['id']): ?>
+                                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1" style="font-size: 0.7rem;">En foco</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="small text-muted"><?= !empty($ch['direccion']) ? htmlspecialchars((string) $ch['direccion'], ENT_QUOTES, 'UTF-8') : '—' ?></td>
+                                <td class="small"><?= !empty($ch['pastor']) ? htmlspecialchars((string) $ch['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                                <td class="text-nowrap">
+                                    <?php if ((int) ($ch['activo'] ?? 1) === 1): ?>
+                                        <span class="badge bg-success">Activa</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary">Inactiva</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <button type="button"
+                                                class="hm-back-btn hm-back-btn-primary btn-edit-church"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#churchModal"
+                                                data-id="<?= (int) $ch['id'] ?>"
+                                                data-nombre="<?= htmlspecialchars((string) ($ch['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-direccion="<?= htmlspecialchars((string) ($ch['direccion'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-pastor="<?= htmlspecialchars((string) ($ch['pastor'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-obs="<?= htmlspecialchars((string) ($ch['obs'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                                data-activo="<?= (int) ($ch['activo'] ?? 1) ?>"
+                                                data-sistema="<?= $isSystemChurch ? '1' : '0' ?>"
+                                                title="Editar iglesia"
+                                                aria-label="Editar iglesia">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
+                                        <?php if (!$isSystemChurch && count($churches) > 1): ?>
+                                            <form action="<?= htmlspecialchars($baseUrl . '/churches/delete/' . $ch['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  method="POST"
+                                                  class="d-inline"
+                                                  data-confirm="¿Eliminar esta iglesia? No podrás eliminar la última iglesia activa."
+                                                  data-confirm-title="Eliminar iglesia"
+                                                  data-confirm-ok="Eliminar"
+                                                  data-confirm-variant="danger">
+                                                <?= \App\Core\Csrf::field() ?>
+                                                <button type="submit" class="hm-back-btn hm-back-btn-danger" title="Eliminar iglesia" aria-label="Eliminar iglesia">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </div>
-    <div class="table-responsive hm-table-scroll">
-        <table class="table align-middle mb-0 hm-list-table">
-            <tbody>
-                <?php if (empty($church)): ?>
-                    <tr>
-                        <td class="text-center text-muted py-4">
-                            Aún no has configurado los datos de tu iglesia. Presiona <strong>Configurar Iglesia</strong> para registrarlos.
-                        </td>
-                    </tr>
-                <?php else: ?>
-                    <tr>
-                        <th class="text-muted fw-semibold small text-uppercase text-nowrap" style="width: 240px;">Nombre</th>
-                        <td><?= htmlspecialchars((string) $church['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Dirección</th>
-                        <td><?= !empty($church['direccion']) ? htmlspecialchars((string) $church['direccion'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Pastores / Persona a Cargo</th>
-                        <td><?= !empty($church['pastor']) ? htmlspecialchars((string) $church['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-semibold small text-uppercase text-nowrap">Observaciones</th>
-                        <td><?= !empty($church['obs']) ? nl2br(htmlspecialchars((string) $church['obs'], ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">—</span>' ?></td>
-                    </tr>
-                <?php endif; ?>
-            </tbody>
-        </table>
+<?php else: ?>
+    <div class="card mt-4">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Control del Sistema</span>
+            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#churchModal">
+                <i class="bi bi-pencil-square me-1"></i><?= !empty($church) ? 'Editar Datos' : 'Configurar Iglesia' ?>
+            </button>
+        </div>
+        <div class="table-responsive hm-table-scroll">
+            <table class="table align-middle mb-0 hm-list-table">
+                <tbody>
+                    <?php if (empty($church)): ?>
+                        <tr>
+                            <td class="text-center text-muted py-4">
+                                Aún no has configurado los datos de tu iglesia. Presiona <strong>Configurar Iglesia</strong> para registrarlos.
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <tr>
+                            <th class="text-muted fw-semibold small text-uppercase text-nowrap" style="width: 240px;">Nombre</th>
+                            <td><?= htmlspecialchars((string) $church['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                        </tr>
+                        <tr>
+                            <th class="text-muted fw-semibold small text-uppercase text-nowrap">Dirección</th>
+                            <td><?= !empty($church['direccion']) ? htmlspecialchars((string) $church['direccion'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <th class="text-muted fw-semibold small text-uppercase text-nowrap">Pastores / Persona a Cargo</th>
+                            <td><?= !empty($church['pastor']) ? htmlspecialchars((string) $church['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <th class="text-muted fw-semibold small text-uppercase text-nowrap">Observaciones</th>
+                            <td><?= !empty($church['obs']) ? nl2br(htmlspecialchars((string) $church['obs'], ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">—</span>' ?></td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </div>
-</div>
+<?php endif; ?>
 
 <!-- Sección de Biblias Disponibles (solo Administrador) -->
 <div class="card mt-4">
@@ -293,18 +443,38 @@ ob_start();
 <!-- Sección de Usuarios del Sistema (solo Administrador) -->
 <div class="card mt-4">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
-        <a href="<?= htmlspecialchars($baseUrl . '/users/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary btn-sm">
-            <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
-        </a>
+        <span class="d-inline-flex align-items-center gap-2">
+            <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
+            <span class="badge rounded-pill text-bg-light border text-secondary" id="usersVisibleCount"><?= count($users ?? []) ?></span>
+        </span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+                <div class="input-group input-group-sm" style="width: auto;">
+                    <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                    <select id="usersChurchFilter" class="form-select form-select-sm" style="min-width: 190px;" aria-label="Filtrar usuarios por iglesia">
+                        <option value="">Todas las iglesias</option>
+                        <option value="global">Super Administrador (Global)</option>
+                        <?php foreach (($churches ?? []) as $chOpt): ?>
+                            <option value="<?= (int) $chOpt['id'] ?>">
+                                <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?><?= (int) ($chOpt['activo'] ?? 1) === 0 ? ' (Inactiva)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                        <option value="none">Sin perfil asignado</option>
+                    </select>
+                </div>
+            <?php endif; ?>
+            <a href="<?= htmlspecialchars($baseUrl . '/users/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary btn-sm text-nowrap">
+                <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
+            </a>
+        </div>
     </div>
     <div class="table-responsive hm-table-scroll">
-        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
+        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md" id="settingsUsersTable">
             <thead>
                 <tr>
                     <th>Usuario</th>
                     <th style="min-width: 170px;">Nombre Completo</th>
-                    <th>Rol</th>
+                    <th><?= (!empty($isSuperAdmin) && empty($activeChurchId)) ? 'Perfiles' : 'Rol' ?></th>
                     <th class="text-center">Cambios</th>
                     <th class="text-center">Ingresos</th>
                     <th>Último ingreso</th>
@@ -320,16 +490,35 @@ ob_start();
                 <?php else: ?>
                     <?php foreach ($users as $u): ?>
                         <?php
-                        $fullName  = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? ''));
-                        $lastLogin = \App\Core\TextFormat::relativeTime($u['ultimo_ingreso'] ?? null);
+                        $fullName     = trim(($u['nombres'] ?? '') . ' ' . ($u['paterno'] ?? '') . ' ' . ($u['materno'] ?? ''));
+                        $lastLogin    = \App\Core\TextFormat::relativeTime($u['ultimo_ingreso'] ?? null);
+                        $rawProfiles  = $u['profiles_list'] ?? [];
+                        $profilesList = is_array($rawProfiles)
+                            ? $rawProfiles
+                            : (trim((string) $rawProfiles) !== '' ? explode('||', (string) $rawProfiles) : []);
+                        $churchIdsCsv = trim((string) ($u['church_ids_csv'] ?? ''));
+                        $hasGlobal    = (int) ($u['has_global_profile'] ?? 0) === 1;
                         ?>
-                        <tr>
+                        <tr class="settings-user-row"
+                            data-church-ids="<?= htmlspecialchars($churchIdsCsv, ENT_QUOTES, 'UTF-8') ?>"
+                            data-has-global="<?= $hasGlobal ? '1' : '0' ?>"
+                            data-has-profiles="<?= (!empty($profilesList) || !empty($u['rol_nombre'])) && ($u['rol_nombre'] ?? '') !== 'Sin perfil' ? '1' : '0' ?>">
                             <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
-                            <td class="text-nowrap">
-                                <span class="badge rounded-pill text-bg-light border text-secondary">
-                                    <?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                </span>
+                            <td>
+                                <?php if (!empty($profilesList)): ?>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <?php foreach ($profilesList as $pLabel): ?>
+                                            <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">
+                                                <?= htmlspecialchars($pLabel, ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="badge rounded-pill text-bg-light border text-secondary">
+                                        <?= htmlspecialchars((string) ($u['rol_nombre'] ?? '—'), ENT_QUOTES, 'UTF-8') ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <td class="text-center text-nowrap">
                                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
@@ -383,13 +572,16 @@ ob_start();
                             </td>
                         </tr>
                     <?php endforeach; ?>
+                    <tr id="usersNoFilterResultsRow" class="d-none">
+                        <td colspan="8" class="text-center text-muted py-4">No hay usuarios que coincidan con la iglesia seleccionada.</td>
+                    </tr>
                 <?php endif; ?>
             </tbody>
         </table>
     </div>
 </div>
 
-<!-- Modal Datos de la Iglesia (registro único) -->
+<!-- Modal Datos de la Iglesia -->
 <div class="modal fade" id="churchModal" tabindex="-1" aria-labelledby="churchModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form action="<?= htmlspecialchars($baseUrl . '/churches/save', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="modal-content"
@@ -398,6 +590,7 @@ ob_start();
               data-confirm-ok="Guardar"
               data-confirm-variant="primary">
             <?= \App\Core\Csrf::field() ?>
+            <input type="hidden" name="id" id="church_id" value="<?= (int) ($church['id'] ?? 0) ?>">
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold" id="churchModalLabel">
                     <i class="bi bi-building me-2 text-primary"></i>Datos de la Iglesia
@@ -423,11 +616,20 @@ ob_start();
                            placeholder="Ej: Pastor Juan Pérez"
                            value="<?= htmlspecialchars((string) ($church['pastor'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 </div>
-                <div class="mb-0">
+                <div class="mb-3">
                     <label for="church_obs" class="form-label small fw-semibold">Observaciones</label>
                     <textarea class="form-control" id="church_obs" name="obs" rows="3" maxlength="200"
                               placeholder="Notas adicionales, horarios o contacto..."><?= htmlspecialchars((string) ($church['obs'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
                 </div>
+                <?php if (!empty($isSuperAdmin)): ?>
+                    <div class="form-check form-switch mb-0" id="churchActivoWrap">
+                        <input class="form-check-input" type="checkbox" id="church_activo" name="activo" value="1" checked>
+                        <label class="form-check-label small fw-semibold" for="church_activo">Iglesia activa</label>
+                        <div class="form-text d-none" id="churchSystemHint">
+                            Esta iglesia especial del sistema siempre permanece activa y no se puede eliminar.
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
@@ -483,8 +685,54 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
 });
 
 (() => {
-    const BASE_URL     = <?= json_encode($baseUrl, JSON_UNESCAPED_SLASHES) ?>;
-    const PAGE_SIZE    = 10;
+    const idEl      = document.getElementById('church_id');
+    const nombreEl  = document.getElementById('church_nombre');
+    const dirEl     = document.getElementById('church_direccion');
+    const pastorEl  = document.getElementById('church_pastor');
+    const obsEl     = document.getElementById('church_obs');
+    const activoEl     = document.getElementById('church_activo');
+    const systemHintEl = document.getElementById('churchSystemHint');
+    const titleEl      = document.getElementById('churchModalLabel');
+    const btnNew       = document.getElementById('btnNewChurch');
+
+    if (btnNew) {
+        btnNew.addEventListener('click', () => {
+            if (idEl) idEl.value = '';
+            if (nombreEl) nombreEl.value = '';
+            if (dirEl) dirEl.value = '';
+            if (pastorEl) pastorEl.value = '';
+            if (obsEl) obsEl.value = '';
+            if (activoEl) {
+                activoEl.checked = true;
+                activoEl.disabled = false;
+            }
+            if (systemHintEl) systemHintEl.classList.add('d-none');
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-building-add me-2 text-primary"></i>Nueva Iglesia';
+        });
+    }
+
+    document.querySelectorAll('.btn-edit-church').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const isSystem = (btn.dataset.sistema || '0') === '1';
+            if (idEl) idEl.value = btn.dataset.id || '';
+            if (nombreEl) nombreEl.value = btn.dataset.nombre || '';
+            if (dirEl) dirEl.value = btn.dataset.direccion || '';
+            if (pastorEl) pastorEl.value = btn.dataset.pastor || '';
+            if (obsEl) obsEl.value = btn.dataset.obs || '';
+            if (activoEl) {
+                activoEl.checked = isSystem ? true : (btn.dataset.activo || '1') === '1';
+                activoEl.disabled = isSystem;
+            }
+            if (systemHintEl) systemHintEl.classList.toggle('d-none', !isSystem);
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-building me-2 text-primary"></i>Editar Iglesia';
+        });
+    });
+})();
+
+(() => {
+    const BASE_URL       = <?= json_encode($baseUrl, JSON_UNESCAPED_SLASHES) ?>;
+    const IS_SUPER_ADMIN = <?= json_encode(!empty($isSuperAdmin)) ?>;
+    const PAGE_SIZE      = 10;
     const modalEl      = document.getElementById('userChangesModal');
     const titleEl      = document.getElementById('userChangesModalLabel');
     const statusEl     = document.getElementById('userChangesStatus');
@@ -575,11 +823,18 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
                 : `<span class="fw-semibold">${escapeHtml(item.label)}</span>`;
             const dateMain = item.date_exact || item.date_raw || 'Sin fecha';
             const dateSub  = item.date_relative ? ` · ${item.date_relative}` : '';
+            let scopeBadge = '';
+            if (IS_SUPER_ADMIN && item.scope_label) {
+                scopeBadge = item.is_global
+                    ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-globe2 me-1"></i>${escapeHtml(item.scope_label)}</span>`
+                    : `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+            }
 
             row.innerHTML = `
                 <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
                     <span class="badge rounded-pill ${actionBadgeClass(item.action)}">${escapeHtml(item.action)}</span>
                     <span class="badge rounded-pill text-bg-light border text-secondary">${escapeHtml(item.entity)}</span>
+                    ${scopeBadge}
                     ${titleHtml}
                 </div>
                 <div class="text-muted text-nowrap" style="font-size: 0.76rem;">${escapeHtml(dateMain)}${escapeHtml(dateSub)}</div>
@@ -629,6 +884,43 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
             }
         });
     });
+})();
+
+(() => {
+    const churchFilterEl = document.getElementById('usersChurchFilter');
+    const visibleCountEl = document.getElementById('usersVisibleCount');
+    const noResultsEl    = document.getElementById('usersNoFilterResultsRow');
+    const userRows       = Array.from(document.querySelectorAll('#settingsUsersTable tbody tr.settings-user-row'));
+
+    if (!churchFilterEl || !userRows.length) return;
+
+    function applyUsersChurchFilter() {
+        const val = (churchFilterEl.value || '').trim();
+        let visible = 0;
+
+        userRows.forEach(row => {
+            const churchIds  = (row.dataset.churchIds || '').split(',').map(s => s.trim()).filter(Boolean);
+            const hasGlobal  = row.dataset.hasGlobal === '1';
+            const hasProfile = row.dataset.hasProfiles === '1';
+
+            let show = true;
+            if (val === 'global') {
+                show = hasGlobal;
+            } else if (val === 'none') {
+                show = !hasProfile;
+            } else if (val !== '') {
+                show = churchIds.includes(val);
+            }
+
+            row.style.display = show ? '' : 'none';
+            if (show) visible++;
+        });
+
+        if (visibleCountEl) visibleCountEl.textContent = String(visible);
+        if (noResultsEl) noResultsEl.classList.toggle('d-none', visible > 0);
+    }
+
+    churchFilterEl.addEventListener('change', applyUsersChurchFilter);
 })();
 
 document.addEventListener('DOMContentLoaded', () => {

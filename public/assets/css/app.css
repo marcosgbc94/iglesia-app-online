@@ -2745,3 +2745,132 @@ body {
     background-color: rgba(245, 158, 11, 0.28);
     color: #fef3c7;
 }
+
+/* Filtros responsivos en cabeceras de tarjetas (100% en móvil, compactos en fila desde sm) */
+.hm-header-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.hm-header-filters .hm-filter-church,
+.hm-header-filters .hm-filter-search {
+    width: 100%;
+}
+
+@media (min-width: 576px) {
+    .hm-header-filters {
+        flex-direction: row;
+        align-items: center;
+        width: auto;
+        margin-left: auto;
+    }
+
+    .hm-header-filters .hm-filter-church {
+        width: 190px;
+    }
+
+    .hm-header-filters .hm-filter-search {
+        width: 210px;
+    }
+}
+
+/* Selector de perfiles (/select-profile) */
+.hm-profile-section-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--hm-muted);
+    margin-bottom: 0.45rem;
+}
+
+.hm-profile-choice {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    text-align: left;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    border: 1px solid var(--hm-border);
+    background-color: var(--hm-surface);
+    color: var(--hm-ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.hm-profile-choice:hover,
+.hm-profile-choice:focus-visible {
+    background-color: #f5f7ff;
+    border-color: #a5b4fc;
+    color: var(--hm-ink);
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.09);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.hm-profile-choice:active {
+    transform: translateY(0);
+}
+
+.hm-profile-choice .hm-profile-chevron {
+    color: var(--hm-muted);
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.hm-profile-choice:hover .hm-profile-chevron,
+.hm-profile-choice:focus-visible .hm-profile-chevron {
+    color: var(--hm-primary);
+    transform: translateX(2px);
+}
+
+.hm-profile-choice-global {
+    border-color: #c7d2fe;
+    background: linear-gradient(135deg, #ffffff 0%, #f5f7ff 100%);
+}
+
+.hm-profile-choice-global:hover,
+.hm-profile-choice-global:focus-visible {
+    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    border-color: var(--hm-primary);
+}
+
+.hm-profile-choice.is-current {
+    border-color: var(--hm-primary);
+    background-color: var(--hm-primary-soft);
+    box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.15);
+}
+
+[data-bs-theme="dark"] .hm-profile-choice {
+    background-color: #162032;
+    border-color: #273549;
+}
+
+[data-bs-theme="dark"] .hm-profile-choice:hover,
+[data-bs-theme="dark"] .hm-profile-choice:focus-visible {
+    background-color: rgba(99, 102, 241, 0.16);
+    border-color: rgba(129, 140, 248, 0.55);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] .hm-profile-choice-global {
+    border-color: rgba(129, 140, 248, 0.42);
+    background: linear-gradient(135deg, #162032 0%, rgba(79, 70, 229, 0.18) 100%);
+}
+
+[data-bs-theme="dark"] .hm-profile-choice-global:hover,
+[data-bs-theme="dark"] .hm-profile-choice-global:focus-visible {
+    background: linear-gradient(135deg, rgba(79, 70, 229, 0.24) 0%, rgba(99, 102, 241, 0.28) 100%);
+    border-color: var(--hm-primary);
+}
+
+[data-bs-theme="dark"] .hm-profile-choice.is-current {
+    border-color: var(--hm-primary);
+    background-color: rgba(99, 102, 241, 0.22);
+}

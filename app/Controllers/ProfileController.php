@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
+use App\Repositories\ChurchRepository;
+use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use App\Services\ChurchService;
 
@@ -16,24 +18,39 @@ final class ProfileController extends Controller
     {
         Auth::requireLogin();
 
-        $repo    = new UserRepository();
-        $userId  = Auth::id();
-        $profile = $repo->findById($userId);
-        $changes = $repo->findChangesByUser($userId);
-        $church  = (new ChurchService())->getChurch();
+        $repo           = new UserRepository();
+        $userId         = (int) Auth::id();
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $activeChurchId = Auth::activeChurchId();
+        $profile        = $repo->findById($userId);
+        $changes        = $repo->findChangesByUser($userId, $activeChurchId);
+        $church         = (!$isSuperAdmin && $activeChurchId !== null)
+            ? (new ChurchService())->getChurch($activeChurchId)
+            : null;
+        $hideChurchInfo = $isSuperAdmin || ($church !== null && (int) ($church['es_sistema'] ?? 0) === 1);
+
+        $userProfiles = $isSuperAdmin ? (new UserProfileRepository())->findAllByUser($userId, null) : [];
+        $roles        = $isSuperAdmin ? $repo->getActiveRoles(null) : [];
+        $churches     = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
 
         $success = $_SESSION['flash_success'] ?? null;
         $error   = $_SESSION['flash_error'] ?? null;
         unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
         $this->view('profile/edit', [
-            'title'   => 'Mi Perfil y Seguridad',
-            'user'    => Auth::user(),
-            'profile' => $profile,
-            'changes' => $changes,
-            'church'  => $church,
-            'success' => $success,
-            'error'   => $error,
+            'title'          => 'Mi Perfil y Seguridad',
+            'user'           => Auth::user(),
+            'profile'        => $profile,
+            'changes'        => $changes,
+            'church'         => $church,
+            'hideChurchInfo' => $hideChurchInfo,
+            'isSuperAdmin'   => $isSuperAdmin,
+            'activeChurchId' => $activeChurchId,
+            'userProfiles'   => $userProfiles,
+            'roles'          => $roles,
+            'churches'       => $churches,
+            'success'        => $success,
+            'error'          => $error,
         ]);
     }
 
@@ -108,6 +125,83 @@ final class ProfileController extends Controller
 
         Logger::info('Usuario cambió su contraseña exitosamente', ['id_usuario' => $userId]);
         $_SESSION['flash_success'] = 'Tu contraseña ha sido actualizada.';
+        $this->redirect('/profile');
+    }
+
+    public function updateProfiles(): void
+    {
+        Auth::requireSuperAdmin();
+        $userId = (int) Auth::id();
+
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
+
+        $rolesMap = [];
+        foreach ($repo->getActiveRoles(null) as $r) {
+            $rolesMap[(int) $r['id']] = strtoupper((string) ($r['ambito'] ?? 'IGLESIA'));
+        }
+
+        $roleIds   = is_array($_POST['profile_rol'] ?? null) ? $_POST['profile_rol'] : [];
+        $churchIds = is_array($_POST['profile_iglesia'] ?? null) ? $_POST['profile_iglesia'] : [];
+        $actives   = is_array($_POST['profile_activo'] ?? null) ? $_POST['profile_activo'] : [];
+
+        $profiles           = [];
+        $hasActiveSuperAdmin = false;
+        $count              = count($roleIds);
+
+        for ($i = 0; $i < $count; $i++) {
+            $roleId = (int) ($roleIds[$i] ?? 0);
+            if ($roleId <= 0 || !isset($rolesMap[$roleId])) {
+                continue;
+            }
+
+            $scope  = $rolesMap[$roleId];
+            $active = isset($actives[$i]) ? ((int) $actives[$i] === 1 ? 1 : 0) : 1;
+
+            if ($scope === 'GLOBAL') {
+                if ($active === 1) {
+                    $hasActiveSuperAdmin = true;
+                }
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => null,
+                    'activo'     => $active,
+                ];
+            } else {
+                $targetChurchId = (int) ($churchIds[$i] ?? 0);
+                if ($targetChurchId <= 0) {
+                    $_SESSION['flash_error'] = 'Cada perfil de iglesia debe tener una iglesia asignada.';
+                    $this->redirect('/profile');
+                }
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => $targetChurchId,
+                    'activo'     => $active,
+                ];
+            }
+        }
+
+        if (empty($profiles)) {
+            $_SESSION['flash_error'] = 'Debes mantener al menos un perfil asignado.';
+            $this->redirect('/profile');
+        }
+
+        if (!$hasActiveSuperAdmin) {
+            $_SESSION['flash_error'] = 'No puedes quitar ni desactivar tu propio perfil de Super Administrador desde Mi Cuenta.';
+            $this->redirect('/profile');
+        }
+
+        $profileRepo->syncAllProfiles($userId, $profiles, $userId);
+        $activeProfiles = $profileRepo->findActiveByUser($userId);
+        $_SESSION['user']['profiles_count'] = count($activeProfiles);
+
+        $repo->incrementChanges($userId);
+        Logger::info('Super Administrador actualizó sus propios perfiles', [
+            'id_usuario' => $userId,
+            'perfiles'   => count($profiles),
+        ]);
+
+        $_SESSION['flash_success'] = 'Tus perfiles de acceso se actualizaron correctamente.';
         $this->redirect('/profile');
     }
 }
