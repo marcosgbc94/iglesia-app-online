@@ -191,11 +191,33 @@ final class AuthController extends Controller
 
         $_SESSION['flash_success'] = 'Perfil activo: ' . $label . '.';
 
-        if ($returnTo !== '' && str_starts_with($returnTo, '/') && !str_starts_with($returnTo, '//')) {
+        if ($returnTo !== '' && str_starts_with($returnTo, '/') && !str_starts_with($returnTo, '//') && $this->canAccessReturnPath($returnTo)) {
             $this->redirect($returnTo);
         }
 
         $this->redirect('/songs');
+    }
+
+    private function canAccessReturnPath(string $path): bool
+    {
+        $cleanPath = parse_url($path, PHP_URL_PATH) ?: $path;
+        $cleanPath = rtrim($cleanPath, '/') ?: '/';
+
+        $matches = static fn(string $prefix): bool => $cleanPath === $prefix || str_starts_with($cleanPath, $prefix . '/');
+
+        if ($matches('/song-types') || $matches('/backup')) {
+            return Auth::isSuperAdmin();
+        }
+
+        if ($matches('/configuraciones') || $matches('/users')) {
+            return Auth::hasRole(['Administrador']);
+        }
+
+        if ($matches('/authors') || $matches('/tags') || $matches('/estadisticas') || $matches('/songs/create') || $matches('/songs/edit')) {
+            return Auth::hasRole(['Administrador', 'Editor']);
+        }
+
+        return true;
     }
 
     public function switchChurchScope(): void
