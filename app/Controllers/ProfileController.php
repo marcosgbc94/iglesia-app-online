@@ -20,14 +20,16 @@ final class ProfileController extends Controller
 
         $repo           = new UserRepository();
         $userId         = (int) Auth::id();
-        $isSuperAdmin   = Auth::isSuperAdmin();
-        $activeChurchId = Auth::activeChurchId();
-        $profile        = $repo->findById($userId);
-        $changes        = $repo->findChangesByUser($userId, $activeChurchId);
-        $church         = (!$isSuperAdmin && $activeChurchId !== null)
+        $isSuperAdmin    = Auth::isSuperAdmin();
+        $isPersonal      = Auth::isPersonal();
+        $activeChurchId  = Auth::activeChurchId();
+        $personalOwnerId = Auth::personalOwnerId();
+        $profile         = $repo->findById($userId);
+        $changes         = $repo->findChangesByUser($userId, $activeChurchId, $personalOwnerId);
+        $church          = (!$isSuperAdmin && !$isPersonal && $activeChurchId !== null)
             ? (new ChurchService())->getChurch($activeChurchId)
             : null;
-        $hideChurchInfo = $isSuperAdmin || ($church !== null && (int) ($church['es_sistema'] ?? 0) === 1);
+        $hideChurchInfo  = $isSuperAdmin || $isPersonal;
 
         $userProfiles = $isSuperAdmin ? (new UserProfileRepository())->findAllByUser($userId, null) : [];
         $roles        = $isSuperAdmin ? $repo->getActiveRoles(null) : [];
@@ -162,6 +164,12 @@ final class ProfileController extends Controller
                 if ($active === 1) {
                     $hasActiveSuperAdmin = true;
                 }
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => null,
+                    'activo'     => $active,
+                ];
+            } elseif ($scope === 'PERSONAL') {
                 $profiles[] = [
                     'id_rol'     => $roleId,
                     'id_iglesia' => null,

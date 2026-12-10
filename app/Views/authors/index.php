@@ -20,47 +20,48 @@ ob_start();
 <div class="row g-4">
     <!-- Formulario rápido de creación -->
     <div class="col-lg-4">
-        <div class="card shadow-sm border-0">
+        <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+              class="card shadow-sm border-0"
+              data-confirm="¿Registrar este nuevo autor o intérprete?"
+              data-confirm-title="Guardar autor"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
+            <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold d-flex align-items-center gap-2">
                 <i class="bi bi-plus-circle text-primary"></i>
                 <span>Nuevo Autor / Intérprete</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-                      data-confirm="¿Registrar este nuevo autor o intérprete?"
-                      data-confirm-title="Guardar autor"
-                      data-confirm-ok="Guardar"
-                      data-confirm-variant="primary">
-                    <?= \App\Core\Csrf::field() ?>
-                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
-                        <div class="mb-3">
-                            <label for="author_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
-                            <select class="form-select form-select-sm" id="author_id_iglesia" name="id_iglesia" required>
-                                <option value="">— Seleccionar iglesia —</option>
-                                <?php foreach (($churches ?? []) as $ch): ?>
-                                    <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    <?php elseif (!empty($activeChurchId)): ?>
-                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
-                    <?php endif; ?>
+                <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
                     <div class="mb-3">
-                        <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
-                        <input type="text" class="form-control" id="nombre" name="nombre" maxlength="128" required placeholder="Ej: Marcos Witt">
+                        <label for="author_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
+                        <select class="form-select form-select-sm" id="author_id_iglesia" name="id_iglesia" required>
+                            <option value="">— Seleccionar iglesia —</option>
+                            <?php foreach (($churches ?? []) as $ch): ?>
+                                <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="activo" name="activo" checked>
-                        <label class="form-check-label small" for="activo">Activo</label>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="bi bi-plus-lg me-1"></i>Guardar Autor / Intérprete
-                    </button>
-                </form>
+                <?php elseif (!empty($activeChurchId)): ?>
+                    <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                <?php endif; ?>
+                <div class="mb-3">
+                    <label for="nombre" class="form-label small fw-semibold">Nombre del Autor / Intérprete / Ministerio *</label>
+                    <input type="text" class="form-control" id="nombre" name="nombre" maxlength="128" required placeholder="Ej: Marcos Witt">
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="activo" name="activo" checked>
+                    <label class="form-check-label small" for="activo">Activo</label>
+                </div>
             </div>
-        </div>
+            <div class="card-footer d-grid d-sm-flex justify-content-sm-end">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-lg me-1"></i>Guardar Autor / Intérprete
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- Tabla de autores -->

@@ -21,65 +21,66 @@ ob_start();
 
 <div class="row g-4">
     <div class="col-lg-4">
-        <div class="card shadow-sm border-0">
+        <form action="<?= htmlspecialchars($baseUrl . '/tags/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+              class="card shadow-sm border-0"
+              data-confirm="¿Registrar este nuevo tag o tópico?"
+              data-confirm-title="Guardar tag"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
+            <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold d-flex align-items-center gap-2">
                 <i class="bi bi-plus-circle text-primary"></i>
                 <span>Nuevo Tag / Tópico</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/tags/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-                      data-confirm="¿Registrar este nuevo tag o tópico?"
-                      data-confirm-title="Guardar tag"
-                      data-confirm-ok="Guardar"
-                      data-confirm-variant="primary">
-                    <?= \App\Core\Csrf::field() ?>
-                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
-                        <div class="mb-3">
-                            <label for="tag_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
-                            <select class="form-select form-select-sm" id="tag_id_iglesia" name="id_iglesia" required>
-                                <option value="">— Seleccionar iglesia —</option>
-                                <?php foreach (($churches ?? []) as $ch): ?>
-                                    <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    <?php elseif (!empty($activeChurchId)): ?>
-                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
-                    <?php endif; ?>
+                <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
                     <div class="mb-3">
-                        <label for="tag_nombre" class="form-label small fw-semibold">Nombre del Tag / Tópico *</label>
-                        <input type="text" class="form-control" id="tag_nombre" name="nombre" maxlength="64" required placeholder="Ej: Infantil, Piedad, Limpieza, Navidad">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold d-block">Color (Bootstrap)</label>
-                        <div class="d-flex flex-wrap gap-2">
-                            <?php foreach ($colors as $colorKey => $colorLabel): ?>
-                                <?php $badgeCls = \App\Repositories\TagRepository::badgeClasses($colorKey); ?>
-                                <div>
-                                    <input type="radio" class="btn-check" name="color" id="new_tag_color_<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
-                                           value="<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
-                                           <?= $colorKey === 'primary' ? 'checked' : '' ?>>
-                                    <label class="badge rounded-pill <?= $badgeCls ?> px-2 py-1"
-                                           for="new_tag_color_<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
-                                           style="cursor: pointer; font-size: 0.78rem;">
-                                        <?= htmlspecialchars($colorLabel, ENT_QUOTES, 'UTF-8') ?>
-                                    </label>
-                                </div>
+                        <label for="tag_id_iglesia" class="form-label small fw-semibold">Iglesia *</label>
+                        <select class="form-select form-select-sm" id="tag_id_iglesia" name="id_iglesia" required>
+                            <option value="">— Seleccionar iglesia —</option>
+                            <?php foreach (($churches ?? []) as $ch): ?>
+                                <option value="<?= (int) $ch['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $ch['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
                             <?php endforeach; ?>
-                        </div>
+                        </select>
                     </div>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="tag_activo" name="activo" checked>
-                        <label class="form-check-label small" for="tag_activo">Activo</label>
+                <?php elseif (!empty($activeChurchId)): ?>
+                    <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                <?php endif; ?>
+                <div class="mb-3">
+                    <label for="tag_nombre" class="form-label small fw-semibold">Nombre del Tag / Tópico *</label>
+                    <input type="text" class="form-control" id="tag_nombre" name="nombre" maxlength="64" required placeholder="Ej: Infantil, Piedad, Limpieza, Navidad">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold d-block">Color (Bootstrap)</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <?php foreach ($colors as $colorKey => $colorLabel): ?>
+                            <?php $badgeCls = \App\Repositories\TagRepository::badgeClasses($colorKey); ?>
+                            <div>
+                                <input type="radio" class="btn-check" name="color" id="new_tag_color_<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       value="<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       <?= $colorKey === 'primary' ? 'checked' : '' ?>>
+                                <label class="badge rounded-pill <?= $badgeCls ?> px-2 py-1"
+                                       for="new_tag_color_<?= htmlspecialchars($colorKey, ENT_QUOTES, 'UTF-8') ?>"
+                                       style="cursor: pointer; font-size: 0.78rem;">
+                                    <?= htmlspecialchars($colorLabel, ENT_QUOTES, 'UTF-8') ?>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="bi bi-plus-lg me-1"></i>Guardar Tag / Tópico
-                    </button>
-                </form>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="tag_activo" name="activo" checked>
+                    <label class="form-check-label small" for="tag_activo">Activo</label>
+                </div>
             </div>
-        </div>
+            <div class="card-footer d-grid d-sm-flex justify-content-sm-end">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-lg me-1"></i>Guardar Tag / Tópico
+                </button>
+            </div>
+        </form>
     </div>
 
     <div class="col-lg-8">

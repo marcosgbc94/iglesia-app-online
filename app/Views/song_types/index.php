@@ -19,32 +19,33 @@ ob_start();
 
 <div class="row g-4">
     <div class="col-lg-4">
-        <div class="card shadow-sm border-0">
+        <form action="<?= htmlspecialchars($baseUrl . '/song-types/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
+              class="card shadow-sm border-0"
+              data-confirm="¿Registrar este nuevo tipo de canción?"
+              data-confirm-title="Guardar tipo"
+              data-confirm-ok="Guardar"
+              data-confirm-variant="primary">
+            <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold d-flex align-items-center gap-2">
                 <i class="bi bi-plus-circle text-primary"></i>
                 <span>Nuevo Tipo</span>
             </div>
             <div class="card-body">
-                <form action="<?= htmlspecialchars($baseUrl . '/song-types/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-                      data-confirm="¿Registrar este nuevo tipo de canción?"
-                      data-confirm-title="Guardar tipo"
-                      data-confirm-ok="Guardar"
-                      data-confirm-variant="primary">
-                    <?= \App\Core\Csrf::field() ?>
-                    <div class="mb-3">
-                        <label for="nombre" class="form-label small fw-semibold">Nombre del Tipo *</label>
-                        <input type="text" class="form-control" id="nombre" name="nombre" maxlength="64" required placeholder="Ej: Alabanza, Adoración, Himno, Mix">
-                    </div>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="activo" name="activo" checked>
-                        <label class="form-check-label small" for="activo">Activo</label>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="bi bi-plus-lg me-1"></i>Guardar Tipo
-                    </button>
-                </form>
+                <div class="mb-3">
+                    <label for="nombre" class="form-label small fw-semibold">Nombre del Tipo *</label>
+                    <input type="text" class="form-control" id="nombre" name="nombre" maxlength="64" required placeholder="Ej: Alabanza, Adoración, Himno, Mix">
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="activo" name="activo" checked>
+                    <label class="form-check-label small" for="activo">Activo</label>
+                </div>
             </div>
-        </div>
+            <div class="card-footer d-grid d-sm-flex justify-content-sm-end">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-lg me-1"></i>Guardar Tipo
+                </button>
+            </div>
+        </form>
     </div>
 
     <div class="col-lg-8">

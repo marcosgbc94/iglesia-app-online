@@ -39,13 +39,15 @@ final class BackupService
         $this->db = Database::getConnection();
     }
 
-    public function getTablesSummary(?int $churchId = null): array
+    public function getTablesSummary(?int $churchId = null, bool $onlyPersonal = false): array
     {
         $summary = [];
 
         foreach (self::TABLES as $table) {
             try {
-                if ($churchId === null) {
+                if ($onlyPersonal) {
+                    $count = $this->countTableForPersonal($table);
+                } elseif ($churchId === null) {
                     $count = (int) $this->db->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
                 } else {
                     $count = $this->countTableForChurch($table, $churchId);
@@ -61,6 +63,32 @@ final class BackupService
         }
 
         return $summary;
+    }
+
+    private function countTableForPersonal(string $table): int
+    {
+        if ($table === 'iglesia') {
+            return 0;
+        }
+
+        $sqlMap = [
+            'usuario_perfil'   => "SELECT COUNT(*) FROM usuario_perfil up INNER JOIN rol r ON r.id = up.id_rol WHERE r.ambito = 'PERSONAL' AND up.vigencia = 1",
+            'usuario'          => "SELECT COUNT(DISTINCT up.id_usuario) FROM usuario_perfil up INNER JOIN rol r ON r.id = up.id_rol WHERE r.ambito = 'PERSONAL' AND up.vigencia = 1",
+            'parametro'        => 'SELECT COUNT(*) FROM parametro WHERE id_iglesia IS NULL',
+            'autor'            => 'SELECT COUNT(*) FROM autor WHERE id_iglesia IS NULL',
+            'tag'              => 'SELECT COUNT(*) FROM tag WHERE id_iglesia IS NULL',
+            'cancion'          => 'SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL',
+            'autor_cancion'    => 'SELECT COUNT(*) FROM autor_cancion ac INNER JOIN cancion c ON c.id = ac.id_cancion WHERE c.id_iglesia IS NULL',
+            'cancion_tag'      => 'SELECT COUNT(*) FROM cancion_tag ct INNER JOIN cancion c ON c.id = ct.id_cancion WHERE c.id_iglesia IS NULL',
+            'cancion_mix'      => 'SELECT COUNT(*) FROM cancion_mix cm INNER JOIN cancion c ON c.id = cm.id_cancion_mix WHERE c.id_iglesia IS NULL',
+            'cancion_favorito' => 'SELECT COUNT(*) FROM cancion_favorito cf INNER JOIN cancion c ON c.id = cf.id_cancion WHERE c.id_iglesia IS NULL',
+        ];
+
+        if (isset($sqlMap[$table])) {
+            return (int) $this->db->query($sqlMap[$table])->fetchColumn();
+        }
+
+        return (int) $this->db->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
     }
 
     private function countTableForChurch(string $table, int $churchId): int
@@ -88,13 +116,27 @@ final class BackupService
         return (int) $this->db->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
     }
 
-    public function getDashboardStats(?int $onlyUserId = null, ?int $churchId = null): array
+    public function getDashboardStats(?int $onlyUserId = null, ?int $churchId = null, ?int $personalOwnerId = null, bool $onlyAllPersonal = false): array
     {
         \App\Repositories\SongRepository::ensureStatusColumns($this->db);
 
-        $churchParams = $churchId !== null ? ['ig' => $churchId] : [];
-        $churchAnd    = $churchId !== null ? ' AND id_iglesia = :ig' : '';
-        $churchAndC   = $churchId !== null ? ' AND c.id_iglesia = :ig' : '';
+        $churchParams = [];
+        if ($personalOwnerId !== null) {
+            $churchParams['owner'] = $personalOwnerId;
+            $churchAnd             = ' AND id_iglesia IS NULL AND usuario_cre = :owner';
+            $churchAndC            = ' AND c.id_iglesia IS NULL AND c.usuario_cre = :owner';
+        } elseif ($onlyAllPersonal) {
+            $churchAnd  = ' AND id_iglesia IS NULL';
+            $churchAndC = ' AND c.id_iglesia IS NULL';
+        } elseif ($churchId !== null) {
+            $churchParams['ig'] = $churchId;
+            $churchAnd          = ' AND id_iglesia = :ig';
+            $churchAndC         = ' AND c.id_iglesia = :ig';
+        } else {
+            // Vista Global (Super Admin): incluye TODAS las iglesias y TODOS los espacios personales
+            $churchAnd  = '';
+            $churchAndC = '';
+        }
 
         $stmt = $this->db->prepare(
             "SELECT COUNT(*) FROM cancion WHERE activo = 1 AND vigencia = 1 AND borrador = 0{$churchAnd}"
@@ -108,7 +150,17 @@ final class BackupService
         $stmt->execute($churchParams);
         $totalAuthors = (int) $stmt->fetchColumn();
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $totalUsers = 1;
+        } elseif ($onlyAllPersonal) {
+            $totalUsers = (int) $this->db->query(
+                "SELECT COUNT(DISTINCT u.id)
+                 FROM usuario u
+                 INNER JOIN usuario_perfil up ON up.id_usuario = u.id AND up.activo = 1 AND up.vigencia = 1
+                 INNER JOIN rol r ON r.id = up.id_rol AND r.vigencia = 1 AND r.ambito = 'PERSONAL'
+                 WHERE u.activo = 1 AND u.vigencia = 1"
+            )->fetchColumn();
+        } elseif ($churchId !== null) {
             $stmt = $this->db->prepare(
                 'SELECT COUNT(DISTINCT u.id)
                  FROM usuario u
@@ -197,7 +249,7 @@ final class BackupService
                 "SELECT c.id, c.codigo, c.titulo, c.vistas, tc.nombre AS tipo_nombre, ig.nombre AS iglesia_nombre
                  FROM cancion c
                  INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-                 INNER JOIN iglesia ig ON ig.id = c.id_iglesia
+                 LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
                  WHERE c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0{$churchAndC}
                  ORDER BY c.vistas DESC, c.titulo ASC
                  LIMIT 10"
@@ -213,7 +265,7 @@ final class BackupService
             "SELECT c.id, c.codigo, c.titulo, c.fecha_cre, tc.nombre AS tipo_nombre, ig.nombre AS iglesia_nombre
              FROM cancion c
              INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
-             INNER JOIN iglesia ig ON ig.id = c.id_iglesia
+             LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
              WHERE c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0{$churchAndC}
              ORDER BY c.fecha_cre DESC, c.id DESC
              LIMIT 6"
@@ -221,10 +273,11 @@ final class BackupService
         $stmt->execute($churchParams);
         $recentSongs = $stmt->fetchAll();
 
-        // Desglose por iglesia (solo en modo Global)
-        $totalChurches = 0;
-        $byChurch      = [];
-        if ($churchId === null) {
+        // Desglose por iglesia y espacios personales (solo en modo Global)
+        $totalChurches   = 0;
+        $byChurch        = [];
+        $personalSummary = null;
+        if ($churchId === null && $personalOwnerId === null && !$onlyAllPersonal) {
             try {
                 $byChurch = $this->db->query(
                     'SELECT ig.id,
@@ -242,27 +295,41 @@ final class BackupService
                      ORDER BY total_songs DESC, ig.nombre ASC'
                 )->fetchAll();
                 $totalChurches = count(array_filter($byChurch, static fn(array $r): bool => (int) ($r['activo'] ?? 0) === 1));
+
+                $personalSummary = [
+                    'total_songs'   => (int) $this->db->query('SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
+                    'total_views'   => (int) $this->db->query('SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
+                    'total_authors' => (int) $this->db->query('SELECT COUNT(*) FROM autor WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1')->fetchColumn(),
+                    'total_users'   => (int) $this->db->query(
+                        "SELECT COUNT(DISTINCT up.id_usuario)
+                         FROM usuario_perfil up
+                         INNER JOIN usuario u ON u.id = up.id_usuario AND u.activo = 1 AND u.vigencia = 1
+                         INNER JOIN rol r ON r.id = up.id_rol AND r.vigencia = 1 AND r.ambito = 'PERSONAL'
+                         WHERE up.activo = 1 AND up.vigencia = 1"
+                    )->fetchColumn(),
+                ];
             } catch (Throwable) {
                 $byChurch = [];
             }
         }
 
         return [
-            'total_songs'     => $totalSongs,
-            'total_authors'   => $totalAuthors,
-            'total_users'     => $totalUsers,
-            'total_tags'      => $totalTags,
-            'total_churches'  => $totalChurches,
-            'alabanzas_count' => $alabanzasCount,
-            'coros_count'     => $corosCount,
-            'himnos_count'    => $himnosCount,
-            'total_views'     => $totalViews,
-            'views_available' => $viewsAvailable,
-            'by_type'         => $byType,
-            'by_tone'         => $byTone,
-            'top_viewed'      => $topViewed,
-            'recent_songs'    => $recentSongs,
-            'by_church'       => $byChurch,
+            'total_songs'      => $totalSongs,
+            'total_authors'    => $totalAuthors,
+            'total_users'      => $totalUsers,
+            'total_tags'       => $totalTags,
+            'total_churches'   => $totalChurches,
+            'alabanzas_count'  => $alabanzasCount,
+            'coros_count'      => $corosCount,
+            'himnos_count'     => $himnosCount,
+            'total_views'      => $totalViews,
+            'views_available'  => $viewsAvailable,
+            'by_type'          => $byType,
+            'by_tone'          => $byTone,
+            'top_viewed'       => $topViewed,
+            'recent_songs'     => $recentSongs,
+            'by_church'        => $byChurch,
+            'personal_summary' => $personalSummary,
         ];
     }
 

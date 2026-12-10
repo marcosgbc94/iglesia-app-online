@@ -69,7 +69,6 @@ CREATE TABLE `iglesia` (
   `direccion` VARCHAR(200) DEFAULT NULL,
   `pastor` VARCHAR(160) DEFAULT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
-  `es_sistema` BOOLEAN NOT NULL DEFAULT FALSE,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
   `fecha_mod` DATETIME DEFAULT NULL,
@@ -130,11 +129,11 @@ CREATE TABLE `tipo_cancion` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
--- 6. Tabla: autor (Por Iglesia)
+-- 6. Tabla: autor (Por Iglesia o Espacio Personal cuando id_iglesia IS NULL)
 -- --------------------------------------------------------
 CREATE TABLE `autor` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `id_iglesia` INT NOT NULL,
+  `id_iglesia` INT DEFAULT NULL,
   `nombre` VARCHAR(200) NOT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
   `fecha_cre` DATETIME DEFAULT NULL,
@@ -173,11 +172,11 @@ CREATE TABLE `tono` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
--- 8. Tabla: cancion (Por Iglesia)
+-- 8. Tabla: cancion (Por Iglesia o Espacio Personal cuando id_iglesia IS NULL)
 -- --------------------------------------------------------
 CREATE TABLE `cancion` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `id_iglesia` INT NOT NULL,
+  `id_iglesia` INT DEFAULT NULL,
   `id_tipo_cancion` INT NOT NULL,
   `id_tono` INT DEFAULT NULL,
   `codigo` VARCHAR(5) NOT NULL,
@@ -264,11 +263,11 @@ CREATE TABLE `cancion_mix` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
--- 11. Tabla: parametro (Por Iglesia)
+-- 11. Tabla: parametro (Por Iglesia o Espacio Personal cuando id_iglesia IS NULL)
 -- --------------------------------------------------------
 CREATE TABLE `parametro` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `id_iglesia` INT NOT NULL,
+  `id_iglesia` INT DEFAULT NULL,
   `clave` VARCHAR(64) NOT NULL,
   `valor` VARCHAR(255) NOT NULL,
   `descripcion` VARCHAR(200) DEFAULT NULL,
@@ -335,11 +334,11 @@ CREATE TABLE `cancion_favorito` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
--- 14. Tabla: tag (Tópicos / Etiquetas de canciones - Por Iglesia)
+-- 14. Tabla: tag (Tópicos / Etiquetas de canciones - Por Iglesia o Espacio Personal)
 -- --------------------------------------------------------
 CREATE TABLE `tag` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `id_iglesia` INT NOT NULL,
+  `id_iglesia` INT DEFAULT NULL,
   `nombre` VARCHAR(64) NOT NULL,
   `color` VARCHAR(20) NOT NULL DEFAULT 'primary',
   `fecha_cre` DATETIME DEFAULT NULL,

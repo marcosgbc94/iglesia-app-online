@@ -4,6 +4,7 @@ $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/')
 $config    = $projectorConfig ?? [
     'bg_color'        => '#0f172a',
     'text_color'      => '#f8fafc',
+    'accent_color'    => '#fbbf24',
     'font_size'       => 68,
     'bible_font_size' => 52,
 ];
@@ -244,7 +245,7 @@ ob_start();
                         <div class="d-flex align-items-center gap-2">
                             <label for="accentColorPicker" class="small fw-semibold text-muted mb-0">Títulos</label>
                             <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="#fbbf24"
+                                   value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
                                    title="Elegir color de títulos y referencias">
                         </div>
 
@@ -280,10 +281,32 @@ ob_start();
                             </select>
                         </div>
 
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
-                                <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
+                                    <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                                </div>
+                                <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
+                                       value="#000000"
+                                       title="Elegir color de sombra del texto" aria-label="Color de sombra">
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
+                                    <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+                                </div>
+                                <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
+                                       value="#000000"
+                                       title="Elegir color del borde de la letra" aria-label="Color de borde">
+                                <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
+                                    <option value="1">1px</option>
+                                    <option value="2" selected>2px</option>
+                                    <option value="3">3px</option>
+                                    <option value="4">4px</option>
+                                    <option value="5">5px</option>
+                                    <option value="6">6px</option>
+                                </select>
                             </div>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
@@ -430,8 +453,12 @@ ob_start();
     const accentColorPicker   = document.getElementById('accentColorPicker');
     const fontFamilySelect    = document.getElementById('fontFamilySelect');
     const fontSizeSelect      = document.getElementById('fontSizeSelect');
-    const textShadowSwitch    = document.getElementById('textShadowSwitch');
-    const textBoldSwitch      = document.getElementById('textBoldSwitch');
+    const textShadowSwitch      = document.getElementById('textShadowSwitch');
+    const textShadowColorPicker = document.getElementById('textShadowColorPicker');
+    const textStrokeSwitch      = document.getElementById('textStrokeSwitch');
+    const textStrokeColorPicker = document.getElementById('textStrokeColorPicker');
+    const textStrokeWidthSelect = document.getElementById('textStrokeWidthSelect');
+    const textBoldSwitch        = document.getElementById('textBoldSwitch');
 
     const booksCache          = {};
     let currentBooks          = [];
@@ -513,9 +540,27 @@ ob_start();
                 accent_color: currentAccentColor,
                 font_family: currentFontFamily,
                 text_shadow: currentTextShadow,
+                text_shadow_color: currentTextShadowColor,
+                text_stroke: currentTextStroke,
+                text_stroke_color: currentTextStrokeColor,
+                text_stroke_width: currentTextStrokeWidth,
                 text_bold: currentTextBold,
             }));
         } catch {}
+    }
+
+    function normalizeStrokeWidth(val) {
+        const n = Number(val);
+        return (Number.isFinite(n) && n >= 1 && n <= 8) ? Math.round(n) : 2;
+    }
+
+    function hexToRgbTriplet(hex, fallback = '0, 0, 0') {
+        const clean = String(hex || '').replace('#', '').trim();
+        if (!/^[0-9a-f]{6}$/i.test(clean)) return fallback;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `${r}, ${g}, ${b}`;
     }
 
     function loadBibleFontSize() {
@@ -537,10 +582,14 @@ ob_start();
     let bibleFontSize      = loadBibleFontSize();
     let currentBgColor     = savedColors?.bg_color || defaultConfig.bg_color || '#0f172a';
     let currentTextColor   = savedColors?.text_color || defaultConfig.text_color || '#f8fafc';
-    let currentAccentColor = isValidHexColor(savedColors?.accent_color) ? savedColors.accent_color : defaultAccentForBg(currentBgColor);
+    let currentAccentColor = isValidHexColor(savedColors?.accent_color) ? savedColors.accent_color : (isValidHexColor(defaultConfig.accent_color) ? defaultConfig.accent_color : defaultAccentForBg(currentBgColor));
     let currentFontFamily  = (savedColors?.font_family && FONT_FAMILIES[savedColors.font_family]) ? savedColors.font_family : 'system';
-    let currentTextShadow  = Boolean(savedColors?.text_shadow);
-    let currentTextBold    = savedColors?.text_bold !== false;
+    let currentTextShadow      = Boolean(savedColors?.text_shadow);
+    let currentTextShadowColor = isValidHexColor(savedColors?.text_shadow_color) ? savedColors.text_shadow_color : '#000000';
+    let currentTextStroke      = Boolean(savedColors?.text_stroke);
+    let currentTextStrokeColor = isValidHexColor(savedColors?.text_stroke_color) ? savedColors.text_stroke_color : '#000000';
+    let currentTextStrokeWidth = normalizeStrokeWidth(savedColors?.text_stroke_width);
+    let currentTextBold        = savedColors?.text_bold !== false;
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -754,6 +803,10 @@ ob_start();
                 font_family: currentFontFamily,
                 accent_color: currentAccentColor,
                 text_shadow: currentTextShadow,
+                text_shadow_color: currentTextShadowColor,
+                text_stroke: currentTextStroke,
+                text_stroke_color: currentTextStrokeColor,
+                text_stroke_width: currentTextStrokeWidth,
                 text_bold: currentTextBold,
             },
         };
@@ -794,7 +847,11 @@ ob_start();
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', currentAccentColor);
+        stageContainer.style.setProperty('--stage-text-shadow-rgb', hexToRgbTriplet(currentTextShadowColor, '0, 0, 0'));
+        stageContainer.style.setProperty('--stage-text-stroke-color', currentTextStrokeColor);
+        stageContainer.style.setProperty('--stage-text-stroke-width', `${currentTextStrokeWidth}px`);
         stageContainer.classList.toggle('has-text-shadow', currentTextShadow);
+        stageContainer.classList.toggle('has-text-stroke', currentTextStroke);
         stageContainer.classList.toggle('is-text-normal', !currentTextBold);
         if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
@@ -802,6 +859,10 @@ ob_start();
         if (accentColorPicker) accentColorPicker.value = currentAccentColor;
         if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
         if (textShadowSwitch) textShadowSwitch.checked = currentTextShadow;
+        if (textShadowColorPicker) textShadowColorPicker.value = currentTextShadowColor;
+        if (textStrokeSwitch) textStrokeSwitch.checked = currentTextStroke;
+        if (textStrokeColorPicker) textStrokeColorPicker.value = currentTextStrokeColor;
+        if (textStrokeWidthSelect) textStrokeWidthSelect.value = String(currentTextStrokeWidth);
         if (textBoldSwitch) textBoldSwitch.checked = currentTextBold;
         if (shouldBroadcast) {
             broadcastLiveState();
@@ -1455,8 +1516,12 @@ ob_start();
                 if (isValidHexColor(updated.text_color)) currentTextColor = updated.text_color;
                 if (isValidHexColor(updated.accent_color)) currentAccentColor = updated.accent_color;
                 if (updated.font_family && FONT_FAMILIES[updated.font_family]) currentFontFamily = updated.font_family;
-                currentTextShadow = Boolean(updated.text_shadow);
-                currentTextBold   = updated.text_bold !== false;
+                currentTextShadow      = Boolean(updated.text_shadow);
+                currentTextShadowColor = isValidHexColor(updated.text_shadow_color) ? updated.text_shadow_color : '#000000';
+                currentTextStroke      = Boolean(updated.text_stroke);
+                currentTextStrokeColor = isValidHexColor(updated.text_stroke_color) ? updated.text_stroke_color : '#000000';
+                currentTextStrokeWidth = normalizeStrokeWidth(updated.text_stroke_width);
+                currentTextBold        = updated.text_bold !== false;
                 applyColors(false);
             }
         }
@@ -1615,6 +1680,33 @@ ob_start();
         applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
     });
 
+    textShadowColorPicker?.addEventListener('input', (e) => {
+        currentTextShadowColor = e.target.value;
+        if (!currentTextShadow) currentTextShadow = true;
+        saveColorPrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeSwitch?.addEventListener('change', () => {
+        currentTextStroke = Boolean(textStrokeSwitch.checked);
+        saveColorPrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeColorPicker?.addEventListener('input', (e) => {
+        currentTextStrokeColor = e.target.value;
+        if (!currentTextStroke) currentTextStroke = true;
+        saveColorPrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeWidthSelect?.addEventListener('change', (e) => {
+        currentTextStrokeWidth = normalizeStrokeWidth(e.target.value);
+        if (!currentTextStroke) currentTextStroke = true;
+        saveColorPrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
     textBoldSwitch?.addEventListener('change', () => {
         currentTextBold = Boolean(textBoldSwitch.checked);
         saveColorPrefs();
@@ -1626,12 +1718,16 @@ ob_start();
             localStorage.removeItem(COLOR_STORAGE_KEY);
             localStorage.removeItem(BIBLE_FONT_KEY);
         } catch {}
-        currentBgColor     = defaultConfig.bg_color || '#0f172a';
-        currentTextColor   = defaultConfig.text_color || '#f8fafc';
-        currentAccentColor = defaultAccentForBg(currentBgColor);
-        currentFontFamily  = 'system';
-        currentTextShadow  = false;
-        currentTextBold    = true;
+        currentBgColor         = defaultConfig.bg_color || '#0f172a';
+        currentTextColor       = defaultConfig.text_color || '#f8fafc';
+        currentAccentColor     = isValidHexColor(defaultConfig.accent_color) ? defaultConfig.accent_color : defaultAccentForBg(currentBgColor);
+        currentFontFamily      = 'system';
+        currentTextShadow      = false;
+        currentTextShadowColor = '#000000';
+        currentTextStroke      = false;
+        currentTextStrokeColor = '#000000';
+        currentTextStrokeWidth = 2;
+        currentTextBold        = true;
         bibleFontSize      = Number(defaultConfig.bible_font_size) || 52;
         applyColors();
         applyVerseFontSize();

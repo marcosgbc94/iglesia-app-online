@@ -17,7 +17,7 @@ final class UserProfileRepository
     }
 
     /**
-     * Perfiles activos y seleccionables de un usuario (iglesia activa o rol GLOBAL).
+     * Perfiles activos y seleccionables de un usuario (iglesia activa o rol GLOBAL/PERSONAL).
      */
     public function findActiveByUser(int $userId): array
     {
@@ -36,8 +36,8 @@ final class UserProfileRepository
                 WHERE up.id_usuario = :user_id
                   AND up.activo = 1
                   AND up.vigencia = 1
-                  AND (r.ambito = \'GLOBAL\' OR (i.id IS NOT NULL AND i.activo = 1 AND i.vigencia = 1))
-                ORDER BY (r.ambito = \'GLOBAL\') DESC, i.nombre ASC, r.id ASC';
+                  AND (r.ambito IN (\'GLOBAL\', \'PERSONAL\') OR (i.id IS NOT NULL AND i.activo = 1 AND i.vigencia = 1))
+                ORDER BY (r.ambito = \'GLOBAL\') DESC, (r.ambito = \'PERSONAL\') DESC, i.nombre ASC, r.id ASC';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute(['user_id' => $userId]);
@@ -70,7 +70,7 @@ final class UserProfileRepository
             $params['church_id'] = $churchId;
         }
 
-        $sql .= ' ORDER BY (r.ambito = \'GLOBAL\') DESC, i.nombre ASC, r.id ASC';
+        $sql .= ' ORDER BY (r.ambito = \'GLOBAL\') DESC, (r.ambito = \'PERSONAL\') DESC, i.nombre ASC, r.id ASC';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
@@ -95,7 +95,7 @@ final class UserProfileRepository
                   AND up.id_usuario = :user_id
                   AND up.activo = 1
                   AND up.vigencia = 1
-                  AND (r.ambito = \'GLOBAL\' OR (i.id IS NOT NULL AND i.activo = 1 AND i.vigencia = 1))
+                  AND (r.ambito IN (\'GLOBAL\', \'PERSONAL\') OR (i.id IS NOT NULL AND i.activo = 1 AND i.vigencia = 1))
                 LIMIT 1';
 
         $stmt = $this->db->prepare($sql);

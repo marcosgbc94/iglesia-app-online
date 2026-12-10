@@ -5,7 +5,8 @@ INSERT INTO `rol` (`id`, `nombre`, `ambito`, `activo`, `vigencia`) VALUES
 (1, 'Administrador', 'IGLESIA', 1, 1),
 (2, 'Editor', 'IGLESIA', 1, 1),
 (3, 'Visualizador', 'IGLESIA', 1, 1),
-(4, 'Super Administrador', 'GLOBAL', 1, 1);
+(4, 'Super Administrador', 'GLOBAL', 1, 1),
+(5, 'Personal', 'PERSONAL', 1, 1);
 
 -- --------------------------------------------------------
 -- 2. Insertar Usuario Administrativo por defecto
@@ -41,6 +42,7 @@ INSERT INTO `parametro` (`id_iglesia`, `clave`, `valor`, `descripcion`, `activo`
 (1, 'MAX_CARACTERES_LINEA', '45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)', 1, 1),
 (1, 'PROYECTOR_BG_COLOR', '#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 (1, 'PROYECTOR_TEXT_COLOR', '#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
+(1, 'PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24', 'Color de títulos y secciones por defecto del proyector de diapositivas (hexadecimal)', 1, 1),
 (1, 'HIMNARIO_FONT_SIZE', '68', 'Tamaño base de letra (px) en el visor local del Himnario', 1, 1),
 (1, 'BIBLIA_FONT_SIZE', '52', 'Tamaño base de letra (px) en el visor local de Biblia', 1, 1),
 (1, 'BIBLIA_MAX_LECTURAS', '10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)', 1, 1),

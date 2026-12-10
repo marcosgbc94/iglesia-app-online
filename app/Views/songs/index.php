@@ -129,7 +129,7 @@ ob_start();
                                     data-bs-toggle="modal"
                                     data-bs-target="#transferSongModal"
                                     disabled>
-                                <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar selección a otra iglesia (<span class="hm-selected-count">0</span>)
+                                <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar selección a otro espacio (<span class="hm-selected-count">0</span>)
                             </button>
                         </li>
                     <?php endif; ?>
@@ -426,11 +426,12 @@ ob_start();
                                             </button>
                                         <?php else: ?>
                                             <?php
-                                            $songChurchId = (int) ($s['id_iglesia'] ?? 0);
+                                            $songChurchId         = (int) ($s['id_iglesia'] ?? 0);
+                                            $songTargetKey        = $songChurchId > 0 ? (string) $songChurchId : 'personal';
                                             $rowHasTransferTarget = false;
                                             if (!empty($transferTargets)) {
                                                 foreach ($transferTargets as $tCh) {
-                                                    if ((int) ($tCh['id'] ?? 0) !== $songChurchId) {
+                                                    if ((string) ($tCh['id'] ?? '') !== $songTargetKey) {
                                                         $rowHasTransferTarget = true;
                                                         break;
                                                     }
@@ -442,11 +443,11 @@ ob_start();
                                                         class="hm-back-btn btn-transfer-song"
                                                         data-song-id="<?= (int) $s['id'] ?>"
                                                         data-song-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
-                                                        data-song-church-id="<?= $songChurchId ?>"
+                                                        data-song-target-key="<?= htmlspecialchars($songTargetKey, ENT_QUOTES, 'UTF-8') ?>"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#transferSongModal"
-                                                        title="Copiar a otra iglesia"
-                                                        aria-label="Copiar a otra iglesia">
+                                                        title="Copiar a otro espacio"
+                                                        aria-label="Copiar a otro espacio">
                                                     <i class="bi bi-arrow-left-right"></i>
                                                 </button>
                                             <?php endif; ?>
@@ -540,19 +541,19 @@ ob_start();
             <div id="transferBulkInputs"></div>
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold" id="transferSongModalLabel">
-                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otra iglesia
+                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otro espacio
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 <p class="small mb-3" id="transferSongSummary"></p>
                 <div class="mb-3">
-                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Iglesia destino *</label>
+                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Destino *</label>
                     <select class="form-select" id="transfer_target_church_id" name="target_church_id" required></select>
                 </div>
                 <div class="alert alert-light border small text-muted mb-0">
                     <i class="bi bi-info-circle me-1 text-primary"></i>
-                    Se creará una <strong>copia independiente</strong> en la iglesia destino (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario en esa iglesia. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                    Se creará una <strong>copia independiente</strong> en el destino seleccionado (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
                 </div>
             </div>
             <div class="modal-footer py-2">
@@ -1227,17 +1228,18 @@ ob_start();
     const transferBulkInputs = document.getElementById('transferBulkInputs');
     const btnConfirmTransfer = document.getElementById('btnConfirmTransfer');
 
-    function populateTransferSelect(excludeChurchId = 0) {
+    function populateTransferSelect(excludeTargetKey = '') {
         if (!transferSelect) return;
+        const excludeKey = String(excludeTargetKey || '');
         const options = Array.isArray(TRANSFER_TARGETS)
-            ? TRANSFER_TARGETS.filter(t => Number(t.id) !== Number(excludeChurchId))
+            ? TRANSFER_TARGETS.filter(t => excludeKey === '' || String(t.id) !== excludeKey)
             : [];
 
         transferSelect.innerHTML = '';
         if (options.length > 1) {
             const defOpt = document.createElement('option');
             defOpt.value = '';
-            defOpt.textContent = '— Selecciona una iglesia —';
+            defOpt.textContent = '— Selecciona un destino —';
             transferSelect.appendChild(defOpt);
         }
         options.forEach((t, idx) => {
@@ -1252,9 +1254,9 @@ ob_start();
 
     document.querySelectorAll('.btn-transfer-song').forEach(btn => {
         btn.addEventListener('click', () => {
-            const songId       = btn.dataset.songId || '';
-            const songTitle    = btn.dataset.songTitle || 'Alabanza';
-            const songChurchId = Number(btn.dataset.songChurchId || 0);
+            const songId        = btn.dataset.songId || '';
+            const songTitle     = btn.dataset.songTitle || 'Alabanza';
+            const songTargetKey = btn.dataset.songTargetKey || '';
             if (!songId || !transferForm) return;
 
             transferForm.action = `${TRANSFER_URL_BASE}${encodeURIComponent(songId)}`;
@@ -1270,7 +1272,7 @@ ob_start();
             if (btnConfirmTransfer) {
                 btnConfirmTransfer.innerHTML = '<i class="bi bi-copy me-1"></i>Copiar alabanza';
             }
-            populateTransferSelect(songChurchId);
+            populateTransferSelect(songTargetKey);
         });
     });
 
@@ -1296,14 +1298,14 @@ ob_start();
             strong.textContent = countText;
             transferSummary.appendChild(document.createTextNode('Se copiará(n) '));
             transferSummary.appendChild(strong);
-            transferSummary.appendChild(document.createTextNode(' a la iglesia destino.'));
+            transferSummary.appendChild(document.createTextNode(' al destino seleccionado.'));
         }
         if (btnConfirmTransfer) {
             btnConfirmTransfer.innerHTML = checked.length === 1
                 ? '<i class="bi bi-copy me-1"></i>Copiar alabanza'
                 : `<i class="bi bi-copy me-1"></i>Copiar ${checked.length} alabanzas`;
         }
-        populateTransferSelect(0);
+        populateTransferSelect('');
     });
 
     renderCurrentPage();

@@ -12,6 +12,7 @@ use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use App\Services\BibleService;
 use App\Services\ChurchService;
+use App\Services\ProjectorMediaService;
 use App\Services\SongImportService;
 use RuntimeException;
 use Throwable;
@@ -28,41 +29,82 @@ final class SettingsController extends Controller
         $churchService = new ChurchService();
 
         $isSuperAdmin          = Auth::isSuperAdmin();
+        $isSuperPersonalScope  = Auth::isSuperPersonalScope();
         $activeChurchId        = Auth::activeChurchId();
         $churches              = $isSuperAdmin ? $churchService->listAll() : [];
         $selectedParamChurchId = $activeChurchId;
+        $selectedParamScope    = $isSuperPersonalScope ? 'personal' : 'church';
 
-        if ($isSuperAdmin && $activeChurchId === null && !empty($churches)) {
-            $requestedParamChurchId = (int) ($_GET['param_church_id'] ?? 0);
-            $validChurchIds         = array_map(static fn(array $c): int => (int) ($c['id'] ?? 0), $churches);
+        if ($isSuperAdmin && !$isSuperPersonalScope && $activeChurchId === null) {
+            $rawRequested = trim((string) ($_GET['param_church_id'] ?? ''));
+            if ($rawRequested === 'personal') {
+                $selectedParamScope    = 'personal';
+                $selectedParamChurchId = null;
+            } elseif (!empty($churches)) {
+                $requestedParamChurchId = (int) $rawRequested;
+                $validChurchIds         = array_map(static fn(array $c): int => (int) ($c['id'] ?? 0), $churches);
 
-            if ($requestedParamChurchId > 0 && in_array($requestedParamChurchId, $validChurchIds, true)) {
-                $selectedParamChurchId = $requestedParamChurchId;
-            } else {
-                foreach ($churches as $ch) {
-                    if ((int) ($ch['activo'] ?? 0) === 1) {
-                        $selectedParamChurchId = (int) $ch['id'];
-                        break;
+                if ($requestedParamChurchId > 0 && in_array($requestedParamChurchId, $validChurchIds, true)) {
+                    $selectedParamChurchId = $requestedParamChurchId;
+                } else {
+                    foreach ($churches as $ch) {
+                        if ((int) ($ch['activo'] ?? 0) === 1) {
+                            $selectedParamChurchId = (int) $ch['id'];
+                            break;
+                        }
+                    }
+                    if ($selectedParamChurchId === null) {
+                        $selectedParamChurchId = (int) ($churches[0]['id'] ?? 0) ?: null;
                     }
                 }
-                if ($selectedParamChurchId === null) {
-                    $selectedParamChurchId = (int) ($churches[0]['id'] ?? 0) ?: null;
-                }
+            } else {
+                $selectedParamScope    = 'personal';
+                $selectedParamChurchId = null;
             }
         }
 
-        if ($selectedParamChurchId !== null) {
+        if ($selectedParamScope === 'personal') {
+            $parameters = $paramRepo->findAllPersonal();
+        } elseif ($selectedParamChurchId !== null) {
             $paramRepo->ensureDefaultsForChurch($selectedParamChurchId);
+            $parameters = $paramRepo->findAll($selectedParamChurchId);
+        } else {
+            $parameters = [];
         }
+
+        $users = $isSuperPersonalScope
+            ? $userRepo->findAll(null, true)
+            : $userRepo->findAll($activeChurchId);
+
+        $scriptDir          = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+        $baseUrl            = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+        $screensaverOptions = ProjectorMediaService::listScreensavers(
+            $baseUrl,
+            $selectedParamScope === 'church' ? $selectedParamChurchId : null,
+            $selectedParamScope === 'personal' ? Auth::personalOwnerId() : null
+        );
+        $superMediaScopeFilter = null;
+        if ($activeChurchId !== null && $activeChurchId > 0) {
+            $superMediaScopeFilter = 'iglesia_' . $activeChurchId;
+        } elseif ($isSuperPersonalScope) {
+            $superMediaScopeFilter = 'personal';
+        }
+        $allMediaForSuperAdmin = $isSuperAdmin
+            ? ProjectorMediaService::listAllMediaForSuperAdmin($baseUrl, $superMediaScopeFilter)
+            : null;
 
         $this->view('settings/index', [
             'title'                 => 'Configuraciones',
             'user'                  => Auth::user(),
             'isSuperAdmin'          => $isSuperAdmin,
+            'isSuperPersonalScope'  => $isSuperPersonalScope,
             'activeChurchId'        => $activeChurchId,
             'selectedParamChurchId' => $selectedParamChurchId,
-            'parameters'            => $selectedParamChurchId !== null ? $paramRepo->findAll($selectedParamChurchId) : [],
-            'users'                 => $userRepo->findAll($activeChurchId),
+            'selectedParamScope'    => $selectedParamScope,
+            'parameters'            => $parameters,
+            'screensaverOptions'    => $screensaverOptions,
+            'allMediaForSuperAdmin' => $allMediaForSuperAdmin,
+            'users'                 => $users,
             'bibles'                => $bibleService->listBibles(),
             'church'                => $activeChurchId !== null ? $churchService->getChurch($activeChurchId) : null,
             'churches'              => $churches,
@@ -74,12 +116,19 @@ final class SettingsController extends Controller
     public function update(string $id): void
     {
         Auth::requireRole(['Administrador']);
-        $paramId       = (int) $id;
-        $scopeChurchId = Auth::activeChurchId();
-        $returnChurchId = (int) ($_POST['param_church_id'] ?? 0);
-        $redirectUrl    = ($scopeChurchId === null && $returnChurchId > 0)
-            ? '/configuraciones?param_church_id=' . $returnChurchId
-            : '/configuraciones';
+        $paramId              = (int) $id;
+        $scopeChurchId        = Auth::activeChurchId();
+        $isSuperPersonalScope = Auth::isSuperPersonalScope();
+        $rawReturn            = trim((string) ($_POST['param_church_id'] ?? ''));
+
+        $redirectUrl = '/configuraciones';
+        if ($scopeChurchId === null && !$isSuperPersonalScope) {
+            if ($rawReturn === 'personal') {
+                $redirectUrl = '/configuraciones?param_church_id=personal';
+            } elseif (ctype_digit($rawReturn) && (int) $rawReturn > 0) {
+                $redirectUrl = '/configuraciones?param_church_id=' . (int) $rawReturn;
+            }
+        }
 
         $repo  = new ParameterRepository();
         $param = $repo->findById($paramId, $scopeChurchId);
@@ -89,8 +138,12 @@ final class SettingsController extends Controller
             $this->redirect($redirectUrl);
         }
 
-        if ($scopeChurchId === null && $returnChurchId <= 0 && !empty($param['id_iglesia'])) {
-            $redirectUrl = '/configuraciones?param_church_id=' . (int) $param['id_iglesia'];
+        if ($scopeChurchId === null && !$isSuperPersonalScope && $rawReturn === '') {
+            if (!empty($param['id_iglesia'])) {
+                $redirectUrl = '/configuraciones?param_church_id=' . (int) $param['id_iglesia'];
+            } else {
+                $redirectUrl = '/configuraciones?param_church_id=personal';
+            }
         }
 
         $clave = (string) $param['clave'];
@@ -123,15 +176,16 @@ final class SettingsController extends Controller
                 $this->redirect($redirectUrl);
             }
         } elseif ($clave === 'PROYECTOR_SALVAPANTALLAS') {
-            $valor = basename($valor);
-            if (!preg_match('/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|svg|gif)$/i', $valor)) {
-                $_SESSION['flash_error'] = 'El nombre del salvapantallas debe ser un archivo de imagen válido (ej: salvapantallas.jpg, fondo.png o salvapantallas.svg).';
+            $valor = trim(str_replace('\\', '/', $valor));
+            if (!ProjectorMediaService::isValidScreensaverValue($valor)) {
+                $_SESSION['flash_error'] = 'El salvapantallas debe ser una imagen o video válido (JPG, PNG, WEBP, GIF, SVG, MP4 o WEBM).';
                 $this->redirect($redirectUrl);
             }
         }
 
         $applyAll = Auth::isSuperAdmin()
             && $scopeChurchId === null
+            && !$isSuperPersonalScope
             && (string) ($_POST['apply_all'] ?? '') === '1';
 
         try {
@@ -144,14 +198,14 @@ final class SettingsController extends Controller
                 );
                 (new UserRepository())->incrementChanges((int) Auth::id());
 
-                Logger::info('Parámetro actualizado para todas las iglesias', [
+                Logger::info('Parámetro actualizado para todas las iglesias y espacio personal', [
                     'clave'                 => $clave,
                     'valor'                 => $valor,
                     'iglesias_actualizadas' => $updatedCount,
                     'admin_id'              => Auth::id(),
                 ]);
 
-                $_SESSION['flash_success'] = "Parámetro '{$clave}' actualizado para todas las iglesias ({$updatedCount}).";
+                $_SESSION['flash_success'] = "Parámetro '{$clave}' actualizado para todas las iglesias ({$updatedCount}) y el Espacio Personal.";
             } else {
                 $repo->updateValue($paramId, $valor, (int) Auth::id(), $scopeChurchId);
                 (new UserRepository())->incrementChanges((int) Auth::id());
@@ -176,15 +230,189 @@ final class SettingsController extends Controller
         $this->redirect($redirectUrl);
     }
 
-    public function importJs(): void
+    public function uploadScreensaver(): void
+    {
+        Auth::requireRole(['Administrador']);
+
+        $scopeChurchId        = Auth::activeChurchId();
+        $isSuperPersonalScope = Auth::isSuperPersonalScope();
+        $rawTarget            = trim((string) ($_POST['param_church_id'] ?? ''));
+
+        $targetChurchId = $scopeChurchId;
+        $personalUserId = $scopeChurchId === null ? Auth::personalOwnerId() : null;
+        $redirectUrl    = '/configuraciones';
+
+        if (Auth::isSuperAdmin() && $scopeChurchId === null && !$isSuperPersonalScope) {
+            if ($rawTarget === 'personal') {
+                $targetChurchId = null;
+                $personalUserId = null;
+                $redirectUrl    = '/configuraciones?param_church_id=personal';
+            } elseif (ctype_digit($rawTarget) && (int) $rawTarget > 0) {
+                $targetChurchId = (int) $rawTarget;
+                $personalUserId = null;
+                $redirectUrl    = '/configuraciones?param_church_id=' . $targetChurchId;
+            }
+        }
+
+        try {
+            $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+            $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+
+            $item = ProjectorMediaService::upload(
+                ProjectorMediaService::CATEGORY_SCREENSAVERS,
+                $_FILES['screensaver_file'] ?? [],
+                $targetChurchId,
+                $personalUserId,
+                $baseUrl,
+                Auth::isSuperAdmin()
+            );
+
+            (new ParameterRepository())->updateValueByKey(
+                'PROYECTOR_SALVAPANTALLAS',
+                $item['value'],
+                (int) Auth::id(),
+                $targetChurchId
+            );
+            (new UserRepository())->incrementChanges((int) Auth::id());
+
+            Logger::info('Salvapantallas subido desde Configuración', [
+                'value'      => $item['value'],
+                'type'       => $item['type'],
+                'id_iglesia' => $targetChurchId,
+                'admin_id'   => Auth::id(),
+            ]);
+
+            $_SESSION['flash_success'] = 'Salvapantallas subido y activado correctamente.';
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        } catch (Throwable $e) {
+            Logger::error('Error al subir salvapantallas desde Configuración', ['error' => $e->getMessage()]);
+            $_SESSION['flash_error'] = 'No se pudo subir el archivo de salvapantallas.';
+        }
+
+        $this->redirect($redirectUrl);
+    }
+
+    public function uploadGlobalMedia(): void
     {
         Auth::requireSuperAdmin();
+
+        $files = $_FILES['media_files'] ?? [];
+        if (empty($files) || empty($files['name'])) {
+            $_SESSION['flash_error'] = 'Selecciona al menos una imagen o video para subir.';
+            $this->redirect('/configuraciones');
+        }
+
+        $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+        $baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+
+        $entries = [];
+        if (is_array($files['name'])) {
+            $total = count($files['name']);
+            for ($i = 0; $i < $total; $i++) {
+                $entries[] = [
+                    'name'     => $files['name'][$i] ?? '',
+                    'type'     => $files['type'][$i] ?? '',
+                    'tmp_name' => $files['tmp_name'][$i] ?? '',
+                    'error'    => $files['error'][$i] ?? UPLOAD_ERR_NO_FILE,
+                    'size'     => $files['size'][$i] ?? 0,
+                ];
+            }
+        } else {
+            $entries[] = $files;
+        }
+
+        $uploaded = 0;
+        $errors   = [];
+        foreach ($entries as $entry) {
+            try {
+                ProjectorMediaService::uploadGlobal($entry, $baseUrl);
+                $uploaded++;
+            } catch (RuntimeException $e) {
+                $fname    = (string) ($entry['name'] ?? 'archivo');
+                $errors[] = "{$fname}: " . $e->getMessage();
+            } catch (Throwable $e) {
+                Logger::error('Error subiendo medio global', ['error' => $e->getMessage()]);
+                $errors[] = 'Error interno al subir un archivo.';
+            }
+        }
+
+        if ($uploaded > 0) {
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin subió archivos globales de proyección', [
+                'cantidad' => $uploaded,
+                'admin_id' => Auth::id(),
+            ]);
+            $_SESSION['flash_success'] = $uploaded === 1
+                ? 'Archivo por defecto subido correctamente (disponible para todas las iglesias y cuentas).'
+                : "Se subieron {$uploaded} archivos por defecto correctamente.";
+        }
+        if (!empty($errors)) {
+            $_SESSION['flash_error'] = implode(' | ', $errors);
+        }
+
+        $this->redirect('/configuraciones');
+    }
+
+    public function deleteAnyMedia(): void
+    {
+        Auth::requireSuperAdmin();
+
+        $relPath        = trim((string) ($_POST['rel_path'] ?? ''));
+        $activeChurchId = Auth::activeChurchId();
+        $isPersonalView = Auth::isSuperPersonalScope();
+
+        try {
+            if ($activeChurchId !== null && $activeChurchId > 0) {
+                $allowedPattern = '/^uploads\/(fondos|salvapantallas)\/iglesia_' . $activeChurchId . '\//';
+                if (preg_match($allowedPattern, $relPath) !== 1) {
+                    throw new RuntimeException('En vista por iglesia solo puedes eliminar archivos de la iglesia actual. Cambia a Vista Global para eliminar otros.');
+                }
+            } elseif ($isPersonalView) {
+                if (preg_match('/^uploads\/(fondos|salvapantallas)\/personal_/', $relPath) !== 1) {
+                    throw new RuntimeException('En vista personal solo puedes eliminar archivos de espacios personales. Cambia a Vista Global para eliminar otros.');
+                }
+            }
+
+            $deleted = ProjectorMediaService::deleteAnyByRelPath($relPath);
+            if (preg_match('/^uploads\/salvapantallas\/iglesia_(\d+)\//', $deleted, $m) === 1) {
+                $targetChurchId = (int) $m[1];
+                $paramRepo      = new ParameterRepository();
+                $current        = trim((string) $paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg', $targetChurchId));
+                if ($current === $deleted) {
+                    $paramRepo->updateValueByKey('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg', (int) Auth::id(), $targetChurchId);
+                }
+            }
+
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin eliminó archivo multimedia', [
+                'rel_path' => $deleted,
+                'admin_id' => Auth::id(),
+            ]);
+            $_SESSION['flash_success'] = 'Archivo eliminado correctamente.';
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        } catch (Throwable $e) {
+            Logger::error('Error eliminando archivo multimedia', ['error' => $e->getMessage()]);
+            $_SESSION['flash_error'] = 'No se pudo eliminar el archivo.';
+        }
+
+        $this->redirect('/configuraciones');
+    }
+
+    public function importJs(): void
+    {
+        Auth::forbidSuperAdmin();
+        Auth::requireRole(['Administrador']);
 
         $duplicateMode = (string) ($_POST['duplicate_mode'] ?? 'skip');
         $uploadedFile  = $_FILES['js_file'] ?? [];
 
         try {
             $churchId = Auth::resolveChurchIdForWrite((int) ($_POST['id_iglesia'] ?? 0));
+            if ($churchId === null) {
+                throw new RuntimeException('Debes seleccionar una iglesia destino para importar canciones.');
+            }
             $service  = new SongImportService();
             $stats    = $service->importFromUploadedFile($uploadedFile, $duplicateMode, (int) Auth::id(), $churchId);
 

@@ -15,9 +15,10 @@ $canDelete        = $isEdit && $canEditRole && ($isAdmin || $isOwner || (int) ($
 $currentToneId   = (int) ($song['id_tono'] ?? 0);
 $maxChars        = (int) ($maxCharsPerLine ?? 45);
 $projectorConfig = $projectorConfig ?? [
-    'bg_color'   => '#0f172a',
-    'text_color' => '#f8fafc',
-    'font_size'  => 68,
+    'bg_color'     => '#0f172a',
+    'text_color'   => '#f8fafc',
+    'accent_color' => '#fbbf24',
+    'font_size'    => 68,
 ];
 
 // Helper local para agrupar por letra inicial (saltando signos y normalizando tildes)
@@ -723,6 +724,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                 <li><strong>Títulos siempre entre corchetes:</strong> escribe <code>[VERSO 1]</code>, <code>[CORO]</code>, <code>[PUENTE]</code> o <code>[PRE-CORO]</code> en la primera línea de la diapositiva, o selecciona el texto y usa el botón <strong>Título</strong>.</li>
                                 <li><strong>Repeticiones y formato rápido:</strong> rodea frases repetidas con <code>/ /</code> usando <strong>Repetir</strong>, quita barras con <strong>Quitar repetición</strong> o pasa texto a minúsculas con <strong>Transformar a minúscula</strong><span class="d-none d-lg-inline"> (también disponibles con clic derecho)</span>.</li>
                                 <li class="d-none d-lg-list-item"><strong>Vista Previa interactiva:</strong> a la derecha puedes escribir directamente en cada diapositiva, agregar nuevas con <strong>+</strong>, eliminarlas o arrastrarlas para cambiar su orden.</li>
+                                <li><strong>Tiempo automático (opcional):</strong> indica los segundos por diapositiva en el cuadro de cada tarjeta de Vista Previa o en la etiqueta, por ejemplo <code>[CORO | 12s]</code> o <code>[12s]</code>.</li>
                                 <?php if ($maxChars > 0): ?>
                                     <li><strong>Límite por línea:</strong> procura no superar los <strong><?= $maxChars ?> caracteres por línea</strong> para que el texto se lea nítido en el proyector.</li>
                                 <?php endif; ?>
@@ -753,6 +755,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                 <li><strong>Solo muestra su contenido:</strong> al proyectar una Nota <strong>no se agrega portada inicial ni diapositiva de FIN</strong>; se proyecta directamente el texto que escribas.</li>
                                 <li><strong>Divide mensajes largos:</strong> deja <strong>una línea vacía</strong> (presiona <kbd>Enter</kbd> dos veces) para crear otra diapositiva. Usa idealmente <strong>2 a 6 líneas</strong> por pantalla para que se lea claro.</li>
                                 <li><strong>Encabezado opcional:</strong> puedes destacar un título arriba entre corchetes (ej. <code>[AVISO]</code>, <code>[RECORDATORIO]</code>) con el botón <strong>Título</strong><span class="d-none d-lg-inline"> y revisarlo en la <strong>Vista Previa</strong> a la derecha antes de guardar</span>.</li>
+                                <li><strong>Tiempo automático (opcional):</strong> puedes asignar segundos por pantalla (ej. <code>[AVISO | 10s]</code> o <code>[10s]</code>) para proyectar avisos en ciclo automático.</li>
                             </ol>
                         </div>
                         <div class="col-md-5">
@@ -778,6 +781,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                         <li><strong>Alabanza nueva:</strong> presiona <strong>Alabanza nueva</strong> para incluir una canción que solo vivirá dentro de este Mix.</li>
                         <li><strong>Formato rápido:</strong> deja <strong>una línea vacía</strong> (<kbd>Enter</kbd> dos veces) para separar diapositivas y usa los botones superiores de <strong>Título</strong>, <strong>Repetir</strong>, <strong>Quitar repetición</strong> o <strong>Transformar a minúscula</strong><span class="d-none d-lg-inline"> (también disponibles con clic derecho)</span>.</li>
                         <li class="d-none d-lg-list-item"><strong>Vista Previa interactiva:</strong> a la derecha puedes escribir directamente en cualquier diapositiva del Mix, agregar nuevas con <strong>+</strong>, eliminarlas o arrastrarlas para reordenarlas.</li>
+                        <li><strong>Tiempo automático (opcional):</strong> asigna segundos a cada diapositiva desde el cuadro de la Vista Previa o con etiquetas como <code>[CORO | 12s]</code> o <code>[12s]</code>.</li>
                     </ol>
                 </div>
             </div>
@@ -1921,10 +1925,15 @@ $draftOwnerLabel = $draftOwnerName !== ''
             const raw = localStorage.getItem('himnario_projector_prefs_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>');
             if (raw) saved = JSON.parse(raw);
         } catch {}
-        const bg   = saved?.bg_color || projectorConfig.bg_color || '#0f172a';
-        const text = saved?.text_color || projectorConfig.text_color || '#f8fafc';
-        const font = Number(saved?.font_size) || Number(projectorConfig.font_size) || 68;
-        return { bg, text, font };
+        const bg     = saved?.bg_color || projectorConfig.bg_color || '#0f172a';
+        const text   = saved?.text_color || projectorConfig.text_color || '#f8fafc';
+        const accent = (saved?.accent_color && /^#[0-9a-f]{6}$/i.test(saved.accent_color))
+            ? saved.accent_color
+            : ((projectorConfig.accent_color && /^#[0-9a-f]{6}$/i.test(projectorConfig.accent_color))
+                ? projectorConfig.accent_color
+                : computePreviewAccent(bg));
+        const font   = Number(saved?.font_size) || Number(projectorConfig.font_size) || 68;
+        return { bg, text, accent, font };
     }
 
     function computePreviewAccent(bgHex) {
@@ -1941,21 +1950,77 @@ $draftOwnerLabel = $draftOwnerName !== ''
         return escapeHtml(text).replace(/(\/+)/g, '<span class="stage-slash">$1</span>');
     }
 
+    function parseSlideHeaderTag(inner) {
+        const trimmed = String(inner || '').trim();
+        if (trimmed === '') return { section: '', duration: null };
+        const pureMatch = trimmed.match(/^(\d{1,4})\s*s$/i);
+        if (pureMatch) {
+            const secs = parseInt(pureMatch[1], 10);
+            return { section: '', duration: (secs >= 1 && secs <= 3600) ? secs : null };
+        }
+        const pipeMatch = trimmed.match(/^(.+?)\s*\|\s*(\d{1,4})\s*s$/i);
+        if (pipeMatch) {
+            const secs = parseInt(pipeMatch[2], 10);
+            return {
+                section: pipeMatch[1].trim().toUpperCase(),
+                duration: (secs >= 1 && secs <= 3600) ? secs : null,
+            };
+        }
+        return { section: trimmed.toUpperCase(), duration: null };
+    }
+
+    function applyDurationToBlockRaw(rawBlock, newDuration) {
+        const normalized = String(rawBlock || '').replace(/\r\n?/g, '\n');
+        const rawLines   = normalized.split('\n');
+        const cleanDur   = (newDuration !== null && newDuration !== '' && Number.isFinite(Number(newDuration)))
+            ? Math.min(3600, Math.max(0, Math.round(Number(newDuration))))
+            : 0;
+        const effectiveDur = cleanDur >= 1 ? cleanDur : null;
+
+        let section   = '';
+        let bodyLines = rawLines;
+        if (rawLines.length > 0) {
+            const secMatch = rawLines[0].trim().match(/^\[(.+)\]$/);
+            if (secMatch) {
+                section   = parseSlideHeaderTag(secMatch[1]).section;
+                bodyLines = rawLines.slice(1);
+            }
+        }
+
+        let headerLine = '';
+        if (section !== '' && effectiveDur !== null) {
+            headerLine = `[${section} | ${effectiveDur}s]`;
+        } else if (section !== '') {
+            headerLine = `[${section}]`;
+        } else if (effectiveDur !== null) {
+            headerLine = `[${effectiveDur}s]`;
+        }
+
+        if (headerLine !== '') {
+            return bodyLines.length > 0 ? `${headerLine}\n${bodyLines.join('\n')}` : headerLine;
+        }
+        return bodyLines.join('\n');
+    }
+
     function parseSingleSlideBlock(rawBlock) {
         const normalized = String(rawBlock || '').replace(/\r\n?/g, '\n');
         const rawLines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
         let section = '';
+        let duration = null;
         const lines = [...rawLines];
         if (lines.length > 0) {
             const secMatch = lines[0].match(/^\[(.+)\]$/);
             if (secMatch) {
-                section = secMatch[1].trim().toUpperCase();
+                const parsedTag = parseSlideHeaderTag(secMatch[1]);
+                section  = parsedTag.section;
+                duration = parsedTag.duration;
                 lines.shift();
             }
         }
         return {
             raw: normalized,
             section,
+            duration,
             lines,
             text: lines.join('\n'),
         };
@@ -1972,14 +2037,17 @@ $draftOwnerLabel = $draftOwnerName !== ''
             const rawLines = match[0].split('\n').map(l => l.trim()).filter(Boolean);
             if (rawLines.length === 0) continue;
             let section = '';
+            let duration = null;
             const lines = [...rawLines];
             const secMatch = lines[0].match(/^\[(.+)\]$/);
             if (secMatch) {
-                section = secMatch[1].trim().toUpperCase();
+                const parsedTag = parseSlideHeaderTag(secMatch[1]);
+                section  = parsedTag.section;
+                duration = parsedTag.duration;
                 lines.shift();
             }
-            if (lines.length === 0 && section === '') continue;
-            blocks.push({ start, end, raw: rawLines.join('\n'), section, lines, text: lines.join('\n') });
+            if (lines.length === 0 && section === '' && duration === null) continue;
+            blocks.push({ start, end, raw: rawLines.join('\n'), section, duration, lines, text: lines.join('\n') });
         }
         return blocks;
     }
@@ -2471,7 +2539,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
         }
 
         const styleCfg = getPreviewStyleConfig();
-        const accent   = computePreviewAccent(styleCfg.bg);
+        const accent   = styleCfg.accent || computePreviewAccent(styleCfg.bg);
 
         updatePreviewCountBadge();
         liveSlidesGrid.innerHTML = '';
@@ -2517,34 +2585,102 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             <span class="hm-preview-drag-handle" title="Arrastra para reordenar"><i class="bi bi-grip-vertical"></i></span>
                             <span class="fw-semibold text-truncate hm-preview-meta-label">${metaLabel}</span>
                         </div>
-                        <button type="button" class="hm-preview-delete-btn" title="Eliminar diapositiva" aria-label="Eliminar diapositiva">
-                            <i class="bi bi-trash"></i>
-                        </button>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <label class="hm-preview-time-wrap" title="Tiempo automático en segundos (vacío = usar tiempo por defecto)">
+                                <i class="bi bi-stopwatch"></i>
+                                <input type="number"
+                                       class="hm-preview-time-input"
+                                       min="0"
+                                       max="3600"
+                                       step="1"
+                                       inputmode="numeric"
+                                       placeholder="—"
+                                       aria-label="Segundos para diapositiva ${idx + 1}"
+                                       value="${block.duration ? String(block.duration) : ''}">
+                                <span class="hm-preview-time-unit">s</span>
+                            </label>
+                            <button type="button" class="hm-preview-delete-btn" title="Eliminar diapositiva" aria-label="Eliminar diapositiva">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
                     </div>
                 `;
 
                 const stageEl     = card.querySelector('.hm-preview-stage');
                 const lyricsEl    = card.querySelector('.hm-preview-lyrics');
                 const metaLabelEl = card.querySelector('.hm-preview-meta-label');
+                const timeWrapEl  = card.querySelector('.hm-preview-time-wrap');
+                const timeInput   = card.querySelector('.hm-preview-time-input');
                 const deleteBtn   = card.querySelector('.hm-preview-delete-btn');
 
                 const applyInlineSlideEdit = (nextRaw, nextCaret) => {
                     const sanitized = String(nextRaw || '').replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n');
                     const parsed = parseSingleSlideBlock(sanitized);
-                    block.raw     = sanitized;
-                    block.section = parsed.section;
-                    block.lines   = parsed.lines;
-                    block.text    = parsed.text;
-                    block.isBlank = sanitized.trim() === '';
+                    block.raw      = sanitized;
+                    block.section  = parsed.section;
+                    block.duration = parsed.duration;
+                    block.lines    = parsed.lines;
+                    block.text     = parsed.text;
+                    block.isBlank  = sanitized.trim() === '';
 
                     lyricsEl.innerHTML = formatEditableSlideHtml(sanitized);
                     setCaretOffset(lyricsEl, Math.min(nextCaret, sanitized.length));
                     if (metaLabelEl) {
                         metaLabelEl.innerHTML = buildSlideMetaLabelHtml(block, idx);
                     }
+                    if (timeInput && document.activeElement !== timeInput) {
+                        timeInput.value = parsed.duration ? String(parsed.duration) : '';
+                    }
                     fitPreviewSlideCard(card, styleCfg.font);
                     syncPreviewBlocksToTextarea();
                 };
+
+                if (timeWrapEl && timeInput) {
+                    ['click', 'mousedown', 'dragstart'].forEach(evName => {
+                        timeWrapEl.addEventListener(evName, (e) => e.stopPropagation());
+                    });
+                    timeInput.addEventListener('focus', () => {
+                        card.draggable = false;
+                        timeInput.select();
+                    });
+                    timeInput.addEventListener('blur', () => {
+                        card.draggable = true;
+                        const v = parseInt(timeInput.value.trim(), 10);
+                        if (Number.isNaN(v) || v <= 0) {
+                            timeInput.value = '';
+                        }
+                    });
+                    timeInput.addEventListener('keydown', (e) => {
+                        if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
+                            e.preventDefault();
+                        }
+                    });
+                    timeInput.addEventListener('input', () => {
+                        const rawVal = timeInput.value.trim();
+                        let parsedDur = rawVal === '' ? null : parseInt(rawVal, 10);
+                        if (parsedDur !== null && (Number.isNaN(parsedDur) || parsedDur <= 0)) {
+                            parsedDur = null;
+                        } else if (parsedDur !== null && parsedDur > 3600) {
+                            parsedDur = 3600;
+                            timeInput.value = '3600';
+                        }
+                        const nextRaw = applyDurationToBlockRaw(block.raw, parsedDur);
+                        const parsed  = parseSingleSlideBlock(nextRaw);
+                        block.raw      = nextRaw;
+                        block.section  = parsed.section;
+                        block.duration = parsed.duration;
+                        block.lines    = parsed.lines;
+                        block.text     = parsed.text;
+                        block.isBlank  = nextRaw.trim() === '';
+                        lyricsEl.innerHTML = formatEditableSlideHtml(nextRaw);
+                        if (metaLabelEl) {
+                            metaLabelEl.innerHTML = buildSlideMetaLabelHtml(block, idx);
+                        }
+                        fitPreviewSlideCard(card, styleCfg.font);
+                        syncPreviewBlocksToTextarea();
+                        scheduleTypingHistorySnapshot();
+                    });
+                }
 
                 stageEl.addEventListener('click', (e) => {
                     if (e.target === stageEl) {

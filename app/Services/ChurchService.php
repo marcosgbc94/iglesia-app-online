@@ -49,10 +49,6 @@ final class ChurchService
             if ($ownChurchId === null || $ownChurchId <= 0) {
                 throw new RuntimeException('No tienes una iglesia asignada para editar.');
             }
-            $ownChurch = $this->repo->findById($ownChurchId);
-            if ($ownChurch !== null && (int) ($ownChurch['es_sistema'] ?? 0) === 1) {
-                throw new RuntimeException('Solo el Super Administrador puede modificar el espacio general "Sin iglesia".');
-            }
             $data['activo'] = 1; // Un administrador de iglesia no puede desactivar su propia iglesia
             $this->repo->update($ownChurchId, $data, $userId);
             if (isset($_SESSION['user']['id_iglesia']) && (int) $_SESSION['user']['id_iglesia'] === $ownChurchId) {
@@ -75,10 +71,7 @@ final class ChurchService
             if ($existing === null) {
                 throw new RuntimeException('La iglesia indicada no existe.');
             }
-            if ((int) ($existing['es_sistema'] ?? 0) === 1) {
-                // La iglesia especial del sistema siempre debe permanecer activa
-                $data['activo'] = 1;
-            } elseif ((int) $data['activo'] === 0 && (int) $existing['activo'] === 1 && $this->repo->countActive() <= 1) {
+            if ((int) $data['activo'] === 0 && (int) $existing['activo'] === 1 && $this->repo->countActive() <= 1) {
                 throw new RuntimeException('No puedes desactivar la única iglesia activa del sistema.');
             }
             $this->repo->update($targetId, $data, $userId);
@@ -117,10 +110,6 @@ final class ChurchService
         $existing = $this->repo->findById($id);
         if ($existing === null) {
             throw new RuntimeException('La iglesia indicada no existe.');
-        }
-
-        if ((int) ($existing['es_sistema'] ?? 0) === 1) {
-            throw new RuntimeException('La iglesia especial "Sin iglesia" es del sistema y no se puede eliminar.');
         }
 
         if ((int) $existing['activo'] === 1 && $this->repo->countActive() <= 1) {

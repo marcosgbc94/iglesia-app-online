@@ -13,20 +13,37 @@ final class ParameterRepository
 {
     public const DEFAULTS = [
         'MAX_CARACTERES_LINEA'    => ['45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)'],
-        'PROYECTOR_BG_COLOR'      => ['#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)'],
-        'PROYECTOR_TEXT_COLOR'    => ['#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)'],
-        'HIMNARIO_FONT_SIZE'      => ['68', 'Tamaño base de letra (px) en el visor local del Himnario'],
+        'PROYECTOR_BG_COLOR'         => ['#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)'],
+        'PROYECTOR_TEXT_COLOR'       => ['#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)'],
+        'PROYECTOR_TEXT_TITLE_COLOR' => ['#fbbf24', 'Color de títulos y secciones por defecto del proyector de diapositivas (hexadecimal)'],
+        'HIMNARIO_FONT_SIZE'         => ['68', 'Tamaño base de letra (px) en el visor local del Himnario'],
         'BIBLIA_FONT_SIZE'        => ['52', 'Tamaño base de letra (px) en el visor local de Biblia'],
         'BIBLIA_MAX_LECTURAS'     => ['10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'],
         'PROYECTOR_FONT_SIZE'     => ['68', 'Tamaño base de letra (px) en el proyector (visor externo)'],
-        'PROYECTOR_SALVAPANTALLAS'=> ['salvapantallas.svg', 'Nombre del archivo de imagen en public/assets/img/ para el salvapantallas del proyector externo'],
+        'PROYECTOR_SALVAPANTALLAS'=> ['salvapantallas.svg', 'Imagen o video corto para el salvapantallas del proyector externo (public/assets/img/ o subido)'],
     ];
 
+    private static bool $nullableChecked = false;
     private PDO $db;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
+    }
+
+    private function ensureNullableChurchId(): void
+    {
+        if (self::$nullableChecked) {
+            return;
+        }
+        self::$nullableChecked = true;
+        try {
+            $col = $this->db->query("SHOW COLUMNS FROM `parametro` LIKE 'id_iglesia'")->fetch();
+            if ($col !== false && strtoupper((string) ($col['Null'] ?? 'NO')) === 'NO') {
+                $this->db->exec('ALTER TABLE `parametro` MODIFY COLUMN `id_iglesia` INT DEFAULT NULL');
+            }
+        } catch (Throwable) {
+        }
     }
 
     private function resolveReadChurchId(?int $churchId): ?int
@@ -51,12 +68,28 @@ final class ParameterRepository
                 $stmt->execute(['church_id' => $cid]);
                 $rows = $stmt->fetchAll();
             } else {
-                $sql = 'SELECT p.id, p.id_iglesia, i.nombre AS iglesia_nombre, p.clave, p.valor, p.descripcion, p.fecha_mod
+                $sql = 'SELECT p.id, p.id_iglesia, COALESCE(i.nombre, \'Espacio Personal\') AS iglesia_nombre, p.clave, p.valor, p.descripcion, p.fecha_mod
                         FROM parametro p
                         LEFT JOIN iglesia i ON i.id = p.id_iglesia
                         WHERE p.activo = 1 AND p.vigencia = 1';
                 $rows = $this->db->query($sql)->fetchAll();
             }
+
+            return $this->sortParametersCanonically($rows);
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    public function findAllPersonal(): array
+    {
+        try {
+            $this->ensureDefaultsForPersonal();
+            $rows = $this->db->query(
+                'SELECT p.id, p.id_iglesia, \'Espacio Personal\' AS iglesia_nombre, p.clave, p.valor, p.descripcion, p.fecha_mod
+                 FROM parametro p
+                 WHERE p.activo = 1 AND p.vigencia = 1 AND p.id_iglesia IS NULL'
+            )->fetchAll();
 
             return $this->sortParametersCanonically($rows);
         } catch (Throwable) {
@@ -134,16 +167,52 @@ final class ParameterRepository
         $stmt->execute($params);
     }
 
+    public function updateValueByKey(string $key, string $value, int $userId, ?int $churchId = null): void
+    {
+        $defaultMeta = self::DEFAULTS[$key] ?? [$value, ''];
+        $this->ensureDefault($key, (string) $defaultMeta[0], (string) $defaultMeta[1], $churchId);
+
+        if ($churchId !== null && $churchId > 0) {
+            $stmt = $this->db->prepare(
+                'UPDATE parametro
+                 SET valor = :valor,
+                     fecha_mod = NOW(),
+                     usuario_mod = :usuario_mod
+                 WHERE clave = :clave AND id_iglesia = :church_id AND vigencia = 1'
+            );
+            $stmt->execute([
+                'valor'       => $value,
+                'usuario_mod' => $userId,
+                'clave'       => $key,
+                'church_id'   => $churchId,
+            ]);
+            return;
+        }
+
+        $stmt = $this->db->prepare(
+            'UPDATE parametro
+             SET valor = :valor,
+                 fecha_mod = NOW(),
+                 usuario_mod = :usuario_mod
+             WHERE clave = :clave AND id_iglesia IS NULL AND vigencia = 1'
+        );
+        $stmt->execute([
+            'valor'       => $value,
+            'usuario_mod' => $userId,
+            'clave'       => $key,
+        ]);
+    }
+
     /**
-     * Actualiza (o crea si faltaba) un parámetro con el mismo valor en todas las iglesias vigentes.
+     * Actualiza (o crea si faltaba) un parámetro con el mismo valor en todas las iglesias vigentes
+     * y en la configuración por defecto del Espacio Personal (id_iglesia IS NULL).
      * Retorna la cantidad de iglesias actualizadas.
      */
     public function updateValueForAllChurches(string $key, string $value, int $userId, ?string $description = null): int
     {
+        $this->ensureNullableChurchId();
+
         $churchIds = $this->db->query('SELECT id FROM iglesia WHERE vigencia = 1')->fetchAll(PDO::FETCH_COLUMN);
-        if (empty($churchIds)) {
-            return 0;
-        }
 
         $desc = $description !== null && trim($description) !== ''
             ? $description
@@ -193,12 +262,53 @@ final class ParameterRepository
             $updated++;
         }
 
+        // Actualizar o crear también el parámetro del Espacio Personal (id_iglesia IS NULL)
+        try {
+            $checkPersonal = $this->db->prepare(
+                'SELECT id FROM parametro WHERE id_iglesia IS NULL AND clave = :clave LIMIT 1'
+            );
+            $checkPersonal->execute(['clave' => $key]);
+            $personalId = $checkPersonal->fetchColumn();
+            if ($personalId !== false) {
+                $updateStmt->execute([
+                    'valor'       => $value,
+                    'usuario_mod' => $userId,
+                    'id'          => (int) $personalId,
+                ]);
+            } else {
+                $insertPersonal = $this->db->prepare(
+                    'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
+                     VALUES (NULL, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
+                );
+                $insertPersonal->execute([
+                    'clave'       => $key,
+                    'valor'       => $value,
+                    'descripcion' => $desc,
+                    'usuario_cre' => $userId,
+                    'usuario_mod' => $userId,
+                ]);
+            }
+        } catch (Throwable) {
+        }
+
         return $updated;
     }
 
     public function getValue(string $key, ?string $default = null, ?int $churchId = null): ?string
     {
         try {
+            if ($churchId === null && Auth::isPersonal()) {
+                $stmt = $this->db->prepare(
+                    'SELECT valor FROM parametro WHERE id_iglesia IS NULL AND clave = :clave AND activo = 1 AND vigencia = 1 LIMIT 1'
+                );
+                $stmt->execute(['clave' => $key]);
+                $value = $stmt->fetchColumn();
+                if ($value !== false) {
+                    return (string) $value;
+                }
+                return $default;
+            }
+
             $cid = $this->resolveReadChurchId($churchId);
             if ($cid !== null) {
                 $stmt = $this->db->prepare(
@@ -270,6 +380,31 @@ final class ParameterRepository
         }
         foreach (self::DEFAULTS as $key => [$val, $desc]) {
             $this->ensureDefault($key, $val, $desc, $churchId);
+        }
+    }
+
+    public function ensureDefaultsForPersonal(): void
+    {
+        $this->ensureNullableChurchId();
+        try {
+            $checkStmt = $this->db->prepare(
+                'SELECT id FROM parametro WHERE id_iglesia IS NULL AND clave = :clave LIMIT 1'
+            );
+            $insertStmt = $this->db->prepare(
+                'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, activo, vigencia)
+                 VALUES (NULL, :clave, :valor, :descripcion, 1, 1)'
+            );
+            foreach (self::DEFAULTS as $key => [$val, $desc]) {
+                $checkStmt->execute(['clave' => $key]);
+                if ($checkStmt->fetchColumn() === false) {
+                    $insertStmt->execute([
+                        'clave'       => $key,
+                        'valor'       => $val,
+                        'descripcion' => $desc,
+                    ]);
+                }
+            }
+        } catch (Throwable) {
         }
     }
 }

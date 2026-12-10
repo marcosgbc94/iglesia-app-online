@@ -10,6 +10,7 @@ use PDO;
 final class UserRepository
 {
     private static bool $activityColumnsChecked = false;
+    private static bool $personalRoleChecked = false;
     private PDO $db;
 
     public function __construct()
@@ -63,9 +64,32 @@ final class UserRepository
         return $user !== false ? $user : null;
     }
 
-    public function findAll(?int $churchId = null): array
+    public function findAll(?int $churchId = null, bool $onlyPersonal = false): array
     {
         $this->ensureActivityColumns();
+
+        if ($onlyPersonal) {
+            $sql = 'SELECT
+                        u.id,
+                        u.usuario,
+                        u.nombres,
+                        u.paterno,
+                        u.materno,
+                        u.activo,
+                        u.ingresos,
+                        u.cambios,
+                        u.ultimo_ingreso,
+                        \'Personal\' AS rol_nombre,
+                        MAX(up.activo) AS perfil_activo
+                    FROM usuario u
+                    INNER JOIN usuario_perfil up ON up.id_usuario = u.id AND up.vigencia = 1
+                    INNER JOIN rol r ON r.id = up.id_rol AND r.vigencia = 1 AND r.ambito = \'PERSONAL\'
+                    WHERE u.vigencia = 1
+                    GROUP BY u.id, u.usuario, u.nombres, u.paterno, u.materno, u.activo, u.ingresos, u.cambios, u.ultimo_ingreso
+                    ORDER BY (u.ultimo_ingreso IS NULL) ASC, u.ultimo_ingreso DESC, u.usuario ASC';
+
+            return $this->db->query($sql)->fetchAll();
+        }
 
         if ($churchId !== null) {
             $sql = 'SELECT
@@ -106,15 +130,17 @@ final class UserRepository
                         GROUP_CONCAT(
                             DISTINCT CASE
                                 WHEN r.ambito = \'GLOBAL\' THEN r.nombre
+                                WHEN r.ambito = \'PERSONAL\' THEN \'Personal\'
                                 ELSE CONCAT(r.nombre, \' · \', COALESCE(i.nombre, \'Iglesia\'))
                             END
-                            ORDER BY (r.ambito = \'GLOBAL\') DESC, i.nombre ASC, r.id ASC
+                            ORDER BY (r.ambito = \'GLOBAL\') DESC, (r.ambito = \'PERSONAL\') DESC, i.nombre ASC, r.id ASC
                             SEPARATOR "||"
                         ),
                         \'\'
                     ) AS profiles_summary,
                     COALESCE(GROUP_CONCAT(DISTINCT up.id_iglesia ORDER BY up.id_iglesia ASC SEPARATOR ","), \'\') AS church_ids_csv,
                     MAX(CASE WHEN r.ambito = \'GLOBAL\' THEN 1 ELSE 0 END) AS has_global_profile,
+                    MAX(CASE WHEN r.ambito = \'PERSONAL\' THEN 1 ELSE 0 END) AS has_personal_profile,
                     COUNT(DISTINCT CASE WHEN up.activo = 1 THEN up.id END) AS active_profiles_count
                 FROM usuario u
                 LEFT JOIN usuario_perfil up ON up.id_usuario = u.id AND up.vigencia = 1
@@ -189,15 +215,36 @@ final class UserRepository
         }
     }
 
+    private function ensurePersonalRole(): void
+    {
+        if (self::$personalRoleChecked) {
+            return;
+        }
+        self::$personalRoleChecked = true;
+        try {
+            $exists = $this->db->query(
+                "SELECT id FROM rol WHERE ambito = 'PERSONAL' AND vigencia = 1 LIMIT 1"
+            )->fetch();
+            if ($exists === false) {
+                $this->db->exec(
+                    "INSERT INTO rol (nombre, ambito, activo, vigencia) VALUES ('Personal', 'PERSONAL', 1, 1)"
+                );
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     public function getActiveRoles(?string $scope = null): array
     {
+        $this->ensurePersonalRole();
+
         $sql    = 'SELECT id, nombre, ambito FROM rol WHERE activo = 1 AND vigencia = 1';
         $params = [];
-        if ($scope !== null && in_array(strtoupper($scope), ['GLOBAL', 'IGLESIA'], true)) {
+        if ($scope !== null && in_array(strtoupper($scope), ['GLOBAL', 'PERSONAL', 'IGLESIA'], true)) {
             $sql .= ' AND ambito = :ambito';
             $params['ambito'] = strtoupper($scope);
         }
-        $sql .= ' ORDER BY (ambito = \'GLOBAL\') DESC, id ASC';
+        $sql .= ' ORDER BY (ambito = \'GLOBAL\') DESC, (ambito = \'PERSONAL\') DESC, id ASC';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
@@ -331,7 +378,7 @@ final class UserRepository
         return (int) $this->db->lastInsertId();
     }
 
-    public function findChangesByUser(int $userId, ?int $churchId = null): array
+    public function findChangesByUser(int $userId, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
         if ($userId <= 0) {
             return [];
@@ -370,17 +417,24 @@ final class UserRepository
             ];
         };
 
-        $churchFilterSql = static fn(string $alias): string => $churchId !== null ? " AND {$alias}.id_iglesia = :church_id" : '';
-        $baseParams      = ['u1' => $userId, 'u2' => $userId];
-        if ($churchId !== null) {
+        $churchFilterSql = static function (string $alias) use ($churchId, $personalOwnerId): string {
+            if ($personalOwnerId !== null) {
+                return " AND {$alias}.id_iglesia IS NULL AND {$alias}.usuario_cre = :personal_owner_id";
+            }
+            return $churchId !== null ? " AND {$alias}.id_iglesia = :church_id" : '';
+        };
+        $baseParams = ['u1' => $userId, 'u2' => $userId];
+        if ($personalOwnerId !== null) {
+            $baseParams['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $baseParams['church_id'] = $churchId;
         }
 
         // 1. Canciones
         try {
             $stmt = $this->db->prepare(
-                'SELECT c.id, c.codigo, c.titulo, c.fecha_cre, c.usuario_cre, c.fecha_mod, c.usuario_mod, c.activo, c.vigencia,
-                        COALESCE(i.nombre, \'Iglesia\') AS iglesia_nombre
+                'SELECT c.id, c.id_iglesia, c.codigo, c.titulo, c.fecha_cre, c.usuario_cre, c.fecha_mod, c.usuario_mod, c.activo, c.vigencia,
+                        COALESCE(i.nombre, \'Personal\') AS iglesia_nombre
                  FROM cancion c
                  LEFT JOIN iglesia i ON i.id = c.id_iglesia
                  WHERE (c.usuario_cre = :u1 OR c.usuario_mod = :u2)' . $churchFilterSql('c')
@@ -391,7 +445,7 @@ final class UserRepository
                 $code       = (string) ($r['codigo'] ?? '');
                 $title      = \App\Core\TextFormat::songTitle((string) ($r['titulo'] ?? ''));
                 $url        = '/songs/slides/' . $id;
-                $churchName = trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia';
+                $churchName = $r['id_iglesia'] === null ? 'Personal' : (trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia');
 
                 if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
                     $pushEvent($events, 'Canción', 'Creó', $title, $r['fecha_cre'] ?? null, $id, $code, $url, $churchName, false);
@@ -407,8 +461,8 @@ final class UserRepository
         // 2. Autores / Intérpretes
         try {
             $stmt = $this->db->prepare(
-                'SELECT a.id, a.nombre, a.fecha_cre, a.usuario_cre, a.fecha_mod, a.usuario_mod, a.vigencia,
-                        COALESCE(i.nombre, \'Iglesia\') AS iglesia_nombre
+                'SELECT a.id, a.id_iglesia, a.nombre, a.fecha_cre, a.usuario_cre, a.fecha_mod, a.usuario_mod, a.vigencia,
+                        COALESCE(i.nombre, \'Personal\') AS iglesia_nombre
                  FROM autor a
                  LEFT JOIN iglesia i ON i.id = a.id_iglesia
                  WHERE (a.usuario_cre = :u1 OR a.usuario_mod = :u2)' . $churchFilterSql('a')
@@ -417,7 +471,7 @@ final class UserRepository
             foreach ($stmt->fetchAll() as $r) {
                 $id         = (int) $r['id'];
                 $name       = (string) ($r['nombre'] ?? '');
-                $churchName = trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia';
+                $churchName = $r['id_iglesia'] === null ? 'Personal' : (trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia');
                 if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
                     $pushEvent($events, 'Autor', 'Creó', $name, $r['fecha_cre'] ?? null, $id, '', null, $churchName, false);
                 }
@@ -432,8 +486,8 @@ final class UserRepository
         // 3. Tags / Tópicos
         try {
             $stmt = $this->db->prepare(
-                'SELECT t.id, t.nombre, t.fecha_cre, t.usuario_cre, t.fecha_mod, t.usuario_mod, t.vigencia,
-                        COALESCE(i.nombre, \'Iglesia\') AS iglesia_nombre
+                'SELECT t.id, t.id_iglesia, t.nombre, t.fecha_cre, t.usuario_cre, t.fecha_mod, t.usuario_mod, t.vigencia,
+                        COALESCE(i.nombre, \'Personal\') AS iglesia_nombre
                  FROM tag t
                  LEFT JOIN iglesia i ON i.id = t.id_iglesia
                  WHERE (t.usuario_cre = :u1 OR t.usuario_mod = :u2)' . $churchFilterSql('t')
@@ -442,7 +496,7 @@ final class UserRepository
             foreach ($stmt->fetchAll() as $r) {
                 $id         = (int) $r['id'];
                 $name       = '#' . (string) ($r['nombre'] ?? '');
-                $churchName = trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia';
+                $churchName = $r['id_iglesia'] === null ? 'Personal' : (trim((string) ($r['iglesia_nombre'] ?? '')) ?: 'Iglesia');
                 if ((int) ($r['usuario_cre'] ?? 0) === $userId) {
                     $pushEvent($events, 'Tag', 'Creó', $name, $r['fecha_cre'] ?? null, $id, '', null, $churchName, false);
                 }
@@ -452,6 +506,19 @@ final class UserRepository
                 }
             }
         } catch (\Throwable) {
+        }
+
+        if ($personalOwnerId !== null) {
+            usort($events, static function (array $a, array $b): int {
+                return ($b['ts'] <=> $a['ts'])
+                    ?: strcmp($b['date_raw'], $a['date_raw'])
+                    ?: ($b['record_id'] <=> $a['record_id']);
+            });
+
+            return array_map(static function (array $e): array {
+                unset($e['ts'], $e['record_id']);
+                return $e;
+            }, $events);
         }
 
         // 4. Parámetros

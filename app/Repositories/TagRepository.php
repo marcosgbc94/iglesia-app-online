@@ -53,7 +53,7 @@ final class TagRepository
             $pdo->exec(
                 'CREATE TABLE IF NOT EXISTS `tag` (
                     `id` INT NOT NULL AUTO_INCREMENT,
-                    `id_iglesia` INT NOT NULL,
+                    `id_iglesia` INT DEFAULT NULL,
                     `nombre` VARCHAR(64) NOT NULL,
                     `color` VARCHAR(20) NOT NULL DEFAULT \'primary\',
                     `fecha_cre` DATETIME DEFAULT NULL,
@@ -105,7 +105,7 @@ final class TagRepository
         self::$tablesEnsured = true;
     }
 
-    public function findAll(?int $churchId = null): array
+    public function findAll(?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql = 'SELECT t.id, t.id_iglesia, i.nombre AS iglesia_nombre, t.nombre, t.color, t.activo,
                     COUNT(DISTINCT c.id) AS total_canciones
@@ -116,9 +116,14 @@ final class TagRepository
                 WHERE t.vigencia = 1';
 
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND t.id_iglesia IS NULL AND t.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND t.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND t.id_iglesia IS NOT NULL';
         }
 
         $sql .= ' GROUP BY t.id, t.id_iglesia, i.nombre, t.nombre, t.color, t.activo
@@ -129,13 +134,18 @@ final class TagRepository
         return $stmt->fetchAll();
     }
 
-    public function findActive(?int $churchId = null): array
+    public function findActive(?int $churchId = null, ?int $personalOwnerId = null): array
     {
-        $sql = 'SELECT id, id_iglesia, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1';
+        $sql    = 'SELECT id, id_iglesia, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1';
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
         $sql .= ' ORDER BY nombre ASC';
 
@@ -144,16 +154,21 @@ final class TagRepository
         return $stmt->fetchAll();
     }
 
-    public function findById(int $id, ?int $churchId = null): ?array
+    public function findById(int $id, ?int $churchId = null, ?int $personalOwnerId = null): ?array
     {
         $sql = 'SELECT id, id_iglesia, nombre, color, activo
                 FROM tag
                 WHERE id = :id AND vigencia = 1';
         $params = ['id' => $id];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
 
         $sql .= ' LIMIT 1';
@@ -164,10 +179,18 @@ final class TagRepository
         return $row !== false ? $row : null;
     }
 
-    public function nameExists(string $name, int $churchId, ?int $excludeId = null): bool
+    public function nameExists(string $name, ?int $churchId, ?int $excludeId = null, ?int $personalOwnerId = null): bool
     {
-        $sql = 'SELECT COUNT(*) FROM tag WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
-        $params = ['church_id' => $churchId, 'nombre' => $name];
+        $sql    = 'SELECT COUNT(*) FROM tag WHERE LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
+        $params = ['nombre' => $name];
+
+        if ($personalOwnerId !== null || $churchId === null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = (int) ($personalOwnerId ?? 0);
+        } else {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
 
         if ($excludeId !== null) {
             $sql .= ' AND id != :id';
@@ -180,7 +203,7 @@ final class TagRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(string $name, int $active, int $userId, int $churchId, string $color = 'primary'): int
+    public function create(string $name, int $active, int $userId, ?int $churchId, string $color = 'primary'): int
     {
         $sql = 'INSERT INTO tag (id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
                 VALUES (:id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
@@ -197,7 +220,7 @@ final class TagRepository
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, string $name, int $active, int $userId, string $color = 'primary', ?int $churchId = null): void
+    public function update(int $id, string $name, int $active, int $userId, string $color = 'primary', ?int $churchId = null, ?int $personalOwnerId = null): void
     {
         $sql = 'UPDATE tag
                 SET nombre = :nombre,
@@ -214,7 +237,10 @@ final class TagRepository
             'id'          => $id,
         ];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
         }
@@ -223,7 +249,7 @@ final class TagRepository
         $stmt->execute($params);
     }
 
-    public function softDelete(int $id, int $userId, ?int $churchId = null): void
+    public function softDelete(int $id, int $userId, ?int $churchId = null, ?int $personalOwnerId = null): void
     {
         $sql = 'UPDATE tag
                 SET activo = 0,
@@ -236,7 +262,10 @@ final class TagRepository
             'id'          => $id,
         ];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
         }

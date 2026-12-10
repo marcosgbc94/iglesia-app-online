@@ -50,27 +50,42 @@ $activeProfileId = \App\Core\Auth::activeProfileId();
         <?php endif; ?>
 
         <?php
-        $globalProfiles = [];
-        $churchProfiles = [];
+        $globalProfiles   = [];
+        $personalProfiles = [];
+        $churchProfiles   = [];
         foreach ($profiles as $p) {
-            if (strtoupper((string) ($p['rol_ambito'] ?? 'IGLESIA')) === 'GLOBAL') {
+            $scope = strtoupper((string) ($p['rol_ambito'] ?? 'IGLESIA'));
+            if ($scope === 'GLOBAL') {
                 $globalProfiles[] = $p;
+            } elseif ($scope === 'PERSONAL') {
+                $personalProfiles[] = $p;
             } else {
                 $churchProfiles[] = $p;
             }
         }
 
         $renderProfileItem = static function (array $profile) use ($baseUrl, $activeProfileId): void {
-            $isGlobal    = strtoupper((string) ($profile['rol_ambito'] ?? 'IGLESIA')) === 'GLOBAL';
+            $scope       = strtoupper((string) ($profile['rol_ambito'] ?? 'IGLESIA'));
+            $isGlobal    = $scope === 'GLOBAL';
+            $isPersonal  = $scope === 'PERSONAL';
             $isCurrent   = $activeProfileId !== null && (int) $profile['id'] === $activeProfileId;
             $roleLabel   = (string) ($profile['rol_nombre'] ?? 'Usuario');
-            $churchLabel = $isGlobal ? 'Sistema Global' : (string) ($profile['iglesia_nombre'] ?? 'Iglesia');
+            $churchLabel = $isGlobal
+                ? 'Sistema Global'
+                : ($isPersonal ? 'Mi Espacio Personal' : (string) ($profile['iglesia_nombre'] ?? 'Iglesia'));
             $badgeCls    = match ($roleLabel) {
                 'Super Administrador' => 'text-bg-primary',
+                'Personal'            => 'bg-success-subtle text-success-emphasis border border-success-subtle',
                 'Administrador'       => 'bg-dark-subtle text-dark-emphasis border border-dark-subtle',
                 'Editor'              => 'bg-info-subtle text-info-emphasis border border-info-subtle',
                 default               => 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle',
             };
+            $iconWrapCls = $isGlobal
+                ? 'bg-primary text-white'
+                : ($isPersonal ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary');
+            $iconCls = $isGlobal
+                ? 'bi-shield-lock-fill'
+                : ($isPersonal ? 'bi-person-fill' : 'bi-building');
             $btnClasses = 'hm-profile-choice'
                 . ($isGlobal ? ' hm-profile-choice-global' : '')
                 . ($isCurrent ? ' is-current' : '');
@@ -80,8 +95,8 @@ $activeProfileId = \App\Core\Auth::activeProfileId();
                 <input type="hidden" name="profile_id" value="<?= (int) $profile['id'] ?>">
                 <button type="submit" class="<?= $btnClasses ?>">
                     <span class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0 <?= $isGlobal ? 'bg-primary text-white' : 'bg-primary-subtle text-primary' ?>" style="width: 40px; height: 40px;">
-                            <i class="bi <?= $isGlobal ? 'bi-shield-lock-fill' : 'bi-building' ?>"></i>
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0 <?= $iconWrapCls ?>" style="width: 40px; height: 40px;">
+                            <i class="bi <?= $iconCls ?>"></i>
                         </span>
                         <span class="flex-grow-1 min-w-0">
                             <span class="d-block fw-semibold lh-sm text-break"><?= htmlspecialchars($churchLabel, ENT_QUOTES, 'UTF-8') ?></span>
@@ -111,9 +126,22 @@ $activeProfileId = \App\Core\Auth::activeProfileId();
             </div>
         <?php endif; ?>
 
+        <?php if (!empty($personalProfiles)): ?>
+            <div class="<?= !empty($globalProfiles) ? 'pt-3 border-top' : '' ?> <?= !empty($churchProfiles) ? 'mb-3' : '' ?>">
+                <?php if (!empty($globalProfiles) || !empty($churchProfiles)): ?>
+                    <div class="hm-profile-section-label">Espacio personal</div>
+                <?php endif; ?>
+                <div class="d-flex flex-column gap-2">
+                    <?php foreach ($personalProfiles as $profile): ?>
+                        <?php $renderProfileItem($profile); ?>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <?php if (!empty($churchProfiles)): ?>
-            <div class="<?= !empty($globalProfiles) ? 'pt-3 border-top' : '' ?>">
-                <?php if (!empty($globalProfiles)): ?>
+            <div class="<?= (!empty($globalProfiles) || !empty($personalProfiles)) ? 'pt-3 border-top' : '' ?>">
+                <?php if (!empty($globalProfiles) || !empty($personalProfiles)): ?>
                     <div class="hm-profile-section-label">Perfiles por iglesia</div>
                 <?php endif; ?>
                 <div class="d-flex flex-column gap-2">

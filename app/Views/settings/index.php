@@ -1,6 +1,9 @@
 <?php
-$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-$baseUrl   = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+$scriptDir            = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$baseUrl              = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
+$isSuperPersonalScope = !empty($isSuperPersonalScope);
+$selectedParamScope   = (string) ($selectedParamScope ?? 'church');
+$isGlobalParams       = !empty($isSuperAdmin) && empty($activeChurchId) && !$isSuperPersonalScope;
 ob_start();
 ?>
 
@@ -29,21 +32,33 @@ ob_start();
                 <span class="d-inline-flex align-items-center gap-2">
                     <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
                     <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($parameters ?? []) ?></span>
+                    <?php if ($isSuperPersonalScope): ?>
+                        <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
+                            <i class="bi bi-person-fill me-1"></i>Espacios Personales
+                        </span>
+                    <?php endif; ?>
                 </span>
-                <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                <?php if ($isGlobalParams): ?>
                     <div class="hm-header-filters">
                         <form method="GET" action="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
                                 <select name="param_church_id"
                                         class="form-select form-select-sm"
-                                        aria-label="Seleccionar iglesia para parámetros"
+                                        aria-label="Seleccionar ámbito para parámetros"
                                         onchange="this.form.submit()">
-                                    <?php foreach ($churches as $chOpt): ?>
-                                        <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedParamChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?><?= (int) ($chOpt['activo'] ?? 1) === 0 ? ' (Inactiva)' : '' ?>
-                                        </option>
-                                    <?php endforeach; ?>
+                                    <option value="personal" <?= $selectedParamScope === 'personal' ? 'selected' : '' ?>>
+                                        Espacio Personal (cuentas personales)
+                                    </option>
+                                    <?php if (!empty($churches)): ?>
+                                        <optgroup label="Iglesias">
+                                            <?php foreach ($churches as $chOpt): ?>
+                                                <option value="<?= (int) $chOpt['id'] ?>" <?= ($selectedParamScope === 'church' && (int) ($selectedParamChurchId ?? 0) === (int) $chOpt['id']) ? 'selected' : '' ?>>
+                                                    <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?><?= (int) ($chOpt['activo'] ?? 1) === 0 ? ' (Inactiva)' : '' ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
                                 </select>
                             </div>
                         </form>
@@ -57,103 +72,198 @@ ob_start();
                         No se encontraron parámetros activos en la tabla <code>parametro</code>. Asegúrate de ejecutar el script SQL inicial.
                     </div>
                 <?php else: ?>
-                    <div class="d-flex flex-column gap-3">
-                        <?php foreach ($parameters as $param): ?>
-                            <?php
-                            $clave          = (string) $param['clave'];
-                            $valor          = (string) $param['valor'];
-                            $isColor        = str_contains($clave, 'COLOR');
-                            $isFontSize     = in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
-                            $isMaxReadings  = $clave === 'BIBLIA_MAX_LECTURAS';
-                            $isNumeric      = $isFontSize || $isMaxReadings || $clave === 'MAX_CARACTERES_LINEA';
-                            ?>
-                            <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
-                                  method="POST"
-                                  class="border rounded-3 p-3 bg-light bg-opacity-50"
-                                  data-confirm="¿Guardar el nuevo valor para este parámetro?"
-                                  data-confirm-title="Guardar parámetro"
-                                  data-confirm-ok="Guardar"
-                                  data-confirm-variant="primary">
-                                <?= \App\Core\Csrf::field() ?>
-                                <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($selectedParamChurchId)): ?>
-                                    <input type="hidden" name="param_church_id" value="<?= (int) $selectedParamChurchId ?>">
-                                <?php endif; ?>
-                                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
-                                    <div class="flex-grow-1">
-                                        <div class="d-flex flex-wrap align-items-center gap-2">
-                                            <span class="fw-bold small font-monospace text-primary">
-                                                <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>
-                                            </span>
-                                        </div>
-                                        <?php if (!empty($param['descripcion'])): ?>
-                                            <div class="small text-muted mt-1">
-                                                <?= htmlspecialchars($param['descripcion'], ENT_QUOTES, 'UTF-8') ?>
+                    <?php
+                    $paramFriendlyNames = [
+                        'PROYECTOR_BG_COLOR'         => 'Color de fondo del proyector',
+                        'PROYECTOR_TEXT_COLOR'       => 'Color de letra del proyector',
+                        'PROYECTOR_TEXT_TITLE_COLOR' => 'Color de título en proyección',
+                        'PROYECTOR_FONT_SIZE'        => 'Tamaño de fuente del proyector',
+                        'PROYECTOR_SALVAPANTALLAS'   => 'Salvapantallas del proyector',
+                        'HIMNARIO_FONT_SIZE'         => 'Tamaño de fuente del himnario',
+                        'MAX_CARACTERES_LINEA'       => 'Máximo de caracteres por línea',
+                        'BIBLIA_FONT_SIZE'           => 'Tamaño de fuente de la Biblia',
+                        'BIBLIA_MAX_LECTURAS'        => 'Máximo de lecturas bíblicas',
+                    ];
+                    $paramGroups = [
+                        'proyector' => ['label' => 'Proyector y apariencia', 'icon' => 'bi-easel2', 'items' => []],
+                        'himnario'  => ['label' => 'Himnario y formato', 'icon' => 'bi-music-note-list', 'items' => []],
+                        'biblia'    => ['label' => 'Biblia', 'icon' => 'bi-book', 'items' => []],
+                        'otros'     => ['label' => 'General', 'icon' => 'bi-gear', 'items' => []],
+                    ];
+                    foreach ($parameters as $paramItem) {
+                        $k = (string) ($paramItem['clave'] ?? '');
+                        if (str_starts_with($k, 'PROYECTOR_')) {
+                            $paramGroups['proyector']['items'][] = $paramItem;
+                        } elseif (str_starts_with($k, 'BIBLIA_')) {
+                            $paramGroups['biblia']['items'][] = $paramItem;
+                        } elseif (str_starts_with($k, 'HIMNARIO_') || $k === 'MAX_CARACTERES_LINEA') {
+                            $paramGroups['himnario']['items'][] = $paramItem;
+                        } else {
+                            $paramGroups['otros']['items'][] = $paramItem;
+                        }
+                    }
+                    ?>
+                    <?php foreach ($paramGroups as $group): ?>
+                        <?php if (empty($group['items'])) continue; ?>
+                        <div class="hm-param-group">
+                            <div class="hm-param-group-header">
+                                <i class="bi <?= htmlspecialchars($group['icon'], ENT_QUOTES, 'UTF-8') ?> text-primary"></i>
+                                <span><?= htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="hm-param-list">
+                                <?php foreach ($group['items'] as $param): ?>
+                                    <?php
+                                    $clave          = (string) $param['clave'];
+                                    $valor          = (string) $param['valor'];
+                                    $friendlyTitle  = $paramFriendlyNames[$clave] ?? ucfirst(strtolower(str_replace('_', ' ', $clave)));
+                                    $isColor        = str_contains($clave, 'COLOR');
+                                    $isFontSize     = in_array($clave, ['HIMNARIO_FONT_SIZE', 'PROYECTOR_FONT_SIZE', 'BIBLIA_FONT_SIZE'], true);
+                                    $isMaxReadings  = $clave === 'BIBLIA_MAX_LECTURAS';
+                                    $isNumeric      = $isFontSize || $isMaxReadings || $clave === 'MAX_CARACTERES_LINEA';
+                                    $isScreensaver  = $clave === 'PROYECTOR_SALVAPANTALLAS';
+                                    $unitSuffix     = $isFontSize ? 'px' : ($clave === 'MAX_CARACTERES_LINEA' ? 'car.' : '');
+                                    ?>
+                                    <div class="hm-param-item">
+                                        <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                              method="POST"
+                                              data-confirm="¿Guardar el nuevo valor para este parámetro?"
+                                              data-confirm-title="Guardar parámetro"
+                                              data-confirm-ok="Guardar"
+                                              data-confirm-variant="primary">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <?php if ($isGlobalParams): ?>
+                                                <input type="hidden" name="param_church_id" value="<?= $selectedParamScope === 'personal' ? 'personal' : (int) ($selectedParamChurchId ?? 0) ?>">
+                                            <?php endif; ?>
+                                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+                                                <div class="flex-grow-1" style="min-width: 0;">
+                                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                                        <span class="hm-param-label"><?= htmlspecialchars($friendlyTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                                                        <span class="hm-param-key"><?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?></span>
+                                                    </div>
+                                                    <?php if (!empty($param['descripcion'])): ?>
+                                                        <div class="hm-param-desc"><?= htmlspecialchars($param['descripcion'], ENT_QUOTES, 'UTF-8') ?></div>
+                                                    <?php endif; ?>
+                                                </div>
+
+                                                <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 flex-shrink-0">
+                                                    <?php if ($isColor): ?>
+                                                        <div class="hm-param-color-group">
+                                                            <input type="color"
+                                                                   class="form-control form-control-color form-control-sm param-color-picker"
+                                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>"
+                                                                   aria-label="Selector de color para <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
+                                                            <input type="text"
+                                                                   name="valor"
+                                                                   class="form-control form-control-sm font-monospace param-color-text"
+                                                                   maxlength="7"
+                                                                   pattern="^#[0-9a-fA-F]{6}$"
+                                                                   required
+                                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                                        </div>
+                                                    <?php elseif ($isNumeric): ?>
+                                                        <div class="input-group input-group-sm" style="width: <?= $unitSuffix !== '' ? '115px' : '92px' ?>;">
+                                                            <input type="number"
+                                                                   name="valor"
+                                                                   class="form-control text-end"
+                                                                   min="<?= $isFontSize ? '20' : ($isMaxReadings ? '1' : '0') ?>"
+                                                                   max="<?= $isFontSize ? '140' : ($isMaxReadings ? '50' : '200') ?>"
+                                                                   step="1"
+                                                                   required
+                                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                                            <?php if ($unitSuffix !== ''): ?>
+                                                                <span class="input-group-text text-muted"><?= $unitSuffix ?></span>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    <?php elseif ($isScreensaver && !empty($screensaverOptions)): ?>
+                                                        <?php $knownValues = array_column($screensaverOptions, 'value'); ?>
+                                                        <select name="valor" class="form-select form-select-sm" style="max-width: 210px;" required>
+                                                            <?php if (!in_array($valor, $knownValues, true)): ?>
+                                                                <option value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>" selected>
+                                                                    <?= htmlspecialchars(basename($valor), ENT_QUOTES, 'UTF-8') ?>
+                                                                </option>
+                                                            <?php endif; ?>
+                                                            <?php foreach ($screensaverOptions as $opt): ?>
+                                                                <option value="<?= htmlspecialchars($opt['value'], ENT_QUOTES, 'UTF-8') ?>"
+                                                                        <?= $opt['value'] === $valor ? 'selected' : '' ?>>
+                                                                    <?= $opt['scope'] === 'custom' ? '[Propio] ' : '' ?><?= htmlspecialchars($opt['file'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($opt['ext'], ENT_QUOTES, 'UTF-8') ?>)
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    <?php else: ?>
+                                                        <input type="text"
+                                                               name="valor"
+                                                               class="form-control form-control-sm"
+                                                               style="max-width: 210px;"
+                                                               maxlength="255"
+                                                               required
+                                                               value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php endif; ?>
+
+                                                    <button type="submit" class="btn btn-primary btn-sm text-nowrap">
+                                                        <i class="bi bi-check-lg me-1"></i>Guardar
+                                                    </button>
+                                                    <?php if ($isGlobalParams): ?>
+                                                        <button type="submit"
+                                                                name="apply_all"
+                                                                value="1"
+                                                                class="btn btn-outline-primary btn-sm text-nowrap"
+                                                                title="Aplicar este valor a todas las iglesias y al Espacio Personal"
+                                                                data-confirm="¿Aplicar este valor de '<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>' a TODAS las iglesias registradas y al Espacio Personal?"
+                                                                data-confirm-title="Guardar para todos (iglesias y personal)"
+                                                                data-confirm-ok="Aplicar a todos"
+                                                                data-confirm-variant="warning">
+                                                            <i class="bi bi-globe2 me-1"></i>Todas
+                                                        </button>
+                                                    <?php endif; ?>
+                                                </div>
                                             </div>
+                                        </form>
+                                        <?php if ($isScreensaver): ?>
+                                            <?php $currentAsset = \App\Services\ProjectorMediaService::resolveScreensaverAsset($valor, $baseUrl); ?>
+                                            <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/upload-salvapantallas', ENT_QUOTES, 'UTF-8') ?>"
+                                                  method="POST"
+                                                  enctype="multipart/form-data"
+                                                  class="hm-media-upload-box mt-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                                                <?= \App\Core\Csrf::field() ?>
+                                                <?php if ($isGlobalParams): ?>
+                                                    <input type="hidden" name="param_church_id" value="<?= $selectedParamScope === 'personal' ? 'personal' : (int) ($selectedParamChurchId ?? 0) ?>">
+                                                <?php endif; ?>
+                                                <div class="d-flex align-items-center gap-2" style="min-width: 0;">
+                                                    <?php if ($currentAsset['url'] !== '' && $currentAsset['type'] === 'image'): ?>
+                                                        <img src="<?= htmlspecialchars($currentAsset['url'], ENT_QUOTES, 'UTF-8') ?>" alt="Salvapantallas actual" class="rounded border flex-shrink-0" style="width: 52px; height: 32px; object-fit: cover;">
+                                                    <?php elseif ($currentAsset['url'] !== '' && $currentAsset['type'] === 'video'): ?>
+                                                        <span class="d-inline-flex align-items-center justify-content-center rounded bg-primary-subtle text-primary border flex-shrink-0" style="width: 52px; height: 32px;">
+                                                            <i class="bi bi-play-btn-fill"></i>
+                                                        </span>
+                                                    <?php endif; ?>
+                                                    <div class="small text-muted" style="font-size: 0.76rem;">
+                                                        Subir foto (máx. 5 MB) o video corto (máx. 15 MB)
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <input type="file" name="screensaver_file" class="form-control form-control-sm" style="max-width: 230px;"
+                                                           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
+                                                    <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">
+                                                        <i class="bi bi-upload me-1"></i>Subir
+                                                    </button>
+                                                </div>
+                                            </form>
                                         <?php endif; ?>
                                     </div>
-
-                                    <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 w-100 w-sm-auto justify-content-end" style="max-width: <?= (!empty($isSuperAdmin) && empty($activeChurchId)) ? '330px' : '240px' ?>;">
-                                        <?php if ($isColor): ?>
-                                            <input type="color"
-                                                   class="form-control form-control-color form-control-sm param-color-picker"
-                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>"
-                                                   aria-label="Selector de color para <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
-                                            <input type="text"
-                                                   name="valor"
-                                                   class="form-control form-control-sm font-monospace param-color-text"
-                                                   maxlength="7"
-                                                   pattern="^#[0-9a-fA-F]{6}$"
-                                                   required
-                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php elseif ($isNumeric): ?>
-                                            <input type="number"
-                                                   name="valor"
-                                                   class="form-control form-control-sm text-end"
-                                                   min="<?= $isFontSize ? '20' : ($isMaxReadings ? '1' : '0') ?>"
-                                                   max="<?= $isFontSize ? '140' : ($isMaxReadings ? '50' : '200') ?>"
-                                                   step="1"
-                                                   required
-                                                   style="max-width: 110px;"
-                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php else: ?>
-                                            <input type="text"
-                                                   name="valor"
-                                                   class="form-control form-control-sm"
-                                                   maxlength="255"
-                                                   required
-                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php endif; ?>
-
-                                        <button type="submit" class="btn btn-primary btn-sm text-nowrap">
-                                            <i class="bi bi-check-lg me-1"></i>Guardar
-                                        </button>
-                                        <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
-                                            <button type="submit"
-                                                    name="apply_all"
-                                                    value="1"
-                                                    class="btn btn-outline-primary btn-sm text-nowrap"
-                                                    title="Aplicar este valor a todas las iglesias"
-                                                    data-confirm="¿Aplicar este valor de '<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>' a TODAS las iglesias registradas?"
-                                                    data-confirm-title="Guardar para todas las iglesias"
-                                                    data-confirm-ok="Aplicar a todas"
-                                                    data-confirm-variant="warning">
-                                                <i class="bi bi-globe2 me-1"></i>Todas
-                                            </button>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            </form>
-                        <?php endforeach; ?>
-                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 <?php endif; ?>
             </div>
         </div>
     </div>
 
     <?php if (!empty($isSuperAdmin)): ?>
-    <!-- Columna derecha: Exportación SQL + Importación masiva JS (solo Super Administrador) -->
+    <!-- Columna derecha: Exportación SQL (solo Super Administrador) -->
     <div class="col-lg-5 d-flex flex-column gap-4">
-        <div class="card">
+        <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card">
+            <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
                 <i class="bi bi-filetype-sql me-2 text-success"></i>Exportar Respaldo (.SQL)
             </div>
@@ -162,84 +272,222 @@ ob_start();
                     Descarga una copia limpia en formato SQL compatible con MySQL/MariaDB para guardar en un pendrive o nube de respaldo.
                 </p>
 
-                <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST">
-                    <?= \App\Core\Csrf::field() ?>
-
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
-                        <label class="form-check-label small fw-semibold" for="include_users">
-                            Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
-                        </label>
-                        <div class="form-text">
-                            Si lo dejas desmarcado, se respaldarán canciones, tonos, autores, tipos, parámetros y mixes.
-                        </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
+                    <label class="form-check-label small fw-semibold" for="include_users">
+                        Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
+                    </label>
+                    <div class="form-text">
+                        Si lo dejas desmarcado, se respaldarán canciones, tonos, autores, tipos, parámetros y mixes.
                     </div>
-
-                    <button type="submit" class="btn btn-success btn-sm">
-                        <i class="bi bi-download me-1"></i>Descargar Respaldo (.sql)
-                    </button>
-                </form>
+                </div>
             </div>
-        </div>
+            <div class="card-footer d-grid d-sm-flex justify-content-sm-end">
+                <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-download me-1"></i>Descargar Respaldo (.sql)
+                </button>
+            </div>
+        </form>
 
-        <div class="card flex-grow-1">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-filetype-js me-2 text-primary"></i>Importar Canciones (.JS)</span>
-                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">Validación estricta</span>
+        <!-- Biblioteca global y gestión total de fondos/salvapantallas (solo Super Administrador) -->
+        <?php
+        $globalMediaList = $allMediaForSuperAdmin['global'] ?? [];
+        $customMediaList = array_merge(
+            array_map(static fn(array $m): array => $m + ['category_label' => 'Fondo'], $allMediaForSuperAdmin['fondos'] ?? []),
+            array_map(static fn(array $m): array => $m + ['category_label' => 'Salvapantallas'], $allMediaForSuperAdmin['salvapantallas'] ?? [])
+        );
+        $churchNameById = [];
+        foreach (($churches ?? []) as $chItem) {
+            $churchNameById[(int) ($chItem['id'] ?? 0)] = (string) ($chItem['nombre'] ?? '');
+        }
+        $userNameById = [];
+        foreach (($users ?? []) as $uItem) {
+            $userNameById[(int) ($uItem['id'] ?? 0)] = (string) ($uItem['usuario'] ?? '');
+        }
+        $formatScopeLabel = static function (string $scopeKey) use ($churchNameById, $userNameById): string {
+            if (str_starts_with($scopeKey, 'iglesia_')) {
+                $cid = (int) substr($scopeKey, 8);
+                return 'Iglesia: ' . ($churchNameById[$cid] ?? ('#' . $cid));
+            }
+            if (str_starts_with($scopeKey, 'personal_')) {
+                $uid = (int) substr($scopeKey, 9);
+                return $uid > 0 ? ('Personal: @' . ($userNameById[$uid] ?? ('usuario ' . $uid))) : 'Espacio Personal';
+            }
+            return $scopeKey;
+        };
+        ?>
+        <div class="card">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="bi bi-film me-2 text-primary"></i>Fondos y Salvapantallas</span>
+                <span class="badge rounded-pill text-bg-light border text-secondary">
+                    <?= $isGlobalParams ? (count($globalMediaList) + count($customMediaList)) : count($customMediaList) ?>
+                </span>
             </div>
             <div class="card-body">
-                <p class="small text-muted mb-3">
-                    Sube un archivo <code>.js</code> con la estructura exacta <code>window.data = { "praise": [ ... ] };</code> para cargar canciones masivamente a la base de datos.
-                </p>
-
-                <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/import-js', ENT_QUOTES, 'UTF-8') ?>"
-                      method="POST"
-                      enctype="multipart/form-data"
-                      data-confirm="¿Confirmas importar las canciones desde este archivo .js?"
-                      data-confirm-title="Importar canciones"
-                      data-confirm-ok="Importar"
-                      data-confirm-variant="warning">
-                    <?= \App\Core\Csrf::field() ?>
-
-                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
-                        <div class="mb-3">
-                            <label for="import_id_iglesia" class="form-label small fw-semibold">Iglesia destino *</label>
-                            <select class="form-select form-select-sm" id="import_id_iglesia" name="id_iglesia" required>
-                                <option value="">— Seleccionar iglesia —</option>
-                                <?php foreach (($churches ?? []) as $ch): ?>
-                                    <?php if ((int) ($ch['activo'] ?? 0) === 1): ?>
-                                        <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
-                                    <?php endif; ?>
-                                <?php endforeach; ?>
-                            </select>
+                <?php if ($isGlobalParams): ?>
+                    <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/media/upload-global', ENT_QUOTES, 'UTF-8') ?>"
+                          method="POST"
+                          enctype="multipart/form-data"
+                          class="hm-media-upload-box mb-3">
+                        <?= \App\Core\Csrf::field() ?>
+                        <label for="superMediaFilesInput" class="form-label small fw-semibold mb-1">
+                            Subir archivos por defecto (disponibles para todos)
+                        </label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="file" id="superMediaFilesInput" name="media_files[]" class="form-control form-control-sm"
+                                   accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" multiple required>
+                            <button type="submit" class="btn btn-primary btn-sm text-nowrap px-3">
+                                <i class="bi bi-upload me-1"></i>Subir
+                            </button>
                         </div>
-                    <?php elseif (!empty($activeChurchId)): ?>
-                        <input type="hidden" name="id_iglesia" value="<?= (int) $activeChurchId ?>">
+                        <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Puedes subir varios a la vez · Fotos máx. 5 MB, videos MP4/WEBM máx. 15 MB.</div>
+                    </form>
+
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small fw-semibold text-muted">Por defecto</span>
+                        <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($globalMediaList) ?></span>
+                    </div>
+                    <?php if (empty($globalMediaList)): ?>
+                        <div class="border rounded-3 p-3 text-center small text-muted mb-3">Sin archivos por defecto.</div>
+                    <?php else: ?>
+                        <div class="hm-media-grid hm-media-grid-compact mb-3">
+                            <?php foreach ($globalMediaList as $mItem): ?>
+                                <div class="hm-media-card hm-media-card-static">
+                                    <div class="hm-media-thumb <?= $mItem['type'] === 'video' ? 'hm-media-thumb-video' : '' ?>">
+                                        <?php if ($mItem['type'] === 'video'): ?>
+                                            <i class="bi bi-play-circle-fill"></i>
+                                            <span style="font-size: 0.65rem; opacity: 0.85;">Video</span>
+                                        <?php else: ?>
+                                            <img src="<?= htmlspecialchars($mItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                                        <?php endif; ?>
+                                        <span class="hm-media-badges">
+                                            <span class="hm-media-badge"><?= htmlspecialchars($mItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        </span>
+                                    </div>
+                                    <div class="hm-media-card-footer">
+                                        <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
+                                            <div class="hm-media-card-title" title="<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="hm-media-card-meta"><?= (int) $mItem['size_kb'] ?> KB</div>
+                                        </div>
+                                        <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/media/delete-any', ENT_QUOTES, 'UTF-8') ?>"
+                                              method="POST"
+                                              class="flex-shrink-0"
+                                              data-confirm="¿Eliminar el archivo por defecto '<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>'?"
+                                              data-confirm-title="Eliminar archivo"
+                                              data-confirm-ok="Eliminar"
+                                              data-confirm-variant="danger">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <input type="hidden" name="rel_path" value="<?= htmlspecialchars($mItem['rel_path'], ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm hm-media-delete-btn" title="Eliminar archivo">
+                                                <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
                     <?php endif; ?>
+                <?php endif; ?>
 
-                    <div class="mb-3">
-                        <label for="js_file" class="form-label small fw-semibold">Archivo JavaScript (.js) *</label>
-                        <input type="file" class="form-control form-control-sm" id="js_file" name="js_file" required>
-                        <div class="form-text">
-                            Máx. 5 MB · UTF-8 · JSON estricto sin código adicional ni ejecución de scripts.
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="duplicate_mode" class="form-label small fw-semibold">Si la canción ya existe (unificación por título)</label>
-                        <select class="form-select form-select-sm" id="duplicate_mode" name="duplicate_mode">
-                            <option value="skip" selected>Omitir canción existente (recomendado)</option>
-                            <option value="update">Actualizar canción existente (conservar código actual)</option>
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small fw-semibold text-muted">
+                        <?php if ($isGlobalParams): ?>
+                            Subidos por iglesias y cuentas
+                        <?php elseif ($isSuperPersonalScope): ?>
+                            Subidos en espacios personales
+                        <?php else: ?>
+                            Subidos por esta iglesia
+                        <?php endif; ?>
+                    </span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary" id="superCustomMediaCount"><?= count($customMediaList) ?></span>
+                </div>
+                <?php if (!empty($customMediaList) && ($isGlobalParams || $isSuperPersonalScope)): ?>
+                    <?php
+                    $customScopeCounts = [];
+                    foreach ($customMediaList as $cm) {
+                        $sk = (string) ($cm['scope_key'] ?? '');
+                        if ($sk === '') continue;
+                        $customScopeCounts[$sk] = ($customScopeCounts[$sk] ?? 0) + 1;
+                    }
+                    ?>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <select id="superMediaScopeFilter" class="form-select form-select-sm flex-grow-1" style="min-width: 150px;" aria-label="Filtrar por iglesia o cuenta">
+                            <option value="">Todas las iglesias y cuentas (<?= count($customMediaList) ?>)</option>
+                            <?php foreach ($customScopeCounts as $sk => $cnt): ?>
+                                <option value="<?= htmlspecialchars($sk, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars($formatScopeLabel($sk), ENT_QUOTES, 'UTF-8') ?> (<?= $cnt ?>)
+                                </option>
+                            <?php endforeach; ?>
                         </select>
-                        <div class="form-text">
-                            Unifica por título (ignorando tildes, mayúsculas y signos, separando Mix de canciones individuales). Si una canción nueva trae un código ya ocupado por otra distinta, se le asigna automáticamente el siguiente código libre.
-                        </div>
+                        <select id="superMediaCategoryFilter" class="form-select form-select-sm" style="width: 132px;" aria-label="Filtrar por tipo">
+                            <option value="">Todos los tipos</option>
+                            <option value="Fondo">Fondos</option>
+                            <option value="Salvapantallas">Salvapantallas</option>
+                        </select>
                     </div>
-
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="bi bi-upload me-1"></i>Validar e Importar Canciones
-                    </button>
-                </form>
+                <?php endif; ?>
+                <?php if (empty($customMediaList)): ?>
+                    <div class="border rounded-3 p-3 text-center small text-muted">
+                        <?php if ($isGlobalParams): ?>
+                            Ninguna iglesia o cuenta ha subido archivos propios todavía.
+                        <?php elseif ($isSuperPersonalScope): ?>
+                            No hay archivos propios subidos en espacios personales.
+                        <?php else: ?>
+                            Esta iglesia no tiene archivos propios subidos todavía.
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="hm-media-grid hm-media-grid-compact" id="superCustomMediaGrid">
+                        <?php foreach ($customMediaList as $mItem): ?>
+                            <?php $scopeLabel = $formatScopeLabel((string) $mItem['scope_key']); ?>
+                            <div class="hm-media-card hm-media-card-static super-custom-media-card"
+                                 data-scope-key="<?= htmlspecialchars((string) $mItem['scope_key'], ENT_QUOTES, 'UTF-8') ?>"
+                                 data-category="<?= htmlspecialchars((string) $mItem['category_label'], ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="hm-media-thumb <?= $mItem['type'] === 'video' ? 'hm-media-thumb-video' : '' ?>">
+                                    <?php if ($mItem['type'] === 'video'): ?>
+                                        <i class="bi bi-play-circle-fill"></i>
+                                        <span style="font-size: 0.65rem; opacity: 0.85;">Video</span>
+                                    <?php else: ?>
+                                        <img src="<?= htmlspecialchars($mItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                                    <?php endif; ?>
+                                    <span class="hm-media-badges">
+                                        <span class="hm-media-badge"><?= htmlspecialchars($mItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <span class="hm-media-badge hm-media-badge-custom"><?= htmlspecialchars($mItem['category_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </span>
+                                </div>
+                                <div class="hm-media-card-footer">
+                                    <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
+                                        <div class="hm-media-card-title" title="<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="hm-media-card-meta" title="<?= htmlspecialchars($scopeLabel, ENT_QUOTES, 'UTF-8') ?> · <?= (int) $mItem['size_kb'] ?> KB">
+                                            <?= htmlspecialchars($scopeLabel, ENT_QUOTES, 'UTF-8') ?> · <?= (int) $mItem['size_kb'] ?> KB
+                                        </div>
+                                    </div>
+                                    <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/media/delete-any', ENT_QUOTES, 'UTF-8') ?>"
+                                          method="POST"
+                                          class="flex-shrink-0"
+                                          data-confirm="¿Eliminar '<?= htmlspecialchars($mItem['file'], ENT_QUOTES, 'UTF-8') ?>'?"
+                                          data-confirm-title="Eliminar archivo subido"
+                                          data-confirm-ok="Eliminar"
+                                          data-confirm-variant="danger">
+                                        <?= \App\Core\Csrf::field() ?>
+                                        <input type="hidden" name="rel_path" value="<?= htmlspecialchars($mItem['rel_path'], ENT_QUOTES, 'UTF-8') ?>">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm hm-media-delete-btn" title="Eliminar archivo">
+                                            <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <div id="superCustomMediaEmpty" class="border rounded-3 p-3 text-center small text-muted d-none">
+                        No hay archivos que coincidan con el filtro seleccionado.
+                    </div>
+                <?php endif; ?>
+                <?php if (!$isGlobalParams): ?>
+                    <div class="form-text mt-2 mb-0">
+                        Para subir o eliminar archivos por defecto o ver los de todas las iglesias, cambia a <strong>Vista Global</strong>.
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -276,15 +524,9 @@ ob_start();
                         </tr>
                     <?php else: ?>
                         <?php foreach ($churches as $ch): ?>
-                            <?php $isSystemChurch = (int) ($ch['es_sistema'] ?? 0) === 1; ?>
                             <tr>
                                 <td class="fw-semibold">
                                     <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    <?php if ($isSystemChurch): ?>
-                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.7rem;">
-                                            <i class="bi bi-shield-lock me-1"></i>Sistema
-                                        </span>
-                                    <?php endif; ?>
                                     <?php if ((int) ($activeChurchId ?? 0) === (int) $ch['id']): ?>
                                         <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1" style="font-size: 0.7rem;">En foco</span>
                                     <?php endif; ?>
@@ -310,12 +552,11 @@ ob_start();
                                                 data-pastor="<?= htmlspecialchars((string) ($ch['pastor'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-obs="<?= htmlspecialchars((string) ($ch['obs'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                                 data-activo="<?= (int) ($ch['activo'] ?? 1) ?>"
-                                                data-sistema="<?= $isSystemChurch ? '1' : '0' ?>"
                                                 title="Editar iglesia"
                                                 aria-label="Editar iglesia">
                                             <i class="bi bi-pencil-square"></i>
                                         </button>
-                                        <?php if (!$isSystemChurch && count($churches) > 1): ?>
+                                        <?php if (count($churches) > 1): ?>
                                             <form action="<?= htmlspecialchars($baseUrl . '/churches/delete/' . $ch['id'], ENT_QUOTES, 'UTF-8') ?>"
                                                   method="POST"
                                                   class="d-inline"
@@ -385,9 +626,11 @@ ob_start();
         <span><i class="bi bi-book me-2 text-primary"></i>Biblias Registradas</span>
         <div class="d-flex align-items-center gap-2">
             <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($bibles ?? []) ?></span>
-            <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Visor de Biblia
-            </a>
+            <?php if (empty($isSuperAdmin)): ?>
+                <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Visor de Biblia
+                </a>
+            <?php endif; ?>
         </div>
     </div>
     <div class="table-responsive hm-table-scroll">
@@ -446,14 +689,20 @@ ob_start();
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
             <span class="badge rounded-pill text-bg-light border text-secondary" id="usersVisibleCount"><?= count($users ?? []) ?></span>
+            <?php if ($isSuperPersonalScope): ?>
+                <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
+                    <i class="bi bi-person-fill me-1"></i>Espacios Personales
+                </span>
+            <?php endif; ?>
         </span>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <?php if (!empty($isSuperAdmin) && empty($activeChurchId)): ?>
+            <?php if ($isGlobalParams): ?>
                 <div class="input-group input-group-sm" style="width: auto;">
                     <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
                     <select id="usersChurchFilter" class="form-select form-select-sm" style="min-width: 190px;" aria-label="Filtrar usuarios por iglesia">
                         <option value="">Todas las iglesias</option>
                         <option value="global">Super Administrador (Global)</option>
+                        <option value="personal">Espacio Personal</option>
                         <?php foreach (($churches ?? []) as $chOpt): ?>
                             <option value="<?= (int) $chOpt['id'] ?>">
                                 <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?><?= (int) ($chOpt['activo'] ?? 1) === 0 ? ' (Inactiva)' : '' ?>
@@ -474,7 +723,7 @@ ob_start();
                 <tr>
                     <th>Usuario</th>
                     <th style="min-width: 170px;">Nombre Completo</th>
-                    <th><?= (!empty($isSuperAdmin) && empty($activeChurchId)) ? 'Perfiles' : 'Rol' ?></th>
+                    <th><?= $isGlobalParams ? 'Perfiles' : 'Rol' ?></th>
                     <th class="text-center">Cambios</th>
                     <th class="text-center">Ingresos</th>
                     <th>Último ingreso</th>
@@ -498,10 +747,12 @@ ob_start();
                             : (trim((string) $rawProfiles) !== '' ? explode('||', (string) $rawProfiles) : []);
                         $churchIdsCsv = trim((string) ($u['church_ids_csv'] ?? ''));
                         $hasGlobal    = (int) ($u['has_global_profile'] ?? 0) === 1;
+                        $hasPersonal  = (int) ($u['has_personal_profile'] ?? 0) === 1;
                         ?>
                         <tr class="settings-user-row"
                             data-church-ids="<?= htmlspecialchars($churchIdsCsv, ENT_QUOTES, 'UTF-8') ?>"
                             data-has-global="<?= $hasGlobal ? '1' : '0' ?>"
+                            data-has-personal="<?= $hasPersonal ? '1' : '0' ?>"
                             data-has-profiles="<?= (!empty($profilesList) || !empty($u['rol_nombre'])) && ($u['rol_nombre'] ?? '') !== 'Sin perfil' ? '1' : '0' ?>">
                             <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
@@ -625,9 +876,6 @@ ob_start();
                     <div class="form-check form-switch mb-0" id="churchActivoWrap">
                         <input class="form-check-input" type="checkbox" id="church_activo" name="activo" value="1" checked>
                         <label class="form-check-label small fw-semibold" for="church_activo">Iglesia activa</label>
-                        <div class="form-text d-none" id="churchSystemHint">
-                            Esta iglesia especial del sistema siempre permanece activa y no se puede eliminar.
-                        </div>
                     </div>
                 <?php endif; ?>
             </div>
@@ -690,10 +938,9 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
     const dirEl     = document.getElementById('church_direccion');
     const pastorEl  = document.getElementById('church_pastor');
     const obsEl     = document.getElementById('church_obs');
-    const activoEl     = document.getElementById('church_activo');
-    const systemHintEl = document.getElementById('churchSystemHint');
-    const titleEl      = document.getElementById('churchModalLabel');
-    const btnNew       = document.getElementById('btnNewChurch');
+    const activoEl = document.getElementById('church_activo');
+    const titleEl  = document.getElementById('churchModalLabel');
+    const btnNew   = document.getElementById('btnNewChurch');
 
     if (btnNew) {
         btnNew.addEventListener('click', () => {
@@ -706,24 +953,21 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
                 activoEl.checked = true;
                 activoEl.disabled = false;
             }
-            if (systemHintEl) systemHintEl.classList.add('d-none');
             if (titleEl) titleEl.innerHTML = '<i class="bi bi-building-add me-2 text-primary"></i>Nueva Iglesia';
         });
     }
 
     document.querySelectorAll('.btn-edit-church').forEach(btn => {
         btn.addEventListener('click', () => {
-            const isSystem = (btn.dataset.sistema || '0') === '1';
             if (idEl) idEl.value = btn.dataset.id || '';
             if (nombreEl) nombreEl.value = btn.dataset.nombre || '';
             if (dirEl) dirEl.value = btn.dataset.direccion || '';
             if (pastorEl) pastorEl.value = btn.dataset.pastor || '';
             if (obsEl) obsEl.value = btn.dataset.obs || '';
             if (activoEl) {
-                activoEl.checked = isSystem ? true : (btn.dataset.activo || '1') === '1';
-                activoEl.disabled = isSystem;
+                activoEl.checked = (btn.dataset.activo || '1') === '1';
+                activoEl.disabled = false;
             }
-            if (systemHintEl) systemHintEl.classList.toggle('d-none', !isSystem);
             if (titleEl) titleEl.innerHTML = '<i class="bi bi-building me-2 text-primary"></i>Editar Iglesia';
         });
     });
@@ -818,16 +1062,20 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
         slice.forEach(item => {
             const row = document.createElement('div');
             row.className = 'list-group-item py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2';
-            const titleHtml = item.url
+            const titleHtml = (item.url && !IS_SUPER_ADMIN)
                 ? `<a href="${escapeHtml(BASE_URL + item.url)}" class="text-decoration-none fw-semibold">${escapeHtml(item.label)}</a>`
                 : `<span class="fw-semibold">${escapeHtml(item.label)}</span>`;
             const dateMain = item.date_exact || item.date_raw || 'Sin fecha';
             const dateSub  = item.date_relative ? ` · ${item.date_relative}` : '';
             let scopeBadge = '';
             if (IS_SUPER_ADMIN && item.scope_label) {
-                scopeBadge = item.is_global
-                    ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-globe2 me-1"></i>${escapeHtml(item.scope_label)}</span>`
-                    : `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                if (item.is_global) {
+                    scopeBadge = `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-globe2 me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                } else if (item.scope_label === 'Personal') {
+                    scopeBadge = `<span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-person-fill me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                } else {
+                    scopeBadge = `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                }
             }
 
             row.innerHTML = `
@@ -899,13 +1147,16 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
         let visible = 0;
 
         userRows.forEach(row => {
-            const churchIds  = (row.dataset.churchIds || '').split(',').map(s => s.trim()).filter(Boolean);
-            const hasGlobal  = row.dataset.hasGlobal === '1';
-            const hasProfile = row.dataset.hasProfiles === '1';
+            const churchIds   = (row.dataset.churchIds || '').split(',').map(s => s.trim()).filter(Boolean);
+            const hasGlobal   = row.dataset.hasGlobal === '1';
+            const hasPersonal = row.dataset.hasPersonal === '1';
+            const hasProfile  = row.dataset.hasProfiles === '1';
 
             let show = true;
             if (val === 'global') {
                 show = hasGlobal;
+            } else if (val === 'personal') {
+                show = hasPersonal;
             } else if (val === 'none') {
                 show = !hasProfile;
             } else if (val !== '') {
@@ -921,6 +1172,35 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
     }
 
     churchFilterEl.addEventListener('change', applyUsersChurchFilter);
+})();
+
+(() => {
+    const scopeFilter = document.getElementById('superMediaScopeFilter');
+    const catFilter   = document.getElementById('superMediaCategoryFilter');
+    const grid        = document.getElementById('superCustomMediaGrid');
+    if (!grid || (!scopeFilter && !catFilter)) return;
+    const countEl = document.getElementById('superCustomMediaCount');
+    const emptyEl = document.getElementById('superCustomMediaEmpty');
+    const cards   = Array.from(grid.querySelectorAll('.super-custom-media-card'));
+
+    function applyMediaFilter() {
+        const scopeVal = scopeFilter ? scopeFilter.value : '';
+        const catVal   = catFilter ? catFilter.value : '';
+        let visible = 0;
+        cards.forEach((card) => {
+            const matchScope = !scopeVal || (card.dataset.scopeKey || '') === scopeVal;
+            const matchCat   = !catVal || (card.dataset.category || '') === catVal;
+            const show = matchScope && matchCat;
+            card.classList.toggle('d-none', !show);
+            if (show) visible++;
+        });
+        if (countEl) countEl.textContent = String(visible);
+        if (emptyEl) emptyEl.classList.toggle('d-none', visible > 0);
+        grid.classList.toggle('d-none', visible === 0);
+    }
+
+    scopeFilter?.addEventListener('change', applyMediaFilter);
+    catFilter?.addEventListener('change', applyMediaFilter);
 })();
 
 document.addEventListener('DOMContentLoaded', () => {

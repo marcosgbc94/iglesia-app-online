@@ -14,12 +14,23 @@ use RuntimeException;
 
 final class TagController extends Controller
 {
+    public function __construct()
+    {
+        $uri    = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+        $isJson = str_contains($accept, 'application/json')
+            || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains($uri, '/quick-store');
+        Auth::forbidSuperAdmin($isJson);
+    }
+
     public function index(): void
     {
         Auth::requireRole(['Administrador', 'Editor']);
 
         $repo             = new TagRepository();
         $isSuperAdmin     = Auth::isSuperAdmin();
+        $personalOwnerId  = Auth::personalOwnerId();
         $churchId         = Auth::activeChurchId();
         $churches         = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
         $selectedChurchId = $churchId;
@@ -32,10 +43,14 @@ final class TagController extends Controller
                 : (((int) ($churches[0]['id'] ?? 0)) ?: null);
         }
 
+        $tags = $personalOwnerId !== null
+            ? $repo->findAll(null, $personalOwnerId)
+            : ($selectedChurchId !== null ? $repo->findAll($selectedChurchId) : []);
+
         $this->view('tags/index', [
             'title'            => 'Tags / Tópicos',
             'user'             => Auth::user(),
-            'tags'             => $selectedChurchId !== null ? $repo->findAll($selectedChurchId) : [],
+            'tags'             => $tags,
             'colors'           => TagRepository::COLORS,
             'isSuperAdmin'     => $isSuperAdmin,
             'churches'         => $churches,
@@ -48,7 +63,7 @@ final class TagController extends Controller
 
     private function tagsRedirectUrl(?int $churchId = null): string
     {
-        if (Auth::activeChurchId() === null && $churchId !== null && $churchId > 0) {
+        if (Auth::isSuperAdmin() && Auth::activeChurchId() === null && $churchId !== null && $churchId > 0) {
             return '/tags?church_id=' . $churchId;
         }
         return '/tags';
@@ -58,10 +73,11 @@ final class TagController extends Controller
     {
         Auth::requireRole(['Administrador', 'Editor']);
 
-        $name           = trim((string) ($_POST['nombre'] ?? ''));
-        $color          = TagRepository::normalizeColor((string) ($_POST['color'] ?? 'primary'));
-        $active         = isset($_POST['activo']) ? 1 : 0;
-        $postedChurchId = (int) ($_POST['id_iglesia'] ?? 0);
+        $name            = trim((string) ($_POST['nombre'] ?? ''));
+        $color           = TagRepository::normalizeColor((string) ($_POST['color'] ?? 'primary'));
+        $active          = isset($_POST['activo']) ? 1 : 0;
+        $postedChurchId  = (int) ($_POST['id_iglesia'] ?? 0);
+        $personalOwnerId = Auth::personalOwnerId();
 
         if ($name === '' || mb_strlen($name, 'UTF-8') > 64) {
             $_SESSION['flash_error'] = 'El nombre del tag o tópico es obligatorio (máximo 64 caracteres).';
@@ -77,8 +93,9 @@ final class TagController extends Controller
 
         $repo = new TagRepository();
 
-        if ($repo->nameExists($name, $churchId)) {
-            $_SESSION['flash_error'] = "El tag o tópico '{$name}' ya existe en esta iglesia.";
+        if ($repo->nameExists($name, $churchId, null, $personalOwnerId)) {
+            $scopeText = $personalOwnerId !== null ? 'en tu espacio personal' : 'en esta iglesia';
+            $_SESSION['flash_error'] = "El tag o tópico '{$name}' ya existe {$scopeText}.";
             $this->redirect($this->tagsRedirectUrl($churchId));
         }
 
@@ -95,8 +112,9 @@ final class TagController extends Controller
         Auth::requireRole(['Administrador', 'Editor']);
         header('Content-Type: application/json; charset=utf-8');
 
-        $name  = trim((string) ($_POST['nombre'] ?? ''));
-        $color = TagRepository::normalizeColor((string) ($_POST['color'] ?? 'primary'));
+        $name            = trim((string) ($_POST['nombre'] ?? ''));
+        $color           = TagRepository::normalizeColor((string) ($_POST['color'] ?? 'primary'));
+        $personalOwnerId = Auth::personalOwnerId();
 
         if ($name === '' || mb_strlen($name, 'UTF-8') > 64) {
             http_response_code(422);
@@ -117,11 +135,12 @@ final class TagController extends Controller
 
         $repo = new TagRepository();
 
-        if ($repo->nameExists($name, $churchId)) {
+        if ($repo->nameExists($name, $churchId, null, $personalOwnerId)) {
+            $scopeText = $personalOwnerId !== null ? 'en tu espacio personal' : 'en esta iglesia';
             http_response_code(409);
             echo json_encode([
                 'ok'    => false,
-                'error' => "El tag o tópico '{$name}' ya existe en esta iglesia.",
+                'error' => "El tag o tópico '{$name}' ya existe {$scopeText}.",
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }
@@ -145,9 +164,10 @@ final class TagController extends Controller
     public function update(string $id): void
     {
         Auth::requireRole(['Administrador', 'Editor']);
-        $tagId          = (int) $id;
-        $scopeChurchId  = Auth::activeChurchId();
-        $returnChurchId = (int) ($_POST['redirect_church_id'] ?? 0);
+        $tagId           = (int) $id;
+        $scopeChurchId   = Auth::activeChurchId();
+        $personalOwnerId = Auth::personalOwnerId();
+        $returnChurchId  = (int) ($_POST['redirect_church_id'] ?? 0);
 
         $name   = trim((string) ($_POST['nombre'] ?? ''));
         $color  = TagRepository::normalizeColor((string) ($_POST['color'] ?? 'primary'));
@@ -159,20 +179,21 @@ final class TagController extends Controller
         }
 
         $repo     = new TagRepository();
-        $existing = $repo->findById($tagId, $scopeChurchId);
+        $existing = $repo->findById($tagId, $scopeChurchId, $personalOwnerId);
 
         if ($existing === null) {
             $_SESSION['flash_error'] = 'Tag o tópico no encontrado.';
             $this->redirect($this->tagsRedirectUrl($returnChurchId > 0 ? $returnChurchId : null));
         }
 
-        $recordChurchId = (int) $existing['id_iglesia'];
-        if ($repo->nameExists($name, $recordChurchId, $tagId)) {
-            $_SESSION['flash_error'] = "Ya existe otro tag o tópico con el nombre '{$name}' en esta iglesia.";
+        $recordChurchId = $existing['id_iglesia'] !== null ? (int) $existing['id_iglesia'] : null;
+        if ($repo->nameExists($name, $recordChurchId, $tagId, $personalOwnerId)) {
+            $scopeText = $personalOwnerId !== null ? 'en tu espacio personal' : 'en esta iglesia';
+            $_SESSION['flash_error'] = "Ya existe otro tag o tópico con el nombre '{$name}' {$scopeText}.";
             $this->redirect($this->tagsRedirectUrl($recordChurchId));
         }
 
-        $repo->update($tagId, $name, $active, (int) Auth::id(), $color, $scopeChurchId);
+        $repo->update($tagId, $name, $active, (int) Auth::id(), $color, $scopeChurchId, $personalOwnerId);
         (new UserRepository())->incrementChanges((int) Auth::id());
         Logger::info('Tag/tópico actualizado', ['id_tag' => $tagId, 'nombre' => $name, 'color' => $color, 'usuario_id' => Auth::id()]);
 
@@ -183,25 +204,26 @@ final class TagController extends Controller
     public function delete(string $id): void
     {
         Auth::requireRole(['Administrador', 'Editor']);
-        $tagId          = (int) $id;
-        $scopeChurchId  = Auth::activeChurchId();
-        $returnChurchId = (int) ($_POST['redirect_church_id'] ?? 0);
+        $tagId           = (int) $id;
+        $scopeChurchId   = Auth::activeChurchId();
+        $personalOwnerId = Auth::personalOwnerId();
+        $returnChurchId  = (int) ($_POST['redirect_church_id'] ?? 0);
 
         $repo = new TagRepository();
-        $tag  = $repo->findById($tagId, $scopeChurchId);
+        $tag  = $repo->findById($tagId, $scopeChurchId, $personalOwnerId);
 
         if ($tag === null) {
             $_SESSION['flash_error'] = 'Tag o tópico no encontrado.';
             $this->redirect($this->tagsRedirectUrl($returnChurchId > 0 ? $returnChurchId : null));
         }
 
-        $recordChurchId = (int) ($tag['id_iglesia'] ?? $returnChurchId);
-        $repo->softDelete($tagId, (int) Auth::id(), $scopeChurchId);
+        $recordChurchId = $tag['id_iglesia'] !== null ? (int) $tag['id_iglesia'] : ($returnChurchId > 0 ? $returnChurchId : null);
+        $repo->softDelete($tagId, (int) Auth::id(), $scopeChurchId, $personalOwnerId);
         (new UserRepository())->incrementChanges((int) Auth::id());
         Logger::warning('Tag/tópico eliminado (baja lógica)', ['id_tag' => $tagId, 'usuario_id' => Auth::id()]);
 
         $_SESSION['flash_success'] = 'Tag / Tópico eliminado correctamente.';
-        $this->redirect($this->tagsRedirectUrl($recordChurchId > 0 ? $recordChurchId : null));
+        $this->redirect($this->tagsRedirectUrl($recordChurchId));
     }
 
     private function pullFlash(string $key): ?string

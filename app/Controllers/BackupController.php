@@ -15,20 +15,26 @@ final class BackupController extends Controller
     {
         Auth::requireRole(['Administrador', 'Editor']);
 
-        $isAdmin        = Auth::hasRole(['Administrador']);
-        $isSuperAdmin   = Auth::isSuperAdmin();
-        $activeChurchId = Auth::activeChurchId();
-        $service        = new BackupService();
+        $isAdmin              = Auth::hasRole(['Administrador']);
+        $isSuperAdmin         = Auth::isSuperAdmin();
+        $isPersonal           = Auth::isPersonal();
+        $isSuperPersonalScope = Auth::isSuperPersonalScope();
+        $activeChurchId       = Auth::activeChurchId();
+        $personalOwnerId      = Auth::personalOwnerId();
+        $service              = new BackupService();
 
         $this->view('backup/index', [
-            'title'            => $isSuperAdmin ? 'Estadísticas y Respaldo' : 'Estadísticas',
-            'user'             => Auth::user(),
-            'isAdmin'          => $isAdmin,
-            'isSuperAdmin'     => $isSuperAdmin,
-            'activeChurchId'   => $activeChurchId,
-            'activeChurchName' => Auth::activeChurchName(),
-            'stats'            => $service->getDashboardStats($isAdmin ? null : Auth::id(), $activeChurchId),
-            'summary'          => $isSuperAdmin ? $service->getTablesSummary($activeChurchId) : [],
+            'title'                => $isSuperAdmin ? 'Estadísticas y Respaldo' : 'Estadísticas',
+            'user'                 => Auth::user(),
+            'isAdmin'              => $isAdmin,
+            'isSuperAdmin'         => $isSuperAdmin,
+            'isPersonal'           => $isPersonal,
+            'isSuperPersonalScope' => $isSuperPersonalScope,
+            'superScopeMode'       => Auth::superScopeMode(),
+            'activeChurchId'       => $activeChurchId,
+            'activeChurchName'     => Auth::activeChurchName(),
+            'stats'                => $service->getDashboardStats($isAdmin ? null : Auth::id(), $activeChurchId, $personalOwnerId, $isSuperPersonalScope),
+            'summary'              => $isSuperAdmin ? $service->getTablesSummary($activeChurchId, $isSuperPersonalScope) : [],
         ]);
     }
 

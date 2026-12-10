@@ -18,7 +18,7 @@ final class AuthController extends Controller
     public function showLogin(): void
     {
         if (Auth::hasActiveProfile()) {
-            $this->redirect('/songs');
+            $this->redirect(Auth::homePath());
         }
         if (Auth::check()) {
             $this->redirect('/select-profile');
@@ -106,6 +106,7 @@ final class AuthController extends Controller
                 'rol_ambito'               => 'IGLESIA',
                 'id_iglesia'               => null,
                 'iglesia_nombre'           => null,
+                'super_scope_mode'         => 'all',
                 'super_church_filter'      => null,
                 'super_church_filter_name' => null,
                 'profiles_count'           => count($profiles),
@@ -122,7 +123,7 @@ final class AuthController extends Controller
 
             if (count($profiles) === 1) {
                 Auth::setActiveProfile($profiles[0]);
-                $this->redirect('/songs');
+                $this->redirect(Auth::homePath());
             }
 
             $this->redirect('/select-profile');
@@ -153,7 +154,7 @@ final class AuthController extends Controller
 
         if (count($profiles) === 1 && !Auth::hasActiveProfile()) {
             Auth::setActiveProfile($profiles[0]);
-            $this->redirect('/songs');
+            $this->redirect(Auth::homePath());
         }
 
         $_SESSION['user']['profiles_count'] = count($profiles);
@@ -185,9 +186,12 @@ final class AuthController extends Controller
         $allProfiles = $profileRepo->findActiveByUser((int) Auth::id());
         $_SESSION['user']['profiles_count'] = count($allProfiles);
 
-        $label = $profile['rol_ambito'] === 'GLOBAL'
-            ? $profile['rol_nombre'] . ' (Sistema Global)'
-            : $profile['rol_nombre'] . ' · ' . ($profile['iglesia_nombre'] ?? 'Iglesia');
+        $scope = strtoupper((string) ($profile['rol_ambito'] ?? 'IGLESIA'));
+        $label = match ($scope) {
+            'GLOBAL'   => $profile['rol_nombre'] . ' (Sistema Global)',
+            'PERSONAL' => 'Mi Espacio Personal',
+            default    => $profile['rol_nombre'] . ' · ' . ($profile['iglesia_nombre'] ?? 'Iglesia'),
+        };
 
         $_SESSION['flash_success'] = 'Perfil activo: ' . $label . '.';
 
@@ -195,7 +199,7 @@ final class AuthController extends Controller
             $this->redirect($returnTo);
         }
 
-        $this->redirect('/songs');
+        $this->redirect(Auth::homePath());
     }
 
     private function canAccessReturnPath(string $path): bool
@@ -204,6 +208,12 @@ final class AuthController extends Controller
         $cleanPath = rtrim($cleanPath, '/') ?: '/';
 
         $matches = static fn(string $prefix): bool => $cleanPath === $prefix || str_starts_with($cleanPath, $prefix . '/');
+
+        if (Auth::isSuperAdmin()) {
+            if ($matches('/songs') || $matches('/proyector') || $matches('/biblia') || $matches('/authors') || $matches('/tags')) {
+                return false;
+            }
+        }
 
         if ($matches('/song-types') || $matches('/backup')) {
             return Auth::isSuperAdmin();
@@ -224,27 +234,31 @@ final class AuthController extends Controller
     {
         Auth::requireSuperAdmin();
 
-        $churchId = (int) ($_POST['church_id'] ?? 0);
+        $rawScope = trim((string) ($_POST['church_id'] ?? '0'));
         $returnTo = trim((string) ($_POST['return_to'] ?? ''));
 
-        if ($churchId > 0) {
-            $church = (new ChurchRepository())->findById($churchId);
+        if ($rawScope === 'personal') {
+            Auth::setSuperScope('personal');
+            $_SESSION['flash_success'] = 'Vista filtrada a: Espacios Personales.';
+        } elseif (ctype_digit($rawScope) && (int) $rawScope > 0) {
+            $churchId = (int) $rawScope;
+            $church   = (new ChurchRepository())->findById($churchId);
             if ($church === null) {
                 $_SESSION['flash_error'] = 'La iglesia seleccionada no existe.';
             } else {
-                Auth::setSuperChurchFilter((int) $church['id'], (string) $church['nombre']);
+                Auth::setSuperScope('church', (int) $church['id'], (string) $church['nombre']);
                 $_SESSION['flash_success'] = 'Vista filtrada a: ' . $church['nombre'] . '.';
             }
         } else {
-            Auth::setSuperChurchFilter(null);
-            $_SESSION['flash_success'] = 'Vista cambiada a: Todas las iglesias.';
+            Auth::setSuperScope('all');
+            $_SESSION['flash_success'] = 'Vista cambiada a: Todos (Global).';
         }
 
-        if ($returnTo !== '' && str_starts_with($returnTo, '/') && !str_starts_with($returnTo, '//')) {
+        if ($returnTo !== '' && str_starts_with($returnTo, '/') && !str_starts_with($returnTo, '//') && $this->canAccessReturnPath($returnTo)) {
             $this->redirect($returnTo);
         }
 
-        $this->redirect('/songs');
+        $this->redirect(Auth::homePath());
     }
 
     public function logout(): void

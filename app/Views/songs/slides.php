@@ -10,9 +10,10 @@ $isDraftSong     = !$isDeletedSong && (int) ($song['borrador'] ?? 0) === 1;
 $isHiddenSong    = !$isDeletedSong && (int) ($song['visible'] ?? 1) === 0;
 $canEdit         = !$isDeletedSong && $canViewSongInfo && ((int) ($song['editable'] ?? 1) === 1 || $isAdmin || $isOwner);
 $config     = $projectorConfig ?? [
-    'bg_color'   => '#0f172a',
-    'text_color' => '#f8fafc',
-    'font_size'  => 68,
+    'bg_color'     => '#0f172a',
+    'text_color'   => '#f8fafc',
+    'accent_color' => '#fbbf24',
+    'font_size'    => 68,
 ];
 
 $formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
@@ -208,7 +209,7 @@ if (!empty($song['numero'])) {
                     <li><hr class="dropdown-divider"></li>
                     <li>
                         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#transferSongModal">
-                            <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar a otra iglesia
+                            <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar a otro espacio
                         </button>
                     </li>
                 <?php endif; ?>
@@ -368,6 +369,7 @@ if ($simpleAuthors !== '') {
             <div class="stage-topbar d-flex justify-content-between align-items-center gap-2 small">
                 <span id="stageSongMeta" class="text-truncate opacity-75"></span>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span id="stageTimerBadge" class="badge bg-primary bg-opacity-75 border border-light border-opacity-25 d-none font-monospace"></span>
                     <span id="stageToneBadge" class="badge bg-info bg-opacity-25 border border-info border-opacity-50 d-none"></span>
                     <span id="stageCounter" class="badge bg-dark bg-opacity-50 border border-light border-opacity-25"></span>
                 </div>
@@ -391,6 +393,20 @@ if ($simpleAuthors !== '') {
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
+                    <button type="button" id="btnAutoplayToggle" class="hm-circle-btn hm-circle-btn-sm" title="Reproducción automática (Espacio)" aria-label="Reproducción automática" aria-pressed="false">
+                        <i class="bi bi-play-fill" id="iconAutoplay"></i>
+                    </button>
+                    <button type="button" id="btnAutoplayLoop" class="hm-circle-btn hm-circle-btn-sm" title="Repetir canción al finalizar" aria-label="Repetir en bucle" aria-pressed="false">
+                        <i class="bi bi-repeat"></i>
+                    </button>
+                    <?php if ($canEdit): ?>
+                        <button type="button" id="btnRecordTimings" class="hm-circle-btn hm-circle-btn-sm" title="Grabar tiempos por diapositiva en vivo" aria-label="Grabar tiempos" aria-pressed="false">
+                            <i class="bi bi-record-circle" id="iconRecordTimings"></i>
+                        </button>
+                    <?php endif; ?>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
                     <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
                         <i class="bi bi-clipboard"></i>
                     </button>
@@ -402,7 +418,34 @@ if ($simpleAuthors !== '') {
                     </button>
                 </div>
             </div>
+
+            <div id="stageAutoplayProgress" class="stage-progress-track d-none" aria-hidden="true">
+                <div id="stageAutoplayProgressFill" class="stage-progress-fill"></div>
+            </div>
         </div>
+
+        <?php if ($canEdit): ?>
+        <div id="recordingBanner" class="hm-recording-banner d-none mb-3" role="status" aria-live="polite">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="hm-rec-dot" aria-hidden="true"></span>
+                    <div class="small min-w-0">
+                        <strong class="text-danger">Grabando tiempos</strong>
+                        <span class="text-muted d-none d-sm-inline">· Avanza con <kbd>→</kbd> o <kbd>Espacio</kbd> al ritmo de la canción</span>
+                        <span id="recordingElapsedBadge" class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1 font-monospace">0s</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button type="button" id="btnSaveRecording" class="btn btn-danger btn-sm">
+                        <i class="bi bi-check-lg me-1"></i>Guardar tiempos
+                    </button>
+                    <button type="button" id="btnCancelRecording" class="btn btn-outline-secondary btn-sm">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
 
         <!-- Set de controles de apariencia del proyector -->
         <div class="card">
@@ -428,7 +471,7 @@ if ($simpleAuthors !== '') {
                     <div class="d-flex align-items-center gap-2">
                         <label for="accentColorPicker" class="small fw-semibold text-muted mb-0">Títulos</label>
                         <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
-                               value="#fbbf24"
+                               value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
                                title="Elegir color de títulos y secciones">
                     </div>
 
@@ -468,14 +511,48 @@ if ($simpleAuthors !== '') {
                     </div>
 
                     <!-- Sombra y Negrita -->
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
-                            <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
+                                <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                            </div>
+                            <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
+                                   value="#000000"
+                                   title="Elegir color de sombra del texto" aria-label="Color de sombra">
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
+                                <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+                            </div>
+                            <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
+                                   value="#000000"
+                                   title="Elegir color del borde de la letra" aria-label="Color de borde">
+                            <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
+                                <option value="1">1px</option>
+                                <option value="2" selected>2px</option>
+                                <option value="3">3px</option>
+                                <option value="4">4px</option>
+                                <option value="5">5px</option>
+                                <option value="6">6px</option>
+                            </select>
                         </div>
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
                             <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+                        </div>
+                    </div>
+
+                    <!-- Tiempo por defecto para avance automático -->
+                    <div class="d-flex align-items-center gap-2" title="Segundos por diapositiva cuando no tiene tiempo propio">
+                        <label for="defaultSlideSecondsInput" class="small fw-semibold text-muted mb-0 text-nowrap">
+                            <i class="bi bi-stopwatch me-1"></i>Auto
+                        </label>
+                        <div class="input-group input-group-sm" style="width: 90px;">
+                            <input type="number" id="defaultSlideSecondsInput" class="form-control form-control-sm text-center"
+                                   min="1" max="3600" step="1" value="8" aria-label="Segundos por defecto por diapositiva">
+                            <span class="input-group-text px-2">s</span>
                         </div>
                     </div>
 
@@ -666,7 +743,7 @@ $modifierLabel = $modifierName !== ''
             <input type="hidden" name="redirect" value="slides">
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold" id="transferSongModalLabel">
-                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otra iglesia
+                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar alabanza a otro espacio
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
@@ -675,13 +752,13 @@ $modifierLabel = $modifierName !== ''
                     Alabanza: <strong><?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></strong>
                 </p>
                 <div class="mb-3">
-                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Iglesia destino *</label>
+                    <label for="transfer_target_church_id" class="form-label small fw-semibold">Destino *</label>
                     <select class="form-select" id="transfer_target_church_id" name="target_church_id" required>
                         <?php if (count($transferTargets) > 1): ?>
-                            <option value="">— Selecciona una iglesia —</option>
+                            <option value="">— Selecciona un destino —</option>
                         <?php endif; ?>
                         <?php foreach ($transferTargets as $tChurch): ?>
-                            <option value="<?= (int) $tChurch['id'] ?>" <?= count($transferTargets) === 1 ? 'selected' : '' ?>>
+                            <option value="<?= htmlspecialchars((string) $tChurch['id'], ENT_QUOTES, 'UTF-8') ?>" <?= count($transferTargets) === 1 ? 'selected' : '' ?>>
                                 <?= htmlspecialchars((string) $tChurch['nombre'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars((string) $tChurch['rol_nombre'], ENT_QUOTES, 'UTF-8') ?>)
                             </option>
                         <?php endforeach; ?>
@@ -689,7 +766,7 @@ $modifierLabel = $modifierName !== ''
                 </div>
                 <div class="alert alert-light border small text-muted mb-0">
                     <i class="bi bi-info-circle me-1 text-primary"></i>
-                    Se creará una <strong>copia independiente</strong> en la iglesia destino (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario en esa iglesia. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                    Se creará una <strong>copia independiente</strong> en el destino seleccionado (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
                 </div>
             </div>
             <div class="modal-footer py-2">
@@ -713,8 +790,10 @@ $modifierLabel = $modifierName !== ''
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     let lastSavedListUid     = '';
     const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
-    const SONG_ID        = <?= (int) $song['id'] ?>;
-    const SONG_URL       = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
+    const SONG_ID          = <?= (int) $song['id'] ?>;
+    const SONG_URL         = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
+    const CAN_EDIT         = <?= $canEdit ? 'true' : 'false' ?>;
+    const SAVE_TIMINGS_URL = <?= json_encode($baseUrl . '/songs/timings/' . (int) $song['id'], $jsonFlags) ?>;
     const BACK_URL       = <?= json_encode($backUrl, $jsonFlags) ?>;
     const ORIGINAL_TITLE = document.title;
     const diapositivas   = <?= $slidesJson ?>;
@@ -787,6 +866,15 @@ $modifierLabel = $modifierName !== ''
         return lum < 0.5 ? '#fbbf24' : '#4f46e5';
     }
 
+    function hexToRgbTriplet(hex, fallback = '0, 0, 0') {
+        const clean = String(hex || '').replace('#', '').trim();
+        if (!/^[0-9a-f]{6}$/i.test(clean)) return fallback;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `${r}, ${g}, ${b}`;
+    }
+
     function savePrefs() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -796,37 +884,72 @@ $modifierLabel = $modifierName !== ''
                 font_size: baseFontSize,
                 font_family: currentFontFamily,
                 text_shadow: currentTextShadow,
+                text_shadow_color: currentTextShadowColor,
+                text_stroke: currentTextStroke,
+                text_stroke_color: currentTextStrokeColor,
+                text_stroke_width: currentTextStrokeWidth,
                 text_bold: currentTextBold,
+                default_slide_seconds: defaultSlideSeconds,
+                autoplay_loop: autoplayLoop,
             }));
         } catch {}
     }
 
-    const savedPrefs = loadPrefs();
-    let currentIndex       = 0;
-    let baseFontSize       = Number(savedPrefs?.font_size) || Number(defaultConfig.font_size) || 68;
-    let currentBgColor     = savedPrefs?.bg_color || defaultConfig.bg_color || '#0f172a';
-    let currentTextColor   = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
-    let currentAccentColor = isValidHexColor(savedPrefs?.accent_color) ? savedPrefs.accent_color : defaultAccentForBg(currentBgColor);
-    let currentFontFamily  = (savedPrefs?.font_family && FONT_FAMILIES[savedPrefs.font_family]) ? savedPrefs.font_family : 'system';
-    let currentTextShadow  = Boolean(savedPrefs?.text_shadow);
-    let currentTextBold    = savedPrefs?.text_bold !== false;
+    function normalizeStrokeWidth(val) {
+        const n = Number(val);
+        return (Number.isFinite(n) && n >= 1 && n <= 8) ? Math.round(n) : 2;
+    }
 
-    const stageContainer    = document.getElementById('stageContainer');
-    const stageViewport     = document.getElementById('stageViewport');
-    const stageSongMeta     = document.getElementById('stageSongMeta');
-    const stageToneBadge    = document.getElementById('stageToneBadge');
-    const stageCounter      = document.getElementById('stageCounter');
-    const stageLyrics       = document.getElementById('stageLyrics');
-    const thumbsList        = document.getElementById('thumbsList');
-    const iconFullscreen    = document.getElementById('iconFullscreen');
+    const savedPrefs = loadPrefs();
+    let currentIndex           = 0;
+    let baseFontSize           = Number(savedPrefs?.font_size) || Number(defaultConfig.font_size) || 68;
+    let currentBgColor         = savedPrefs?.bg_color || defaultConfig.bg_color || '#0f172a';
+    let currentTextColor       = savedPrefs?.text_color || defaultConfig.text_color || '#f8fafc';
+    let currentAccentColor     = isValidHexColor(savedPrefs?.accent_color) ? savedPrefs.accent_color : (isValidHexColor(defaultConfig.accent_color) ? defaultConfig.accent_color : defaultAccentForBg(currentBgColor));
+    let currentFontFamily      = (savedPrefs?.font_family && FONT_FAMILIES[savedPrefs.font_family]) ? savedPrefs.font_family : 'system';
+    let currentTextShadow      = Boolean(savedPrefs?.text_shadow);
+    let currentTextShadowColor = isValidHexColor(savedPrefs?.text_shadow_color) ? savedPrefs.text_shadow_color : '#000000';
+    let currentTextStroke      = Boolean(savedPrefs?.text_stroke);
+    let currentTextStrokeColor = isValidHexColor(savedPrefs?.text_stroke_color) ? savedPrefs.text_stroke_color : '#000000';
+    let currentTextStrokeWidth = normalizeStrokeWidth(savedPrefs?.text_stroke_width);
+    let currentTextBold        = savedPrefs?.text_bold !== false;
+    let defaultSlideSeconds = (Number(savedPrefs?.default_slide_seconds) >= 1 && Number(savedPrefs?.default_slide_seconds) <= 3600)
+        ? Math.round(Number(savedPrefs.default_slide_seconds))
+        : 8;
+    let autoplayLoop        = Boolean(savedPrefs?.autoplay_loop);
+
+    const stageContainer            = document.getElementById('stageContainer');
+    const stageViewport             = document.getElementById('stageViewport');
+    const stageSongMeta             = document.getElementById('stageSongMeta');
+    const stageTimerBadge           = document.getElementById('stageTimerBadge');
+    const stageToneBadge            = document.getElementById('stageToneBadge');
+    const stageCounter              = document.getElementById('stageCounter');
+    const stageLyrics               = document.getElementById('stageLyrics');
+    const stageAutoplayProgress     = document.getElementById('stageAutoplayProgress');
+    const stageAutoplayProgressFill = document.getElementById('stageAutoplayProgressFill');
+    const thumbsList                = document.getElementById('thumbsList');
+    const iconFullscreen            = document.getElementById('iconFullscreen');
+    const btnAutoplayToggle         = document.getElementById('btnAutoplayToggle');
+    const iconAutoplay              = document.getElementById('iconAutoplay');
+    const btnAutoplayLoop           = document.getElementById('btnAutoplayLoop');
+    const btnRecordTimings          = document.getElementById('btnRecordTimings');
+    const recordingBanner           = document.getElementById('recordingBanner');
+    const recordingElapsedBadge     = document.getElementById('recordingElapsedBadge');
+    const btnSaveRecording          = document.getElementById('btnSaveRecording');
+    const btnCancelRecording        = document.getElementById('btnCancelRecording');
+    const defaultSlideSecondsInput  = document.getElementById('defaultSlideSecondsInput');
 
     const bgColorPicker     = document.getElementById('bgColorPicker');
     const textColorPicker   = document.getElementById('textColorPicker');
     const accentColorPicker = document.getElementById('accentColorPicker');
     const fontFamilySelect  = document.getElementById('fontFamilySelect');
     const fontSizeSelect    = document.getElementById('fontSizeSelect');
-    const textShadowSwitch  = document.getElementById('textShadowSwitch');
-    const textBoldSwitch    = document.getElementById('textBoldSwitch');
+    const textShadowSwitch      = document.getElementById('textShadowSwitch');
+    const textShadowColorPicker = document.getElementById('textShadowColorPicker');
+    const textStrokeSwitch      = document.getElementById('textStrokeSwitch');
+    const textStrokeColorPicker = document.getElementById('textStrokeColorPicker');
+    const textStrokeWidthSelect = document.getElementById('textStrokeWidthSelect');
+    const textBoldSwitch        = document.getElementById('textBoldSwitch');
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -968,6 +1091,10 @@ $modifierLabel = $modifierName !== ''
                 font_family: currentFontFamily,
                 accent_color: currentAccentColor,
                 text_shadow: currentTextShadow,
+                text_shadow_color: currentTextShadowColor,
+                text_stroke: currentTextStroke,
+                text_stroke_color: currentTextStrokeColor,
+                text_stroke_width: currentTextStrokeWidth,
                 text_bold: currentTextBold,
             },
         };
@@ -993,7 +1120,11 @@ $modifierLabel = $modifierName !== ''
         stageContainer.style.backgroundColor = currentBgColor;
         stageContainer.style.color = currentTextColor;
         stageContainer.style.setProperty('--stage-accent', currentAccentColor);
+        stageContainer.style.setProperty('--stage-text-shadow-rgb', hexToRgbTriplet(currentTextShadowColor, '0, 0, 0'));
+        stageContainer.style.setProperty('--stage-text-stroke-color', currentTextStrokeColor);
+        stageContainer.style.setProperty('--stage-text-stroke-width', `${currentTextStrokeWidth}px`);
         stageContainer.classList.toggle('has-text-shadow', currentTextShadow);
+        stageContainer.classList.toggle('has-text-stroke', currentTextStroke);
         stageContainer.classList.toggle('is-text-normal', !currentTextBold);
         if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
@@ -1001,6 +1132,10 @@ $modifierLabel = $modifierName !== ''
         if (accentColorPicker) accentColorPicker.value = currentAccentColor;
         if (fontFamilySelect) fontFamilySelect.value = currentFontFamily;
         if (textShadowSwitch) textShadowSwitch.checked = currentTextShadow;
+        if (textShadowColorPicker) textShadowColorPicker.value = currentTextShadowColor;
+        if (textStrokeSwitch) textStrokeSwitch.checked = currentTextStroke;
+        if (textStrokeColorPicker) textStrokeColorPicker.value = currentTextStrokeColor;
+        if (textStrokeWidthSelect) textStrokeWidthSelect.value = String(currentTextStrokeWidth);
         if (textBoldSwitch) textBoldSwitch.checked = currentTextBold;
         if (shouldBroadcast) {
             broadcastLiveState();
@@ -1081,10 +1216,20 @@ $modifierLabel = $modifierName !== ''
             } else {
                 const sectionLabel = (item.seccion || '').trim();
                 const slideTone    = (item.tono || '').trim();
+                const lyricIdx     = getLyricIndexFromStageIndex(idx);
+                const effectiveDur = isRecording && lyricIdx !== null && recordedDurations[lyricIdx]
+                    ? recordedDurations[lyricIdx]
+                    : (Number(item.duracion) >= 1 ? Number(item.duracion) : null);
+                const timePillHtml = effectiveDur
+                    ? `<span class="badge rounded-pill ${isRecording ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle' : 'bg-secondary-subtle text-secondary-emphasis border'} hm-slide-time-badge"><i class="bi bi-stopwatch me-1"></i>${effectiveDur}s</span>`
+                    : '';
                 card.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                        <span class="fw-bold small text-primary">#${slideNum}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
-                        ${item.mix_titulo && slideTone ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(slideTone)}</span>` : ''}
+                        <span class="fw-bold small text-primary text-truncate">#${slideNum}${sectionLabel ? ' · ' + escapeHtml(sectionLabel) : ''}</span>
+                        <span class="d-flex align-items-center gap-1 flex-shrink-0">
+                            ${timePillHtml}
+                            ${item.mix_titulo && slideTone ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(slideTone)}</span>` : ''}
+                        </span>
                     </div>
                     ${item.mix_titulo ? `<div class="small fw-semibold text-dark text-truncate mb-1">${escapeHtml(item.titulo)}</div>` : ''}
                     <div class="hm-slide-preview">${escapeHtml(item.texto)}</div>
@@ -1093,6 +1238,9 @@ $modifierLabel = $modifierName !== ''
 
             card.addEventListener('click', () => {
                 currentIndex = idx;
+                if (isRecording) {
+                    recordingSlideStartedAt = performance.now();
+                }
                 updateStage();
             });
             thumbsList.appendChild(card);
@@ -1189,6 +1337,11 @@ $modifierLabel = $modifierName !== ''
             } catch { syncLiveHighlight(null); }
         }
         requestAnimationFrame(fitLyricsToStage);
+        if (autoplayActive) {
+            scheduleAutoplayForCurrentSlide();
+        } else if (autoplayPaused && currentIndex !== autoplayPausedIndex) {
+            stopAutoplay();
+        }
     }
 
     function scrollActiveSimpleBlockIntoView() {
@@ -1199,6 +1352,21 @@ $modifierLabel = $modifierName !== ''
     }
 
     function nextSlide() {
+        if (isRecording) {
+            captureCurrentRecordingSlideDuration();
+            if (currentIndex < stageSlides.length - 1) {
+                currentIndex++;
+                updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+                if (stageSlides[currentIndex]?.kind === 'outro') {
+                    saveRecordedTimings();
+                } else {
+                    recordingSlideStartedAt = performance.now();
+                }
+            } else {
+                saveRecordedTimings();
+            }
+            return;
+        }
         if (currentIndex < stageSlides.length - 1) {
             currentIndex++;
             updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
@@ -1209,6 +1377,9 @@ $modifierLabel = $modifierName !== ''
     function prevSlide() {
         if (currentIndex > 0) {
             currentIndex--;
+            if (isRecording) {
+                recordingSlideStartedAt = performance.now();
+            }
             updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
             if (currentViewMode === 'simple') scrollActiveSimpleBlockIntoView();
         }
@@ -1217,6 +1388,9 @@ $modifierLabel = $modifierName !== ''
     function restartSlide() {
         if (currentIndex !== 0) {
             currentIndex = 0;
+            if (isRecording) {
+                recordingSlideStartedAt = performance.now();
+            }
             updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
             if (currentViewMode === 'simple') scrollActiveSimpleBlockIntoView();
         }
@@ -1311,8 +1485,12 @@ $modifierLabel = $modifierName !== ''
                 if (isValidHexColor(updatedPrefs.text_color)) currentTextColor = updatedPrefs.text_color;
                 if (isValidHexColor(updatedPrefs.accent_color)) currentAccentColor = updatedPrefs.accent_color;
                 if (updatedPrefs.font_family && FONT_FAMILIES[updatedPrefs.font_family]) currentFontFamily = updatedPrefs.font_family;
-                currentTextShadow = Boolean(updatedPrefs.text_shadow);
-                currentTextBold   = updatedPrefs.text_bold !== false;
+                currentTextShadow      = Boolean(updatedPrefs.text_shadow);
+                currentTextShadowColor = isValidHexColor(updatedPrefs.text_shadow_color) ? updatedPrefs.text_shadow_color : '#000000';
+                currentTextStroke      = Boolean(updatedPrefs.text_stroke);
+                currentTextStrokeColor = isValidHexColor(updatedPrefs.text_stroke_color) ? updatedPrefs.text_stroke_color : '#000000';
+                currentTextStrokeWidth = normalizeStrokeWidth(updatedPrefs.text_stroke_width);
+                currentTextBold        = updatedPrefs.text_bold !== false;
                 applyColors(false);
                 requestAnimationFrame(fitLyricsToStage);
             }
@@ -1371,6 +1549,33 @@ $modifierLabel = $modifierName !== ''
         applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
     });
 
+    textShadowColorPicker?.addEventListener('input', (e) => {
+        currentTextShadowColor = e.target.value;
+        if (!currentTextShadow) currentTextShadow = true;
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeSwitch?.addEventListener('change', () => {
+        currentTextStroke = Boolean(textStrokeSwitch.checked);
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeColorPicker?.addEventListener('input', (e) => {
+        currentTextStrokeColor = e.target.value;
+        if (!currentTextStroke) currentTextStroke = true;
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
+    textStrokeWidthSelect?.addEventListener('change', (e) => {
+        currentTextStrokeWidth = normalizeStrokeWidth(e.target.value);
+        if (!currentTextStroke) currentTextStroke = true;
+        savePrefs();
+        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    });
+
     textBoldSwitch?.addEventListener('change', () => {
         currentTextBold = Boolean(textBoldSwitch.checked);
         savePrefs();
@@ -1379,13 +1584,20 @@ $modifierLabel = $modifierName !== ''
 
     document.getElementById('btnResetStyle')?.addEventListener('click', () => {
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        currentBgColor     = defaultConfig.bg_color || '#0f172a';
-        currentTextColor   = defaultConfig.text_color || '#f8fafc';
-        currentAccentColor = defaultAccentForBg(currentBgColor);
-        currentFontFamily  = 'system';
-        currentTextShadow  = false;
-        currentTextBold    = true;
-        baseFontSize       = Number(defaultConfig.font_size) || 68;
+        currentBgColor         = defaultConfig.bg_color || '#0f172a';
+        currentTextColor       = defaultConfig.text_color || '#f8fafc';
+        currentAccentColor     = isValidHexColor(defaultConfig.accent_color) ? defaultConfig.accent_color : defaultAccentForBg(currentBgColor);
+        currentFontFamily      = 'system';
+        currentTextShadow      = false;
+        currentTextShadowColor = '#000000';
+        currentTextStroke      = false;
+        currentTextStrokeColor = '#000000';
+        currentTextStrokeWidth = 2;
+        currentTextBold        = true;
+        baseFontSize        = Number(defaultConfig.font_size) || 68;
+        defaultSlideSeconds = 8;
+        autoplayLoop        = false;
+        syncAutoplayUi();
         applyColors();
         fitLyricsToStage();
     });
@@ -1406,11 +1618,16 @@ $modifierLabel = $modifierName !== ''
         requestAnimationFrame(fitLyricsToStage);
     });
 
-    // Navegación por teclado: Izquierda/Derecha funcionan siempre (Vista Simple y Presentación); Espacio/RePág/AvPág en Presentación o con visor externo abierto
+    // Navegación por teclado: Izquierda/Derecha funcionan siempre; en Presentación, Espacio reproduce/pausa (y durante grabación avanza); RePág/AvPág navegan
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             if (document.fullscreenElement) return;
             if (document.querySelector('.modal.show, .dropdown-menu.show')) return;
+            if (isRecording) {
+                e.preventDefault();
+                cancelRecording();
+                return;
+            }
             e.preventDefault();
             window.location.href = BACK_URL;
             return;
@@ -1418,10 +1635,15 @@ $modifierLabel = $modifierName !== ''
 
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (document.querySelector('.modal.show')) return;
         const isPresentation = currentViewMode === 'presentation';
         const externalOpen   = isExternalProjectorOpen();
+        const isSpace        = e.key === ' ' || e.code === 'Space';
 
-        if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || e.key === ' '))) {
+        if (isSpace && isPresentation && !isRecording) {
+            e.preventDefault();
+            toggleAutoplay();
+        } else if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || isSpace))) {
             e.preventDefault();
             nextSlide();
         } else if (e.key === 'ArrowLeft' || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
@@ -1430,6 +1652,9 @@ $modifierLabel = $modifierName !== ''
         } else if (e.key.toLowerCase() === 'f' && isPresentation) {
             e.preventDefault();
             document.getElementById('btnFullscreen')?.click();
+        } else if (e.key.toLowerCase() === 'p' && isPresentation && !isRecording) {
+            e.preventDefault();
+            toggleAutoplay();
         }
     });
 
@@ -1676,9 +1901,369 @@ $modifierLabel = $modifierName !== ''
         }
     }
 
+    // --- Motor de reproducción automática (Autoplay) y Grabación de tiempos en vivo ---
+    let autoplayActive          = false;
+    let autoplayPaused          = false;
+    let autoplayTimerId         = null;
+    let autoplayRafId           = null;
+    let autoplaySlideStartedAt  = 0;
+    let autoplaySlideDurationMs = 0;
+    let autoplayRemainingMs     = 0;
+    let autoplayPausedIndex     = -1;
+
+    let isRecording             = false;
+    let recordingSlideStartedAt = 0;
+    let recordingTickId         = null;
+    let recordedDurations       = {};
+
+    function getLyricIndexFromStageIndex(stageIdx) {
+        const item = stageSlides[stageIdx];
+        if (!item || item.kind !== 'lyric') return null;
+        return songMeta.es_nota ? stageIdx : (stageIdx - 1);
+    }
+
+    function getSlideDurationSeconds(stageIdx) {
+        const item = stageSlides[stageIdx];
+        if (!item) return null;
+        if (item.kind === 'intro') return 5;
+        if (item.kind === 'outro') return autoplayLoop ? 3 : null;
+        const own = Number(item.duracion);
+        if (Number.isFinite(own) && own >= 1 && own <= 3600) return Math.round(own);
+        return defaultSlideSeconds;
+    }
+
+    function syncAutoplayUi() {
+        if (defaultSlideSecondsInput) {
+            defaultSlideSecondsInput.value = String(defaultSlideSeconds);
+        }
+        if (btnAutoplayLoop) {
+            btnAutoplayLoop.classList.toggle('hm-circle-btn-active', autoplayLoop);
+            btnAutoplayLoop.setAttribute('aria-pressed', autoplayLoop ? 'true' : 'false');
+            btnAutoplayLoop.title = autoplayLoop ? 'Bucle activado (clic para desactivar)' : 'Repetir canción al finalizar';
+        }
+        if (btnAutoplayToggle) {
+            btnAutoplayToggle.classList.toggle('hm-circle-btn-active', autoplayActive || autoplayPaused);
+            btnAutoplayToggle.setAttribute('aria-pressed', autoplayActive ? 'true' : 'false');
+            btnAutoplayToggle.title = autoplayActive
+                ? 'Pausar reproducción automática (Espacio)'
+                : (autoplayPaused ? 'Reanudar reproducción automática (Espacio)' : 'Reproducción automática (Espacio)');
+        }
+        if (iconAutoplay) {
+            iconAutoplay.className = autoplayActive ? 'bi bi-pause-fill' : 'bi bi-play-fill';
+        }
+    }
+
+    function clearAutoplayTimers() {
+        if (autoplayTimerId !== null) {
+            clearTimeout(autoplayTimerId);
+            autoplayTimerId = null;
+        }
+        if (autoplayRafId !== null) {
+            cancelAnimationFrame(autoplayRafId);
+            autoplayRafId = null;
+        }
+    }
+
+    function stopAutoplay() {
+        clearAutoplayTimers();
+        autoplayActive      = false;
+        autoplayPaused      = false;
+        autoplayRemainingMs = 0;
+        autoplayPausedIndex = -1;
+        stageAutoplayProgress?.classList.add('d-none');
+        if (stageAutoplayProgressFill) stageAutoplayProgressFill.style.width = '0%';
+        if (!isRecording && stageTimerBadge) {
+            stageTimerBadge.classList.add('d-none');
+            stageTimerBadge.textContent = '';
+        }
+        syncAutoplayUi();
+    }
+
+    function pauseAutoplay() {
+        if (!autoplayActive) return;
+        const elapsed = performance.now() - autoplaySlideStartedAt;
+        autoplayRemainingMs = Math.max(0, autoplaySlideDurationMs - elapsed);
+        autoplayPausedIndex = currentIndex;
+        autoplayActive      = false;
+        autoplayPaused      = true;
+        clearAutoplayTimers();
+
+        if (autoplaySlideDurationMs > 0) {
+            const pct       = Math.min(100, Math.max(0, (elapsed / autoplaySlideDurationMs) * 100));
+            const remaining = Math.max(0, Math.ceil(autoplayRemainingMs / 1000));
+            stageAutoplayProgress?.classList.remove('d-none');
+            if (stageAutoplayProgressFill) {
+                stageAutoplayProgressFill.style.width = `${pct.toFixed(1)}%`;
+            }
+            if (stageTimerBadge && !isRecording) {
+                stageTimerBadge.className = 'badge bg-warning text-dark border border-light border-opacity-25 font-monospace';
+                stageTimerBadge.textContent = `⏸ ${remaining}s`;
+                stageTimerBadge.classList.remove('d-none');
+            }
+        }
+        syncAutoplayUi();
+    }
+
+    function tickAutoplayProgress() {
+        if (!autoplayActive || autoplaySlideDurationMs <= 0) return;
+        const elapsed   = performance.now() - autoplaySlideStartedAt;
+        const pct       = Math.min(100, Math.max(0, (elapsed / autoplaySlideDurationMs) * 100));
+        const remaining = Math.max(0, Math.ceil((autoplaySlideDurationMs - elapsed) / 1000));
+        if (stageAutoplayProgressFill) {
+            stageAutoplayProgressFill.style.width = `${pct.toFixed(1)}%`;
+        }
+        if (stageTimerBadge && !isRecording) {
+            stageTimerBadge.textContent = `${remaining}s`;
+        }
+        if (elapsed < autoplaySlideDurationMs) {
+            autoplayRafId = requestAnimationFrame(tickAutoplayProgress);
+        }
+    }
+
+    function scheduleAutoplayForCurrentSlide(resumeRemainingMs = null) {
+        clearAutoplayTimers();
+        if (!autoplayActive) return;
+
+        const secs = getSlideDurationSeconds(currentIndex);
+        if (!secs) {
+            stopAutoplay();
+            return;
+        }
+
+        const totalMs          = secs * 1000;
+        const remainingMs      = (resumeRemainingMs !== null && resumeRemainingMs > 0 && resumeRemainingMs <= totalMs)
+            ? resumeRemainingMs
+            : totalMs;
+        const alreadyElapsedMs = totalMs - remainingMs;
+
+        autoplaySlideDurationMs = totalMs;
+        autoplaySlideStartedAt  = performance.now() - alreadyElapsedMs;
+        autoplayRemainingMs     = 0;
+        autoplayPausedIndex     = -1;
+
+        const initialPct       = Math.min(100, Math.max(0, (alreadyElapsedMs / totalMs) * 100));
+        const initialRemaining = Math.max(0, Math.ceil(remainingMs / 1000));
+
+        stageAutoplayProgress?.classList.remove('d-none');
+        if (stageAutoplayProgressFill) stageAutoplayProgressFill.style.width = `${initialPct.toFixed(1)}%`;
+        if (stageTimerBadge) {
+            stageTimerBadge.className = 'badge bg-primary bg-opacity-75 border border-light border-opacity-25 font-monospace';
+            stageTimerBadge.textContent = `${initialRemaining}s`;
+            stageTimerBadge.classList.remove('d-none');
+        }
+
+        autoplayRafId = requestAnimationFrame(tickAutoplayProgress);
+        autoplayTimerId = setTimeout(() => {
+            if (!autoplayActive) return;
+            if (currentIndex < stageSlides.length - 1) {
+                currentIndex++;
+                updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            } else if (autoplayLoop) {
+                currentIndex = 0;
+                updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            } else {
+                stopAutoplay();
+            }
+        }, remainingMs);
+    }
+
+    function startAutoplay() {
+        if (isRecording) return;
+        if (stageSlides.length <= 1) return;
+        if (autoplayPaused && autoplayPausedIndex === currentIndex && autoplayRemainingMs > 0) {
+            const remaining = autoplayRemainingMs;
+            autoplayActive  = true;
+            autoplayPaused  = false;
+            syncAutoplayUi();
+            scheduleAutoplayForCurrentSlide(remaining);
+            return;
+        }
+        autoplayPaused      = false;
+        autoplayRemainingMs = 0;
+        autoplayPausedIndex = -1;
+        if (currentIndex >= stageSlides.length - 1) {
+            currentIndex = 0;
+        }
+        autoplayActive = true;
+        syncAutoplayUi();
+        updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+    }
+
+    function toggleAutoplay() {
+        if (autoplayActive) {
+            pauseAutoplay();
+        } else {
+            startAutoplay();
+        }
+    }
+
+    function updateRecordingClockUi() {
+        if (!isRecording) return;
+        const elapsed = Math.max(0, Math.floor((performance.now() - recordingSlideStartedAt) / 1000));
+        if (recordingElapsedBadge) {
+            recordingElapsedBadge.textContent = `${elapsed}s`;
+        }
+        if (stageTimerBadge) {
+            stageTimerBadge.className = 'badge bg-danger border border-light border-opacity-25 font-monospace';
+            stageTimerBadge.textContent = `REC ${elapsed}s`;
+            stageTimerBadge.classList.remove('d-none');
+        }
+    }
+
+    function captureCurrentRecordingSlideDuration() {
+        if (!isRecording) return;
+        const lyricIdx = getLyricIndexFromStageIndex(currentIndex);
+        if (lyricIdx === null) return;
+        const secs = Math.max(1, Math.min(3600, Math.round((performance.now() - recordingSlideStartedAt) / 1000)));
+        recordedDurations[lyricIdx] = secs;
+        renderThumbs();
+    }
+
+    function stopRecordingUi() {
+        if (recordingTickId !== null) {
+            clearInterval(recordingTickId);
+            recordingTickId = null;
+        }
+        isRecording = false;
+        recordingBanner?.classList.add('d-none');
+        btnRecordTimings?.classList.remove('hm-circle-btn-recording');
+        btnRecordTimings?.setAttribute('aria-pressed', 'false');
+        if (stageTimerBadge && !autoplayActive) {
+            stageTimerBadge.classList.add('d-none');
+            stageTimerBadge.textContent = '';
+        }
+    }
+
+    function startRecording() {
+        if (!CAN_EDIT) return;
+        if (diapositivas.length === 0) {
+            window.hmToast?.('Esta canción no tiene diapositivas para grabar.', 'warning');
+            return;
+        }
+        stopAutoplay();
+        recordedDurations = {};
+        diapositivas.forEach((s, i) => {
+            const existing = Number(s.duracion);
+            recordedDurations[i] = (Number.isFinite(existing) && existing >= 1) ? Math.round(existing) : null;
+        });
+
+        isRecording = true;
+        recordingBanner?.classList.remove('d-none');
+        btnRecordTimings?.classList.add('hm-circle-btn-recording');
+        btnRecordTimings?.setAttribute('aria-pressed', 'true');
+
+        currentIndex = songMeta.es_nota ? 0 : 1;
+        recordingSlideStartedAt = performance.now();
+        updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        renderThumbs();
+        updateRecordingClockUi();
+        recordingTickId = setInterval(updateRecordingClockUi, 200);
+    }
+
+    function cancelRecording() {
+        if (!isRecording) return;
+        stopRecordingUi();
+        recordedDurations = {};
+        renderThumbs();
+    }
+
+    async function saveRecordedTimings() {
+        if (!isRecording || !CAN_EDIT) return;
+        if (stageSlides[currentIndex]?.kind === 'lyric' && (performance.now() - recordingSlideStartedAt) >= 500) {
+            captureCurrentRecordingSlideDuration();
+        }
+
+        const timingsPayload = diapositivas.map((_, i) => {
+            const v = recordedDurations[i];
+            return (Number.isFinite(Number(v)) && Number(v) >= 1) ? Math.round(Number(v)) : null;
+        });
+
+        const origHtml = btnSaveRecording ? btnSaveRecording.innerHTML : '';
+        if (btnSaveRecording) {
+            btnSaveRecording.disabled = true;
+            btnSaveRecording.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+        }
+
+        try {
+            const formData = new FormData();
+            formData.append('_token', CSRF_TOKEN);
+            formData.append('timings', JSON.stringify(timingsPayload));
+
+            const res  = await fetch(SAVE_TIMINGS_URL, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                window.hmToast?.(data.error || 'No se pudieron guardar los tiempos.', 'danger');
+                return;
+            }
+
+            const savedDurations = Array.isArray(data.durations) ? data.durations : timingsPayload;
+            savedDurations.forEach((dur, lyricIdx) => {
+                const clean = (dur !== null && Number(dur) >= 1) ? Math.round(Number(dur)) : null;
+                if (diapositivas[lyricIdx]) diapositivas[lyricIdx].duracion = clean;
+                const stageIdx = songMeta.es_nota ? lyricIdx : (lyricIdx + 1);
+                if (stageSlides[stageIdx] && stageSlides[stageIdx].kind === 'lyric') {
+                    stageSlides[stageIdx].duracion = clean;
+                }
+            });
+
+            stopRecordingUi();
+            recordedDurations = {};
+            renderThumbs();
+            window.hmToast?.('Tiempos guardados correctamente. Ya puedes presionar Play.', 'success');
+        } catch {
+            window.hmToast?.('Error de conexión al guardar los tiempos.', 'danger');
+        } finally {
+            if (btnSaveRecording) {
+                btnSaveRecording.disabled = false;
+                btnSaveRecording.innerHTML = origHtml;
+            }
+        }
+    }
+
+    btnAutoplayToggle?.addEventListener('click', () => {
+        toggleAutoplay();
+    });
+
+    btnAutoplayLoop?.addEventListener('click', () => {
+        autoplayLoop = !autoplayLoop;
+        savePrefs();
+        syncAutoplayUi();
+    });
+
+    btnRecordTimings?.addEventListener('click', () => {
+        if (isRecording) cancelRecording();
+        else startRecording();
+    });
+
+    btnSaveRecording?.addEventListener('click', saveRecordedTimings);
+    btnCancelRecording?.addEventListener('click', cancelRecording);
+
+    defaultSlideSecondsInput?.addEventListener('change', () => {
+        const val = parseInt(defaultSlideSecondsInput.value, 10);
+        if (Number.isFinite(val) && val >= 1 && val <= 3600) {
+            defaultSlideSeconds = val;
+        } else {
+            defaultSlideSeconds = 8;
+        }
+        defaultSlideSecondsInput.value = String(defaultSlideSeconds);
+        savePrefs();
+        if (autoplayActive) {
+            scheduleAutoplayForCurrentSlide();
+        }
+    });
+
     function setViewMode(mode) {
         currentViewMode = mode === 'simple' ? 'simple' : 'presentation';
         const isSimple  = currentViewMode === 'simple';
+
+        if (isSimple) {
+            stopAutoplay();
+            if (isRecording) cancelRecording();
+        }
 
         simpleViewSection?.classList.toggle('d-none', !isSimple);
         projectorViewSection?.classList.toggle('d-none', isSimple);
@@ -1745,10 +2330,17 @@ $modifierLabel = $modifierName !== ''
         applySimpleFontSize();
     });
 
-    window.addEventListener('beforeunload', clearExternalScreenIfThisSongLive);
-    window.addEventListener('pagehide', clearExternalScreenIfThisSongLive);
+    window.addEventListener('beforeunload', () => {
+        stopAutoplay();
+        clearExternalScreenIfThisSongLive();
+    });
+    window.addEventListener('pagehide', () => {
+        stopAutoplay();
+        clearExternalScreenIfThisSongLive();
+    });
 
     applySimpleFontSize();
+    syncAutoplayUi();
     applyColors(false);
     renderThumbs();
     setViewMode(currentViewMode);

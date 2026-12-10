@@ -59,7 +59,7 @@ final class SongService
 
     public function toggleFavorite(int $songId, int $userId): array
     {
-        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId(), Auth::personalOwnerId());
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La canción solicitada no existe.');
         }
@@ -81,27 +81,48 @@ final class SongService
 
     public function listSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
+        return $this->repo->findAllActive(
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
     }
 
     public function listDraftSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllDrafts(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
+        return $this->repo->findAllDrafts(
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
     }
 
     public function countDraftSongs(?int $churchIdOverride = null): int
     {
-        return $this->repo->countDrafts(Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
+        return $this->repo->countDrafts(
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
     }
 
     public function listDeletedSongs(?int $churchIdOverride = null): array
     {
-        return $this->repo->findAllDeleted($churchIdOverride ?? Auth::activeChurchId());
+        return $this->repo->findAllDeleted(
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
     }
 
     public function countDeletedSongs(?int $churchIdOverride = null): int
     {
-        return $this->repo->countDeleted($churchIdOverride ?? Auth::activeChurchId());
+        return $this->repo->countDeleted(
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
     }
 
     public function searchSongsBySlides(string $query, ?int $churchIdOverride = null): array
@@ -116,7 +137,13 @@ final class SongService
         }
 
         $normQuery  = TextFormat::normalizeForSearch($cleanQuery);
-        $candidates = $this->repo->searchBySlideContent($cleanQuery, Auth::id(), Auth::hasRole(['Administrador']), $churchIdOverride ?? Auth::activeChurchId());
+        $candidates = $this->repo->searchBySlideContent(
+            $cleanQuery,
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchIdOverride ?? Auth::activeChurchId(),
+            $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
         $matchedIds = [];
         $snippets   = [];
 
@@ -149,7 +176,7 @@ final class SongService
 
     public function getSongForEdit(int $id): array
     {
-        $song = $this->repo->findById($id, false, Auth::activeChurchId());
+        $song = $this->repo->findById($id, false, Auth::activeChurchId(), Auth::personalOwnerId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -192,7 +219,7 @@ final class SongService
     public function updateSong(int $songId, array $input, int $userId): void
     {
         $existing = $this->getSongForEdit($songId);
-        $churchId = (int) ($existing['id_iglesia'] ?? Auth::resolveChurchIdForWrite());
+        $churchId = $existing['id_iglesia'] !== null ? (int) $existing['id_iglesia'] : Auth::resolveChurchIdForWrite();
         $clean    = $this->validateAndNormalize($input, $existing, $churchId);
         $isAdmin  = Auth::hasRole(['Administrador']);
         $isOwner  = (int) ($existing['usuario_cre'] ?? 0) === $userId;
@@ -223,7 +250,7 @@ final class SongService
 
     public function deleteSong(int $songId, int $userId): void
     {
-        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId(), Auth::personalOwnerId());
 
         if ($song === null) {
             throw new RuntimeException('Canción no encontrada.');
@@ -252,7 +279,7 @@ final class SongService
             throw new RuntimeException('Solo un Administrador puede restablecer canciones eliminadas.');
         }
 
-        $song = $this->repo->findById($songId, true, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, true, Auth::activeChurchId(), Auth::personalOwnerId());
         if ($song === null) {
             throw new RuntimeException('Canción no encontrada.');
         }
@@ -269,7 +296,7 @@ final class SongService
         return $song;
     }
 
-    private function validateAndNormalize(array $input, ?array $existingSong, int $churchId): array
+    private function validateAndNormalize(array $input, ?array $existingSong, ?int $churchId): array
     {
         $titulo    = trim((string) ($input['titulo'] ?? ''));
         $idTonoRaw = trim((string) ($input['id_tono'] ?? ''));
@@ -309,7 +336,7 @@ final class SongService
             $codigo = (string) $existingSong['codigo'];
         } else {
             $prefixLetter = $this->extractCodeLetter($titulo);
-            $codigo       = $this->repo->generateNextCode($prefixLetter, $churchId);
+            $codigo       = $this->repo->generateNextCode($prefixLetter, $churchId, $churchId === null ? Auth::personalOwnerId() : null);
         }
 
         $numero = null;
@@ -403,7 +430,7 @@ final class SongService
 
     public function getSongContentForMix(int $songId): array
     {
-        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId(), Auth::personalOwnerId());
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La alabanza seleccionada no existe.');
         }
@@ -439,7 +466,7 @@ final class SongService
 
     public function registerView(int $songId): void
     {
-        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId(), Auth::personalOwnerId());
         if ($song !== null && (int) ($song['borrador'] ?? 0) === 1) {
             return;
         }
@@ -449,7 +476,7 @@ final class SongService
     public function buildSlidesPayload(int $songId): array
     {
         $includeDeleted = Auth::hasRole(['Administrador']);
-        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId(), Auth::personalOwnerId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -476,6 +503,7 @@ final class SongService
                         'autores'      => $child['autores'] ?? '',
                         'mix_titulo'   => $song['titulo'],
                         'seccion'      => $block['section'],
+                        'duracion'     => $block['duration'],
                         'es_inicio'    => $blockIndex === 0,
                         'texto'        => $block['text'],
                         'lineas'       => $block['lines'],
@@ -496,6 +524,7 @@ final class SongService
                     'autores'    => $authorsText,
                     'mix_titulo' => null,
                     'seccion'    => $block['section'],
+                    'duracion'   => $block['duration'],
                     'es_inicio'  => $blockIndex === 0,
                     'texto'      => $block['text'],
                     'lineas'     => $block['lines'],
@@ -508,6 +537,188 @@ final class SongService
             'is_mix' => $isMix,
             'slides' => $slides,
         ];
+    }
+
+    /**
+     * Guarda duraciones (en segundos) por diapositiva directamente dentro del texto de la canción o Mix.
+     *
+     * @param array<int, int|string|null> $rawDurations Lista indexada (0..N-1) correspondiente a las diapositivas de letra
+     * @return array{updated_count:int, durations:array<int, ?int>}
+     */
+    public function saveSlideTimings(int $songId, array $rawDurations, int $userId): array
+    {
+        $song = $this->getSongForEdit($songId);
+        $durations = [];
+        foreach ($rawDurations as $idx => $val) {
+            if ($val === null || $val === '' || $val === false) {
+                $durations[(int) $idx] = null;
+                continue;
+            }
+            $sec = (int) round((float) $val);
+            $durations[(int) $idx] = $sec > 0 ? min($sec, 3600) : null;
+        }
+
+        $mixChildren = $this->repo->findMixChildren($songId);
+        $isMix       = !empty($mixChildren);
+        $updatedDurations = [];
+
+        if ($isMix) {
+            $offset = 0;
+            $contentsByMixItemId = [];
+
+            foreach ($mixChildren as $child) {
+                $mixItemId  = (int) ($child['mix_item_id'] ?? 0);
+                $rawContent = (string) ($child['contenido'] ?? '');
+                $blocks     = $this->splitContentIntoBlocks($rawContent);
+                $count      = count($blocks);
+                if ($mixItemId <= 0 || $count === 0) {
+                    continue;
+                }
+
+                $slice = [];
+                for ($i = 0; $i < $count; $i++) {
+                    if (array_key_exists($offset + $i, $durations)) {
+                        $slice[$i] = $durations[$offset + $i];
+                    }
+                }
+                $offset += $count;
+
+                $newContent = $this->applyTimingsToRawContent($rawContent, $slice);
+                $contentsByMixItemId[$mixItemId] = $newContent;
+
+                foreach ($this->splitContentIntoBlocks($newContent) as $b) {
+                    $updatedDurations[] = $b['duration'];
+                }
+            }
+
+            if (empty($contentsByMixItemId)) {
+                throw new RuntimeException('No hay diapositivas disponibles en este Mix para guardar tiempos.');
+            }
+
+            $this->repo->updateMixChildrenContents($songId, $contentsByMixItemId, $userId);
+        } else {
+            $rawContent = (string) ($song['contenido'] ?? '');
+            if (trim($rawContent) === '') {
+                throw new RuntimeException('La canción no tiene diapositivas para guardar tiempos.');
+            }
+
+            $newContent = $this->applyTimingsToRawContent($rawContent, $durations);
+            $this->repo->updateSongContent($songId, $newContent, $userId);
+
+            foreach ($this->splitContentIntoBlocks($newContent) as $b) {
+                $updatedDurations[] = $b['duration'];
+            }
+        }
+
+        (new UserRepository())->incrementChanges($userId);
+
+        $timedCount = count(array_filter($updatedDurations, static fn(?int $d): bool => $d !== null && $d > 0));
+        Logger::info('Tiempos de diapositivas actualizados', [
+            'id_cancion'   => $songId,
+            'es_mix'       => $isMix,
+            'slides_total' => count($updatedDurations),
+            'slides_timed' => $timedCount,
+            'usuario_id'   => $userId,
+        ]);
+
+        return [
+            'updated_count' => $timedCount,
+            'durations'     => $updatedDurations,
+        ];
+    }
+
+    /**
+     * Interpreta el contenido interior de una etiqueta [SECCION], [SECCION | 12s] o [12s].
+     *
+     * @return array{section:string, duration:?int}
+     */
+    private static function parseSlideHeaderTag(string $inner): array
+    {
+        $trimmed = trim($inner);
+        if ($trimmed === '') {
+            return ['section' => '', 'duration' => null];
+        }
+
+        if (preg_match('/^(\d{1,4})\s*s$/i', $trimmed, $m)) {
+            $sec = (int) $m[1];
+            return [
+                'section'  => '',
+                'duration' => $sec > 0 ? min($sec, 3600) : null,
+            ];
+        }
+
+        if (preg_match('/^(.+?)\s*\|\s*(\d{1,4})\s*s$/i', $trimmed, $m)) {
+            $sec = (int) $m[2];
+            return [
+                'section'  => mb_strtoupper(trim($m[1]), 'UTF-8'),
+                'duration' => $sec > 0 ? min($sec, 3600) : null,
+            ];
+        }
+
+        return [
+            'section'  => mb_strtoupper($trimmed, 'UTF-8'),
+            'duration' => null,
+        ];
+    }
+
+    /**
+     * Inyecta, actualiza o limpia las marcas de tiempo [SECCION | Ns] / [Ns] en el texto crudo.
+     *
+     * @param array<int, ?int> $durationsByIndex Mapa [indice_bloque => segundos|null]
+     */
+    private function applyTimingsToRawContent(string $rawContent, array $durationsByIndex): string
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", trim($rawContent));
+        $rawBlocks  = preg_split('/\n\s*\n/', $normalized) ?: [];
+        $rebuilt    = [];
+        $blockIdx   = 0;
+
+        foreach ($rawBlocks as $block) {
+            $block = trim($block);
+            if ($block === '') {
+                continue;
+            }
+
+            $lines = array_values(array_filter(
+                array_map('trim', explode("\n", $block)),
+                static fn(string $l): bool => $l !== ''
+            ));
+
+            $section         = '';
+            $existingDur     = null;
+            if (!empty($lines) && preg_match('/^\[(.+)\]$/', $lines[0], $matches)) {
+                $parsed      = self::parseSlideHeaderTag($matches[1]);
+                $section     = $parsed['section'];
+                $existingDur = $parsed['duration'];
+                array_shift($lines);
+            }
+
+            if (empty($lines)) {
+                continue;
+            }
+
+            $nextDur = array_key_exists($blockIdx, $durationsByIndex)
+                ? $durationsByIndex[$blockIdx]
+                : $existingDur;
+            $blockIdx++;
+
+            $headerLine = '';
+            if ($section !== '' && $nextDur !== null && $nextDur > 0) {
+                $headerLine = "[{$section} | {$nextDur}s]";
+            } elseif ($section !== '') {
+                $headerLine = "[{$section}]";
+            } elseif ($nextDur !== null && $nextDur > 0) {
+                $headerLine = "[{$nextDur}s]";
+            }
+
+            if ($headerLine !== '') {
+                array_unshift($lines, $headerLine);
+            }
+
+            $rebuilt[] = implode("\n", $lines);
+        }
+
+        return implode("\n\n", $rebuilt);
     }
 
     private function splitContentIntoBlocks(string $rawContent): array
@@ -530,19 +741,23 @@ final class SongService
                 static fn(string $l): bool => $l !== ''
             ));
 
-            $section = '';
+            $section  = '';
+            $duration = null;
 
-            // Si la primera línea viene entre corchetes, ej. [CORO] o [PUENTE], la extraemos como etiqueta
+            // Si la primera línea viene entre corchetes, ej. [CORO], [CORO | 12s] o [12s], extraemos etiqueta y duración
             if (!empty($lines) && preg_match('/^\[(.+)\]$/', $lines[0], $matches)) {
-                $section = mb_strtoupper(trim($matches[1]), 'UTF-8');
+                $parsed   = self::parseSlideHeaderTag($matches[1]);
+                $section  = $parsed['section'];
+                $duration = $parsed['duration'];
                 array_shift($lines);
             }
 
             if (!empty($lines)) {
                 $result[] = [
-                    'section' => $section,
-                    'text'    => implode("\n", $lines),
-                    'lines'   => $lines,
+                    'section'  => $section,
+                    'duration' => $duration,
+                    'text'     => implode("\n", $lines),
+                    'lines'    => $lines,
                 ];
             }
         }
@@ -552,7 +767,7 @@ final class SongService
 
     private function getAuthorsLabel(int $songId, ?int $churchId = null): string
     {
-        $all = $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']), $churchId ?? Auth::activeChurchId());
+        $all = $this->repo->findAllActive(Auth::id(), Auth::hasRole(['Administrador']), $churchId ?? Auth::activeChurchId(), $churchId === null ? Auth::personalOwnerId() : null);
         foreach ($all as $item) {
             if ((int) $item['id'] === $songId) {
                 return (string) ($item['autores'] ?? '');
@@ -591,17 +806,21 @@ final class SongService
     {
         $bgColor           = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
         $textColor         = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $titleColor        = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
         $projectorFontSize = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
         $himnarioFontSize  = $this->paramRepo->getInt('HIMNARIO_FONT_SIZE', $projectorFontSize);
         $bibleFontSize     = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
         $bibleMaxReadings  = $this->paramRepo->getInt('BIBLIA_MAX_LECTURAS', 10);
-        $screensaverImage  = basename(trim((string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
+        $screensaverImage  = trim(str_replace('\\', '/', (string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
         }
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $textColor)) {
             $textColor = '#f8fafc';
+        }
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $titleColor)) {
+            $titleColor = '#fbbf24';
         }
         if ($projectorFontSize < 20 || $projectorFontSize > 140) {
             $projectorFontSize = 68;
@@ -615,13 +834,14 @@ final class SongService
         if ($bibleMaxReadings < 1 || $bibleMaxReadings > 50) {
             $bibleMaxReadings = 10;
         }
-        if ($screensaverImage === '' || !preg_match('/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|svg|gif)$/i', $screensaverImage)) {
+        if (!ProjectorMediaService::isValidScreensaverValue($screensaverImage)) {
             $screensaverImage = 'salvapantallas.svg';
         }
 
         return [
             'bg_color'            => $bgColor,
             'text_color'          => $textColor,
+            'accent_color'        => $titleColor,
             'font_size'           => $himnarioFontSize,
             'himnario_font_size'  => $himnarioFontSize,
             'bible_font_size'     => $bibleFontSize,
@@ -633,14 +853,15 @@ final class SongService
 
     public function getFormCatalogs(?int $excludeSongId = null, ?int $churchId = null): array
     {
-        $targetChurchId = $churchId ?? Auth::activeChurchId();
+        $targetChurchId  = $churchId ?? Auth::activeChurchId();
+        $personalOwnerId = $targetChurchId === null ? Auth::personalOwnerId() : null;
         return [
             'types'               => $this->repo->getActiveTypes(),
-            'authors'             => $this->repo->getActiveAuthors($targetChurchId),
-            'tags'                => $this->repo->getActiveTags($targetChurchId),
-            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador']), $targetChurchId),
+            'authors'             => $this->repo->getActiveAuthors($targetChurchId, $personalOwnerId),
+            'tags'                => $this->repo->getActiveTags($targetChurchId, $personalOwnerId),
+            'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador']), $targetChurchId, $personalOwnerId),
             'tones'               => $this->repo->getActiveTones(),
-            'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter($targetChurchId),
+            'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter($targetChurchId, $personalOwnerId),
             'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE, $targetChurchId),
         ];
     }
@@ -651,9 +872,10 @@ final class SongService
         $viewerId        = Auth::id();
         $isAdmin         = Auth::hasRole(['Administrador']);
         $churchId        = Auth::activeChurchId();
+        $personalOwnerId = Auth::personalOwnerId();
 
         if ($exportAll) {
-            $allSongs = $this->repo->findAllActive($viewerId, $isAdmin, $churchId);
+            $allSongs = $this->repo->findAllActive($viewerId, $isAdmin, $churchId, $personalOwnerId);
             $songIds  = [];
             foreach ($allSongs as $s) {
                 $id = (int) $s['id'];
@@ -666,7 +888,7 @@ final class SongService
                 static fn(int $id): bool => $id > 0
             )));
             if (!empty($songIds)) {
-                foreach ($this->repo->findAllActive($viewerId, $isAdmin, $churchId) as $s) {
+                foreach ($this->repo->findAllActive($viewerId, $isAdmin, $churchId, $personalOwnerId) as $s) {
                     $authorsBySongId[(int) $s['id']] = (string) ($s['autores'] ?? '');
                 }
             }
@@ -689,7 +911,7 @@ final class SongService
     public function buildPraiseItem(int $songId, ?string $preloadedAuthors = null): array
     {
         $includeDeleted = Auth::hasRole(['Administrador']);
-        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, $includeDeleted, Auth::activeChurchId(), Auth::personalOwnerId());
 
         if ($song === null) {
             throw new RuntimeException('La canción solicitada no existe.');
@@ -852,48 +1074,39 @@ final class SongService
     }
 
     /**
-     * Retorna las iglesias activas a las que el usuario puede copiar alabanzas.
-     * - Super Administrador: cualquier iglesia activa (excepto $excludeChurchId si se indica).
-     * - Usuario de iglesia: iglesias activas donde tiene perfil de Administrador o Editor
-     *   (excepto $excludeChurchId si se indica).
+     * Retorna los destinos (iglesias activas y/o Espacio Personal) a los que el usuario puede copiar alabanzas.
+     * - Espacio Personal: disponible si el usuario tiene perfil Personal activo (excepto si $excludePersonal es true).
+     * - Iglesias: iglesias activas donde tiene perfil de Administrador o Editor (excepto $excludeChurchId si se indica).
      *
-     * @return array<int, array{id:int, nombre:string, rol_nombre:string}>
+     * @return array<int, array{id:string, nombre:string, rol_nombre:string, is_personal:bool}>
      */
-    public function getTransferTargetChurches(int $userId, ?int $excludeChurchId = null): array
+    public function getTransferTargetChurches(int $userId, ?int $excludeChurchId = null, bool $excludePersonal = false): array
     {
         if ($userId <= 0) {
             return [];
         }
 
-        $targets = [];
-
-        if (Auth::isSuperAdmin()) {
-            $churchRepo = new ChurchRepository();
-            foreach ($churchRepo->findAllActive() as $ch) {
-                $cid = (int) ($ch['id'] ?? 0);
-                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId)) {
-                    continue;
-                }
-                $targets[$cid] = [
-                    'id'         => $cid,
-                    'nombre'     => (string) ($ch['nombre'] ?? ''),
-                    'rol_nombre' => 'Super Administrador',
-                ];
-            }
-            return array_values($targets);
-        }
+        $churchTargets = [];
+        $hasPersonal   = false;
+        $hasGlobal     = Auth::isSuperAdmin();
 
         $profileRepo = new UserProfileRepository();
         $profiles    = $profileRepo->findActiveByUser($userId);
-        $hasGlobal   = false;
 
         foreach ($profiles as $p) {
             $scope = strtoupper(trim((string) ($p['rol_ambito'] ?? 'IGLESIA')));
             $role  = trim((string) ($p['rol_nombre'] ?? ''));
+
+            if ($scope === 'PERSONAL') {
+                $hasPersonal = true;
+                continue;
+            }
+
             if ($scope === 'GLOBAL' || strcasecmp($role, 'Super Administrador') === 0) {
                 $hasGlobal = true;
                 continue;
             }
+
             if (!in_array($role, ['Administrador', 'Editor'], true)) {
                 continue;
             }
@@ -903,11 +1116,12 @@ final class SongService
                 continue;
             }
 
-            if (!isset($targets[$cid]) || strcasecmp($role, 'Administrador') === 0) {
-                $targets[$cid] = [
-                    'id'         => $cid,
-                    'nombre'     => (string) ($p['iglesia_nombre'] ?? ''),
-                    'rol_nombre' => $role,
+            if (!isset($churchTargets[$cid]) || strcasecmp($role, 'Administrador') === 0) {
+                $churchTargets[$cid] = [
+                    'id'          => (string) $cid,
+                    'nombre'      => (string) ($p['iglesia_nombre'] ?? ''),
+                    'rol_nombre'  => $role,
+                    'is_personal' => false,
                 ];
             }
         }
@@ -916,63 +1130,91 @@ final class SongService
             $churchRepo = new ChurchRepository();
             foreach ($churchRepo->findAllActive() as $ch) {
                 $cid = (int) ($ch['id'] ?? 0);
-                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId) || isset($targets[$cid])) {
+                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId) || isset($churchTargets[$cid])) {
                     continue;
                 }
-                $targets[$cid] = [
-                    'id'         => $cid,
-                    'nombre'     => (string) ($ch['nombre'] ?? ''),
-                    'rol_nombre' => 'Super Administrador',
+                $churchTargets[$cid] = [
+                    'id'          => (string) $cid,
+                    'nombre'      => (string) ($ch['nombre'] ?? ''),
+                    'rol_nombre'  => 'Super Administrador',
+                    'is_personal' => false,
                 ];
             }
         }
 
-        usort($targets, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
-        return array_values($targets);
+        usort($churchTargets, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
+
+        $targets = [];
+        if ($hasPersonal && !$excludePersonal) {
+            $targets[] = [
+                'id'          => 'personal',
+                'nombre'      => 'Mi Espacio Personal',
+                'rol_nombre'  => 'Personal',
+                'is_personal' => true,
+            ];
+        }
+
+        foreach ($churchTargets as $ct) {
+            $targets[] = $ct;
+        }
+
+        return $targets;
     }
 
     /**
      * Copia una alabanza de forma completa e independiente (sin referencias ni favoritos)
-     * hacia otra iglesia donde el usuario tenga permisos de escritura.
+     * hacia otra iglesia o hacia el Espacio Personal del usuario.
      *
+     * @param int|string $target 'personal' o ID numérico de la iglesia destino
      * @return array{new_song_id:int, codigo:string, titulo:string, target_church_name:string}
      */
-    public function copySongToChurch(int $songId, int $targetChurchId, int $userId): array
+    public function copySongToChurch(int $songId, int|string $target, int $userId): array
     {
-        if ($targetChurchId <= 0) {
-            throw new RuntimeException('Debes seleccionar una iglesia de destino válida.');
+        $targetRaw        = is_string($target) ? strtolower(trim($target)) : (string) $target;
+        $isTargetPersonal = ($targetRaw === 'personal');
+        $targetChurchId   = $isTargetPersonal ? null : (int) $targetRaw;
+
+        if (!$isTargetPersonal && $targetChurchId <= 0) {
+            throw new RuntimeException('Debes seleccionar un destino válido.');
         }
 
-        $song = $this->repo->findById($songId, false, Auth::activeChurchId());
+        $song = $this->repo->findById($songId, false, Auth::activeChurchId(), Auth::personalOwnerId());
         if ($song === null || (int) ($song['activo'] ?? 0) !== 1) {
             throw new RuntimeException('La canción solicitada no existe o no está disponible.');
         }
         $this->assertCanAccessSong($song);
 
-        $sourceChurchId = (int) ($song['id_iglesia'] ?? 0);
-        if ($sourceChurchId === $targetChurchId) {
+        $sourceChurchId   = $song['id_iglesia'] !== null ? (int) $song['id_iglesia'] : null;
+        $isSourcePersonal = ($sourceChurchId === null);
+
+        if ($isSourcePersonal && $isTargetPersonal) {
+            throw new RuntimeException('La canción ya pertenece a tu Espacio Personal.');
+        }
+        if (!$isSourcePersonal && !$isTargetPersonal && $sourceChurchId === $targetChurchId) {
             throw new RuntimeException('La canción ya pertenece a la iglesia seleccionada.');
         }
 
-        $allowedTargets = $this->getTransferTargetChurches($userId, $sourceChurchId);
-        $targetChurch   = null;
+        $allowedTargets = $this->getTransferTargetChurches($userId, $sourceChurchId, $isSourcePersonal);
+        $targetKey      = $isTargetPersonal ? 'personal' : (string) $targetChurchId;
+        $targetSpace    = null;
         foreach ($allowedTargets as $t) {
-            if ((int) $t['id'] === $targetChurchId) {
-                $targetChurch = $t;
+            if ((string) $t['id'] === $targetKey) {
+                $targetSpace = $t;
                 break;
             }
         }
 
-        if ($targetChurch === null) {
-            throw new RuntimeException('No tienes permisos de escritura (Administrador o Editor) en la iglesia destino.');
+        if ($targetSpace === null) {
+            throw new RuntimeException('No tienes permisos de escritura en el destino seleccionado.');
         }
 
-        $sourceCode = trim((string) ($song['codigo'] ?? ''));
-        if ($sourceCode !== '' && !$this->repo->codeExistsAny($sourceCode, $targetChurchId)) {
+        $personalOwnerId = $isTargetPersonal ? $userId : null;
+        $sourceCode      = trim((string) ($song['codigo'] ?? ''));
+        if ($sourceCode !== '' && !$this->repo->codeExistsAny($sourceCode, $targetChurchId, $personalOwnerId)) {
             $targetCode = $sourceCode;
         } else {
             $prefixLetter = $this->extractCodeLetter((string) ($song['titulo'] ?? ''));
-            $targetCode   = $this->repo->generateNextCode($prefixLetter, $targetChurchId);
+            $targetCode   = $this->repo->generateNextCode($prefixLetter, $targetChurchId, $personalOwnerId);
         }
 
         $authorDetails = $this->repo->findAuthorDetailsBySong($songId);
@@ -991,11 +1233,12 @@ final class SongService
 
         (new UserRepository())->incrementChanges($userId);
 
-        Logger::info('Canción copiada a otra iglesia', [
+        Logger::info('Canción copiada a otro espacio', [
             'source_song_id'   => $songId,
             'source_church_id' => $sourceChurchId,
             'new_song_id'      => $newSongId,
             'target_church_id' => $targetChurchId,
+            'target_personal'  => $isTargetPersonal,
             'target_codigo'    => $targetCode,
             'usuario_id'       => $userId,
         ]);
@@ -1004,17 +1247,18 @@ final class SongService
             'new_song_id'        => $newSongId,
             'codigo'             => $targetCode,
             'titulo'             => (string) $song['titulo'],
-            'target_church_name' => (string) $targetChurch['nombre'],
+            'target_church_name' => (string) $targetSpace['nombre'],
         ];
     }
 
     /**
-     * Copia varias alabanzas seleccionadas a otra iglesia de forma independiente.
+     * Copia varias alabanzas seleccionadas a otra iglesia o al Espacio Personal de forma independiente.
      *
-     * @param int[] $songIds
+     * @param int[]      $songIds
+     * @param int|string $target 'personal' o ID numérico de la iglesia destino
      * @return array{copied:int, skipped:int, target_church_name:string}
      */
-    public function copyMultipleSongsToChurch(array $songIds, int $targetChurchId, int $userId): array
+    public function copyMultipleSongsToChurch(array $songIds, int|string $target, int $userId): array
     {
         $cleanIds = array_values(array_unique(array_filter(
             array_map('intval', $songIds),
@@ -1025,28 +1269,33 @@ final class SongService
             throw new RuntimeException('Selecciona al menos una canción para copiar.');
         }
 
-        if ($targetChurchId <= 0) {
-            throw new RuntimeException('Debes seleccionar una iglesia de destino válida.');
+        $targetRaw        = is_string($target) ? strtolower(trim($target)) : (string) $target;
+        $isTargetPersonal = ($targetRaw === 'personal');
+        $targetChurchId   = $isTargetPersonal ? null : (int) $targetRaw;
+
+        if (!$isTargetPersonal && $targetChurchId <= 0) {
+            throw new RuntimeException('Debes seleccionar un destino válido.');
         }
 
-        $allowedTargets = $this->getTransferTargetChurches($userId, null);
-        $targetChurch   = null;
+        $allowedTargets = $this->getTransferTargetChurches($userId, null, false);
+        $targetKey      = $isTargetPersonal ? 'personal' : (string) $targetChurchId;
+        $targetSpace    = null;
         foreach ($allowedTargets as $t) {
-            if ((int) $t['id'] === $targetChurchId) {
-                $targetChurch = $t;
+            if ((string) $t['id'] === $targetKey) {
+                $targetSpace = $t;
                 break;
             }
         }
 
-        if ($targetChurch === null) {
-            throw new RuntimeException('No tienes permisos de escritura (Administrador o Editor) en la iglesia destino.');
+        if ($targetSpace === null) {
+            throw new RuntimeException('No tienes permisos de escritura en el destino seleccionado.');
         }
 
         $copied  = 0;
         $skipped = 0;
         foreach ($cleanIds as $songId) {
             try {
-                $this->copySongToChurch($songId, $targetChurchId, $userId);
+                $this->copySongToChurch($songId, $target, $userId);
                 $copied++;
             } catch (RuntimeException) {
                 $skipped++;
@@ -1054,13 +1303,13 @@ final class SongService
         }
 
         if ($copied === 0) {
-            throw new RuntimeException('No se pudo copiar ninguna de las canciones seleccionadas (puede que ya pertenezcan a esa iglesia).');
+            throw new RuntimeException('No se pudo copiar ninguna de las canciones seleccionadas (puede que ya pertenezcan a ese destino).');
         }
 
         return [
             'copied'             => $copied,
             'skipped'            => $skipped,
-            'target_church_name' => (string) $targetChurch['nombre'],
+            'target_church_name' => (string) $targetSpace['nombre'],
         ];
     }
 }

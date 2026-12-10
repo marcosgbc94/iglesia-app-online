@@ -351,15 +351,18 @@ ob_start();
         if (!roleSelect || !churchSelect) return;
 
         const selectedOpt = roleSelect.options[roleSelect.selectedIndex];
-        const scope = (selectedOpt?.dataset?.scope || 'IGLESIA').toUpperCase();
-        const isGlobal = scope === 'GLOBAL';
+        const scope       = (selectedOpt?.dataset?.scope || 'IGLESIA').toUpperCase();
+        const isNoChurch  = scope === 'GLOBAL' || scope === 'PERSONAL';
 
-        if (isGlobal) {
+        if (isNoChurch) {
             churchSelect.value = '';
             churchSelect.disabled = true;
             churchSelect.required = false;
             churchSelect.classList.add('d-none');
             if (globalBadge) {
+                globalBadge.innerHTML = scope === 'PERSONAL'
+                    ? '<i class="bi bi-person-fill text-success flex-shrink-0"></i><span class="text-truncate">Espacio personal (Sin iglesia)</span>'
+                    : '<i class="bi bi-globe2 text-primary flex-shrink-0"></i><span class="text-truncate">Todas las iglesias (Global)</span>';
                 globalBadge.classList.remove('d-none');
                 globalBadge.classList.add('d-flex');
             }

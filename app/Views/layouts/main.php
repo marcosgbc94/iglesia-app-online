@@ -39,7 +39,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
 <nav class="navbar navbar-expand-xl hm-navbar sticky-top mb-4">
     <div class="container">
-        <a class="navbar-brand flex-shrink-0" href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>">
+        <a class="navbar-brand flex-shrink-0" href="<?= htmlspecialchars($baseUrl . \App\Core\Auth::homePath(), ENT_QUOTES, 'UTF-8') ?>">
             <span class="hm-brand-icon">
                 <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="22" height="22" style="object-fit: contain;">
             </span>
@@ -57,25 +57,27 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
         <div class="collapse navbar-collapse" id="mainNavbar">
             <ul class="navbar-nav me-auto gap-1 my-2 my-xl-0">
-                <li class="nav-item">
-                    <a class="nav-link <?= $isNavActive('/songs') ? 'active' : '' ?>"
-                       href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
-                       <?= $isNavActive('/biblia') ? 'target="himnario_canciones_tab"' : '' ?>>
-                        <i class="bi bi-music-note-list me-1"></i>Canciones
-                    </a>
-                </li>
+                <?php if (!\App\Core\Auth::isSuperAdmin()): ?>
+                    <li class="nav-item">
+                        <a class="nav-link <?= $isNavActive('/songs') ? 'active' : '' ?>"
+                           href="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>"
+                           <?= $isNavActive('/biblia') ? 'target="himnario_canciones_tab"' : '' ?>>
+                            <i class="bi bi-music-note-list me-1"></i>Canciones
+                        </a>
+                    </li>
 
-                <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
-                    <li class="nav-item">
-                        <a class="nav-link <?= $isNavActive('/authors') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-mic me-1"></i>Autores / Intérpretes
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link <?= $isNavActive('/tags') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/tags', ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi bi-hash me-1"></i>Tags
-                        </a>
-                    </li>
+                    <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
+                        <li class="nav-item">
+                            <a class="nav-link <?= $isNavActive('/authors') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>">
+                                <i class="bi bi-mic me-1"></i>Autores / Intérpretes
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link <?= $isNavActive('/tags') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/tags', ENT_QUOTES, 'UTF-8') ?>">
+                                <i class="bi bi-hash me-1"></i>Tags
+                            </a>
+                        </li>
+                    <?php endif; ?>
                 <?php endif; ?>
 
                 <?php if (\App\Core\Auth::isSuperAdmin()): ?>
@@ -126,18 +128,20 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                         </ul>
                     </div>
 
-                    <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>"
-                       <?= !$isNavActive('/biblia') ? 'target="himnario_biblia_tab"' : '' ?>
-                       class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= $isNavActive('/biblia') ? 'active' : '' ?>"
-                       title="Biblia" aria-label="Biblia">
-                        <img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="18" height="18" style="object-fit: contain;">
-                    </a>
+                    <?php if (!\App\Core\Auth::isSuperAdmin()): ?>
+                        <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>"
+                           <?= !$isNavActive('/biblia') ? 'target="himnario_biblia_tab"' : '' ?>
+                           class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= $isNavActive('/biblia') ? 'active' : '' ?>"
+                           title="Biblia" aria-label="Biblia">
+                            <img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="18" height="18" style="object-fit: contain;">
+                        </a>
 
-                    <button type="button" id="hmNavOpenProjector"
-                            class="hm-back-btn d-none d-md-inline-flex flex-shrink-0"
-                            title="Abrir pantalla externa (Salvapantallas)" aria-label="Abrir pantalla externa">
-                        <i class="bi bi-display"></i>
-                    </button>
+                        <button type="button" id="hmNavOpenProjector"
+                                class="hm-back-btn d-none d-md-inline-flex flex-shrink-0"
+                                title="Abrir pantalla externa (Salvapantallas)" aria-label="Abrir pantalla externa">
+                            <i class="bi bi-display"></i>
+                        </button>
+                    <?php endif; ?>
 
                     <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
                         <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>"
@@ -150,12 +154,15 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
                 <?php
                 $isSuperAdmin      = \App\Core\Auth::isSuperAdmin();
+                $isPersonal        = \App\Core\Auth::isPersonal();
                 $activeChurchName  = \App\Core\Auth::activeChurchName();
                 $userProfilesCount = (int) ($user['profiles_count'] ?? 1);
                 $userProfilesList  = ($userProfilesCount > 1 && \App\Core\Auth::id() !== null)
                     ? (new \App\Repositories\UserProfileRepository())->findActiveByUser((int) \App\Core\Auth::id())
                     : [];
-                $roleShortLabel = $isSuperAdmin ? 'Super Admin' : ($user['rol_nombre'] ?? 'Usuario');
+                $roleShortLabel = $isSuperAdmin ? 'Super Admin' : ($isPersonal ? 'Personal' : ($user['rol_nombre'] ?? 'Usuario'));
+                $pillIcon       = $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : ($isPersonal ? 'bi-person-fill text-success' : 'bi-person-circle');
+                $contextLabel   = $isSuperAdmin ? 'Sistema Global' : ($isPersonal ? 'Mi Espacio Personal' : ($activeChurchName ?? 'Iglesia'));
                 ?>
                 <div class="d-flex align-items-center gap-1 min-w-0">
                     <?php if (count($userProfilesList) > 1): ?>
@@ -163,15 +170,15 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                             <button type="button"
                                     class="hm-user-pill border-0 min-w-0 dropdown-toggle <?= $isNavActive('/profile') ? 'active' : '' ?>"
                                     data-bs-toggle="dropdown" aria-expanded="false"
-                                    title="<?= htmlspecialchars($fullName . ($activeChurchName ? ' · ' . $activeChurchName : ' · Sistema Global'), ENT_QUOTES, 'UTF-8') ?>">
-                                <i class="bi <?= $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : 'bi-person-circle' ?> flex-shrink-0"></i>
+                                    title="<?= htmlspecialchars($fullName . ' · ' . $contextLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                <i class="bi <?= $pillIcon ?> flex-shrink-0"></i>
                                 <span class="text-truncate"><?= htmlspecialchars($roleShortLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 250px;">
                                 <li class="px-3 py-2 border-bottom">
                                     <div class="small fw-semibold text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
                                     <div class="text-muted text-truncate" style="font-size: 0.75rem;">
-                                        <?= $isSuperAdmin ? 'Sistema Global' : htmlspecialchars($activeChurchName ?? 'Iglesia', ENT_QUOTES, 'UTF-8') ?>
+                                        <?= htmlspecialchars($contextLabel, ENT_QUOTES, 'UTF-8') ?>
                                     </div>
                                 </li>
                                 <li>
@@ -183,9 +190,12 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                                 <li class="dropdown-header small py-1">Cambiar perfil</li>
                                 <?php foreach ($userProfilesList as $up): ?>
                                     <?php
-                                    $upGlobal  = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA')) === 'GLOBAL';
-                                    $upCurrent = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
-                                    $upTitle   = $upGlobal ? 'Sistema Global' : (string) ($up['iglesia_nombre'] ?? 'Iglesia');
+                                    $upScope    = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA'));
+                                    $upGlobal   = $upScope === 'GLOBAL';
+                                    $upPersonal = $upScope === 'PERSONAL';
+                                    $upCurrent  = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
+                                    $upTitle    = $upGlobal ? 'Sistema Global' : ($upPersonal ? 'Mi Espacio Personal' : (string) ($up['iglesia_nombre'] ?? 'Iglesia'));
+                                    $upIcon     = $upGlobal ? 'bi-shield-lock-fill' : ($upPersonal ? 'bi-person-fill' : 'bi-building');
                                     ?>
                                     <li>
                                         <form action="<?= htmlspecialchars($baseUrl . '/switch-profile', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0">
@@ -194,7 +204,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                                             <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
                                             <button type="submit" class="dropdown-item small py-2 d-flex align-items-center justify-content-between gap-2 <?= $upCurrent ? 'active' : '' ?>">
                                                 <span class="min-w-0 text-truncate">
-                                                    <i class="bi <?= $upGlobal ? 'bi-shield-lock-fill' : 'bi-building' ?> me-1"></i>
+                                                    <i class="bi <?= $upIcon ?> me-1"></i>
                                                     <span class="fw-semibold"><?= htmlspecialchars((string) $up['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span>
                                                     <span class="d-block opacity-75 text-truncate" style="font-size: 0.72rem;"><?= htmlspecialchars($upTitle, ENT_QUOTES, 'UTF-8') ?></span>
                                                 </span>
@@ -210,8 +220,8 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <?php else: ?>
                         <a href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>"
                            class="hm-user-pill text-decoration-none min-w-0 <?= $isNavActive('/profile') ? 'active' : '' ?>"
-                           title="<?= htmlspecialchars($fullName . ($activeChurchName ? ' · ' . $activeChurchName : ''), ENT_QUOTES, 'UTF-8') ?>">
-                            <i class="bi <?= $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : 'bi-person-circle' ?> flex-shrink-0"></i>
+                           title="<?= htmlspecialchars($fullName . ' · ' . $contextLabel, ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi <?= $pillIcon ?> flex-shrink-0"></i>
                             <span class="text-truncate"><?= htmlspecialchars($roleShortLabel, ENT_QUOTES, 'UTF-8') ?></span>
                         </a>
                     <?php endif; ?>
@@ -230,10 +240,16 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     </div>
 </nav>
 
-<?php if (\App\Core\Auth::isSuperAdmin()): ?>
+<?php if (\App\Core\Auth::isSuperAdmin() && !$isNavActive('/profile')): ?>
     <?php
-    $scopeChurches = (new \App\Repositories\ChurchRepository())->findAllActive();
+    $scopeChurches         = (new \App\Repositories\ChurchRepository())->findAllActive();
+    $superScopeMode        = \App\Core\Auth::superScopeMode();
     $selectedScopeChurchId = \App\Core\Auth::activeChurchId();
+    $scopeStatusLabel      = match ($superScopeMode) {
+        'personal' => 'Filtrado a Espacios Personales',
+        'church'   => 'Filtrado a una iglesia',
+        default    => 'Viendo todos (iglesias y personales)',
+    };
     ?>
     <div class="container mb-3">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3 border bg-primary-subtle bg-opacity-50 small">
@@ -241,23 +257,33 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <i class="bi bi-shield-lock-fill text-primary"></i>
                 <span class="fw-semibold">Super Administrador</span>
                 <span class="text-muted d-none d-sm-inline">&middot;</span>
-                <span class="text-muted">
-                    <?= $selectedScopeChurchId !== null ? 'Filtrado a una iglesia' : 'Viendo todas las iglesias' ?>
-                </span>
+                <span class="text-muted"><?= htmlspecialchars($scopeStatusLabel, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <form action="<?= htmlspecialchars($baseUrl . '/switch-church-scope', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-flex align-items-center gap-2 m-0">
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
-                <label for="hmSuperChurchScope" class="visually-hidden">Filtrar por iglesia</label>
-                <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" style="min-width: 210px;" onchange="this.form.submit()">
-                    <option value="0" <?= $selectedScopeChurchId === null ? 'selected' : '' ?>>Todas las iglesias (Global)</option>
-                    <?php foreach ($scopeChurches as $sc): ?>
-                        <option value="<?= (int) $sc['id'] ?>" <?= $selectedScopeChurchId === (int) $sc['id'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars((string) $sc['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                        </option>
-                    <?php endforeach; ?>
+                <label for="hmSuperChurchScope" class="visually-hidden">Filtrar ámbito</label>
+                <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" style="min-width: 220px;" onchange="this.form.submit()">
+                    <option value="0" <?= $superScopeMode === 'all' ? 'selected' : '' ?>>Todos (Global)</option>
+                    <option value="personal" <?= $superScopeMode === 'personal' ? 'selected' : '' ?>>Espacios Personales</option>
+                    <?php if (!empty($scopeChurches)): ?>
+                        <optgroup label="Iglesias">
+                            <?php foreach ($scopeChurches as $sc): ?>
+                                <option value="<?= (int) $sc['id'] ?>" <?= ($superScopeMode === 'church' && $selectedScopeChurchId === (int) $sc['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $sc['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    <?php endif; ?>
                 </select>
             </form>
+        </div>
+    </div>
+<?php elseif (\App\Core\Auth::isPersonal()): ?>
+    <div class="container mb-2">
+        <div class="d-flex align-items-center gap-1 small text-muted">
+            <i class="bi bi-person-fill text-success"></i>
+            <span>Mi Espacio Personal</span>
         </div>
     </div>
 <?php elseif (\App\Core\Auth::activeChurchName() !== null): ?>
@@ -356,6 +382,7 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
     </div>
 </footer>
 
+<?php if (!\App\Core\Auth::isSuperAdmin()): ?>
 <!-- Reproductor inferior Dark (estilo Tidal): estado en vivo de la Pantalla Externa -->
 <div id="hmLiveDock" class="hm-live-dock d-none" role="region" aria-label="Control de pantalla externa en vivo">
     <div class="container py-2">
@@ -441,98 +468,190 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
 </div>
 
 <?php
-$bgMediaDir   = dirname(__DIR__, 3) . '/public/assets/img';
-$bgMediaItems = [];
-if (is_dir($bgMediaDir)) {
-    $allowedVideo = ['mp4', 'webm'];
-    $allowedImg   = ['gif', 'webp', 'jpg', 'jpeg', 'png'];
-    foreach (scandir($bgMediaDir) ?: [] as $entry) {
-        if ($entry === '.' || $entry === '..') {
-            continue;
-        }
-        $full = $bgMediaDir . '/' . $entry;
-        if (!is_file($full)) {
-            continue;
-        }
-        $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedVideo, true) && !in_array($ext, $allowedImg, true)) {
-            continue;
-        }
-        $ver = @filemtime($full) ?: '1';
-        $bgMediaItems[] = [
-            'file' => $entry,
-            'ext'  => strtoupper($ext),
-            'type' => in_array($ext, $allowedVideo, true) ? 'video' : 'image',
-            'url'  => $baseUrl . '/assets/img/' . rawurlencode($entry) . '?v=' . $ver,
-        ];
-    }
-    usort($bgMediaItems, static fn(array $a, array $b): int => strcasecmp($a['file'], $b['file']));
-}
+$canManageMedia      = !\App\Core\Auth::isSuperAdmin() && (\App\Core\Auth::isPersonal() || \App\Core\Auth::hasRole(['Administrador']));
+$mediaChurchId       = \App\Core\Auth::activeChurchId();
+$mediaPersonalUserId = $mediaChurchId === null ? \App\Core\Auth::personalOwnerId() : null;
+$bgMediaItems        = \App\Services\ProjectorMediaService::listBackgrounds($baseUrl, $mediaChurchId, $mediaPersonalUserId);
+$screensaverItems    = \App\Services\ProjectorMediaService::listScreensavers($baseUrl, $mediaChurchId, $mediaPersonalUserId);
+$configuredSsVal     = trim((string) (new \App\Repositories\ParameterRepository())->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg'));
+$activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAsset($configuredSsVal, $baseUrl);
 ?>
-<!-- Modal para elegir fondo animado o imagen desde public/assets/img/ para el visor externo -->
+<!-- Modal para elegir o subir fondo y salvapantallas del visor externo -->
 <div class="modal fade" id="hmBgMediaModal" tabindex="-1" aria-labelledby="hmBgMediaModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title h6 fw-bold" id="hmBgMediaModalLabel">
-                    <i class="bi bi-film me-2 text-primary"></i>Fondo del visor externo
-                </h5>
+    <div class="modal-dialog modal-dialog-centered hm-media-modal-dialog">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-bottom-0 pb-2 pt-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary" style="width: 34px; height: 34px;">
+                        <i class="bi bi-film"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title h6 fw-bold mb-0" id="hmBgMediaModalLabel">Fondo y salvapantallas</h5>
+                        <div class="text-muted" style="font-size: 0.74rem;">Personaliza el aspecto del visor externo</div>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="modal-body">
-                <div class="mb-2">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label for="hmBgOverlayRange" class="form-label small fw-semibold mb-0">Oscurecimiento sobre el fondo (legibilidad)</label>
-                        <span id="hmBgOverlayLabel" class="small font-monospace text-muted">35%</span>
-                    </div>
-                    <input type="range" id="hmBgOverlayRange" class="form-range" min="0" max="80" step="5" value="35">
-                </div>
-
-                <div class="mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label for="hmBgBlurRange" class="form-label small fw-semibold mb-0">Difuminado del fondo (blur)</label>
-                        <span id="hmBgBlurLabel" class="small font-monospace text-muted">0px</span>
-                    </div>
-                    <input type="range" id="hmBgBlurRange" class="form-range" min="0" max="20" step="1" value="0">
-                </div>
-
-                <div class="list-group" id="hmBgMediaList" style="max-height: 300px; overflow-y: auto;">
-                    <button type="button" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-2 hm-bg-media-option"
-                            data-bg-file="" data-bg-type="" data-bg-url="">
-                        <span class="d-flex align-items-center gap-2 min-w-0">
-                            <i class="bi bi-slash-circle text-secondary"></i>
-                            <span class="small fw-semibold">Sin fondo (usar color sólido)</span>
-                        </span>
-                        <i class="bi bi-check2 text-primary hm-bg-media-check d-none"></i>
-                    </button>
-                    <?php foreach ($bgMediaItems as $bgItem): ?>
-                        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-2 hm-bg-media-option"
-                                data-bg-file="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>"
-                                data-bg-type="<?= htmlspecialchars($bgItem['type'], ENT_QUOTES, 'UTF-8') ?>"
-                                data-bg-url="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>">
-                            <span class="d-flex align-items-center gap-2 min-w-0">
-                                <?php if ($bgItem['type'] === 'video'): ?>
-                                    <span class="d-inline-flex align-items-center justify-content-center rounded bg-primary-subtle text-primary flex-shrink-0" style="width: 42px; height: 28px;">
-                                        <i class="bi bi-play-btn-fill"></i>
-                                    </span>
-                                <?php else: ?>
-                                    <img src="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="" class="rounded flex-shrink-0 border" style="width: 42px; height: 28px; object-fit: cover;">
-                                <?php endif; ?>
-                                <span class="min-w-0">
-                                    <span class="d-block small fw-semibold text-truncate"><?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <span class="badge rounded-pill text-bg-light border text-secondary" style="font-size: 0.65rem;"><?= htmlspecialchars($bgItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
-                                </span>
-                            </span>
-                            <i class="bi bi-check2 text-primary hm-bg-media-check d-none"></i>
+            <div class="modal-body pt-2 pb-3 px-4">
+                <ul class="nav nav-pills nav-fill small mb-3 hm-media-tabs" id="hmMediaTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold" id="hmTabBgBtn" data-bs-toggle="tab" data-bs-target="#hmTabBgPane" type="button" role="tab">
+                            <i class="bi bi-image me-1"></i>Fondo de diapositivas
                         </button>
-                    <?php endforeach; ?>
-                </div>
-                <div class="form-text mt-2">
-                    Sube archivos <code>.mp4</code>, <code>.webm</code>, <code>.gif</code>, <code>.webp</code>, <code>.jpg</code> o <code>.png</code> en <code>public/assets/img/</code> para que aparezcan aquí automáticamente.
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" id="hmTabSsBtn" data-bs-toggle="tab" data-bs-target="#hmTabSsPane" type="button" role="tab">
+                            <i class="bi bi-tv me-1"></i>Salvapantallas
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Pestaña 1: Fondo detrás de las letras -->
+                    <div class="tab-pane fade show active" id="hmTabBgPane" role="tabpanel">
+                        <div class="hm-media-controls-box mb-3">
+                            <div class="row g-3 align-items-center">
+                                <div class="col-12 col-sm-6">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                        <label for="hmBgOverlayRange" class="form-label small fw-semibold mb-0">Opacidad (legibilidad)</label>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <input type="color" id="hmBgOverlayColor" class="form-control form-control-color form-control-sm"
+                                                   value="#020617" title="Elegir color de la opacidad sobre el fondo" aria-label="Color de opacidad sobre el fondo">
+                                            <span id="hmBgOverlayLabel" class="small font-monospace text-muted" style="min-width: 2.3rem; text-align: right;">35%</span>
+                                        </div>
+                                    </div>
+                                    <input type="range" id="hmBgOverlayRange" class="form-range mb-0" min="0" max="80" step="5" value="35">
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label for="hmBgBlurRange" class="form-label small fw-semibold mb-0">Difuminado (blur)</label>
+                                        <span id="hmBgBlurLabel" class="small font-monospace text-muted">0px</span>
+                                    </div>
+                                    <input type="range" id="hmBgBlurRange" class="form-range mb-0" min="0" max="20" step="1" value="0">
+                                </div>
+                            </div>
+                        </div>
+
+                        <?php if ($canManageMedia): ?>
+                            <form id="hmBgUploadForm" class="hm-media-upload-box mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="file" id="hmBgUploadInput" name="media_file" class="form-control form-control-sm"
+                                           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
+                                    <button type="submit" id="hmBgUploadBtn" class="btn btn-primary btn-sm text-nowrap px-3">
+                                        <i class="bi bi-upload me-1"></i>Subir
+                                    </button>
+                                </div>
+                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. 5 MB) o video corto MP4/WEBM (máx. 15 MB).</div>
+                                <div id="hmBgUploadError" class="small text-danger mt-1 d-none"></div>
+                            </form>
+                        <?php endif; ?>
+
+                        <div class="hm-media-grid" id="hmBgMediaList">
+                            <button type="button" class="hm-media-card hm-bg-media-option"
+                                    data-bg-file="" data-bg-value="" data-bg-type="" data-bg-url="">
+                                <div class="hm-media-thumb hm-media-thumb-none">
+                                    <i class="bi bi-slash-circle fs-4"></i>
+                                    <span style="font-size: 0.7rem; font-weight: 600;">Color sólido</span>
+                                    <span class="hm-media-check-badge hm-bg-media-check d-none"><i class="bi bi-check-lg"></i></span>
+                                </div>
+                                <div class="hm-media-card-footer">
+                                    <span class="hm-media-card-title" title="Sin fondo (usar color sólido)">Sin fondo</span>
+                                </div>
+                            </button>
+                            <?php foreach ($bgMediaItems as $bgItem): ?>
+                                <div class="hm-media-card hm-bg-media-option"
+                                     role="button" tabindex="0"
+                                     data-bg-file="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-bg-value="<?= htmlspecialchars($bgItem['value'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-bg-type="<?= htmlspecialchars($bgItem['type'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-bg-url="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="hm-media-thumb <?= $bgItem['type'] === 'video' ? 'hm-media-thumb-video' : '' ?>">
+                                        <?php if ($bgItem['type'] === 'video'): ?>
+                                            <i class="bi bi-play-circle-fill"></i>
+                                            <span style="font-size: 0.68rem; opacity: 0.85;">Video animado</span>
+                                        <?php else: ?>
+                                            <img src="<?= htmlspecialchars($bgItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                                        <?php endif; ?>
+                                        <span class="hm-media-badges">
+                                            <span class="hm-media-badge"><?= htmlspecialchars($bgItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php if ($bgItem['scope'] === 'custom'): ?>
+                                                <span class="hm-media-badge hm-media-badge-custom">Propio</span>
+                                            <?php endif; ?>
+                                        </span>
+                                        <span class="hm-media-check-badge hm-bg-media-check d-none"><i class="bi bi-check-lg"></i></span>
+                                    </div>
+                                    <div class="hm-media-card-footer">
+                                        <span class="hm-media-card-title" title="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php if ($canManageMedia && !empty($bgItem['deletable'])): ?>
+                                            <button type="button" class="btn btn-outline-danger btn-sm hm-media-delete-btn hm-bg-delete-btn"
+                                                    data-delete-file="<?= htmlspecialchars($bgItem['file'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    title="Eliminar archivo subido" aria-label="Eliminar">
+                                                <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <!-- Pestaña 2: Salvapantallas -->
+                    <div class="tab-pane fade" id="hmTabSsPane" role="tabpanel">
+                        <?php if ($canManageMedia): ?>
+                            <form id="hmSsUploadForm" class="hm-media-upload-box mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="file" id="hmSsUploadInput" name="media_file" class="form-control form-control-sm"
+                                           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
+                                    <button type="submit" id="hmSsUploadBtn" class="btn btn-primary btn-sm text-nowrap px-3">
+                                        <i class="bi bi-upload me-1"></i>Subir
+                                    </button>
+                                </div>
+                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. 5 MB) o video corto MP4/WEBM (máx. 15 MB).</div>
+                                <div id="hmSsUploadError" class="small text-danger mt-1 d-none"></div>
+                            </form>
+                        <?php endif; ?>
+
+                        <div class="hm-media-grid" id="hmScreensaverList">
+                            <?php foreach ($screensaverItems as $ssItem): ?>
+                                <div class="hm-media-card hm-ss-option"
+                                     role="button" tabindex="0"
+                                     data-ss-file="<?= htmlspecialchars($ssItem['file'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-ss-value="<?= htmlspecialchars($ssItem['value'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-ss-type="<?= htmlspecialchars($ssItem['type'], ENT_QUOTES, 'UTF-8') ?>"
+                                     data-ss-url="<?= htmlspecialchars($ssItem['url'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="hm-media-thumb <?= $ssItem['type'] === 'video' ? 'hm-media-thumb-video' : '' ?>">
+                                        <?php if ($ssItem['type'] === 'video'): ?>
+                                            <i class="bi bi-play-circle-fill"></i>
+                                            <span style="font-size: 0.68rem; opacity: 0.85;">Video animado</span>
+                                        <?php else: ?>
+                                            <img src="<?= htmlspecialchars($ssItem['url'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($ssItem['file'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                                        <?php endif; ?>
+                                        <span class="hm-media-badges">
+                                            <span class="hm-media-badge"><?= htmlspecialchars($ssItem['ext'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php if ($ssItem['scope'] === 'custom'): ?>
+                                                <span class="hm-media-badge hm-media-badge-custom">Propio</span>
+                                            <?php endif; ?>
+                                        </span>
+                                        <span class="hm-media-check-badge hm-ss-check d-none"><i class="bi bi-check-lg"></i></span>
+                                    </div>
+                                    <div class="hm-media-card-footer">
+                                        <span class="hm-media-card-title" title="<?= htmlspecialchars($ssItem['file'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($ssItem['file'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php if ($canManageMedia && !empty($ssItem['deletable'])): ?>
+                                            <button type="button" class="btn btn-outline-danger btn-sm hm-media-delete-btn hm-ss-delete-btn"
+                                                    data-delete-file="<?= htmlspecialchars($ssItem['file'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    title="Eliminar salvapantallas subido" aria-label="Eliminar">
+                                                <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+            <div class="modal-footer border-top-0 pt-0 pb-3 px-4">
+                <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -582,11 +701,42 @@ if (is_dir($bgMediaDir)) {
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     const PREFS_STORAGE_KEY  = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
     const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
-    const EXT_BIBLE_FONT_KEY = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
-    const EXT_BG_MEDIA_KEY   = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
-    const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
-    const DEFAULT_EXT_FONT   = <?= (int) max(20, min(140, (new \App\Repositories\ParameterRepository())->getInt('PROYECTOR_FONT_SIZE', 68))) ?>;
-    const PROJECTOR_URL      = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
+    const EXT_BIBLE_FONT_KEY  = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
+    const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
+    const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
+    const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
+    const MEDIA_CSRF_TOKEN    = <?= json_encode(\App\Core\Csrf::token()) ?>;
+    const IS_CHURCH_CONTEXT   = <?= $mediaChurchId !== null ? 'true' : 'false' ?>;
+    const CAN_MANAGE_MEDIA    = <?= $canManageMedia ? 'true' : 'false' ?>;
+    const DEFAULT_SCREENSAVER = <?= json_encode($activeScreensaver, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    const MEDIA_ENDPOINTS     = {
+        bgUpload: <?= json_encode($baseUrl . '/media/backgrounds/upload', JSON_UNESCAPED_SLASHES) ?>,
+        bgDelete: <?= json_encode($baseUrl . '/media/backgrounds/delete', JSON_UNESCAPED_SLASHES) ?>,
+        ssUpload: <?= json_encode($baseUrl . '/media/screensavers/upload', JSON_UNESCAPED_SLASHES) ?>,
+        ssSelect: <?= json_encode($baseUrl . '/media/screensavers/select', JSON_UNESCAPED_SLASHES) ?>,
+        ssDelete: <?= json_encode($baseUrl . '/media/screensavers/delete', JSON_UNESCAPED_SLASHES) ?>,
+    };
+<?php
+    $dockParamRepo      = new \App\Repositories\ParameterRepository();
+    $dockDefaultExtFont = max(20, min(140, $dockParamRepo->getInt('PROYECTOR_FONT_SIZE', 68)));
+    $dockDefaultBg      = trim((string) $dockParamRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+    $dockDefaultText    = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+    $dockDefaultAccent  = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultBg)) {
+        $dockDefaultBg = '#0f172a';
+    }
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultText)) {
+        $dockDefaultText = '#f8fafc';
+    }
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultAccent)) {
+        $dockDefaultAccent = '#fbbf24';
+    }
+?>
+    const DEFAULT_EXT_FONT     = <?= (int) $dockDefaultExtFont ?>;
+    const DEFAULT_BG_COLOR     = <?= json_encode($dockDefaultBg) ?>;
+    const DEFAULT_TEXT_COLOR   = <?= json_encode($dockDefaultText) ?>;
+    const DEFAULT_ACCENT_COLOR = <?= json_encode($dockDefaultAccent) ?>;
+    const PROJECTOR_URL        = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
 
     const dock          = document.getElementById('hmLiveDock');
     const badgeEl       = document.getElementById('hmDockSourceBadge');
@@ -906,12 +1056,19 @@ if (is_dir($bgMediaDir)) {
     function publishCustomSlide(heading, body) {
         let prefs = null;
         try { prefs = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || 'null'); } catch {}
-        const bgColor     = prefs?.bg_color || '#0f172a';
-        const textColor   = prefs?.text_color || '#f8fafc';
-        const accentColor = /^#[0-9a-f]{6}$/i.test(prefs?.accent_color || '') ? prefs.accent_color : computeDockAccent(textColor);
-        const fontFamily  = prefs?.font_family || 'system';
-        const textShadow  = Boolean(prefs?.text_shadow);
-        const textBold    = prefs?.text_bold !== false;
+        const bgColor     = prefs?.bg_color || DEFAULT_BG_COLOR || '#0f172a';
+        const textColor   = prefs?.text_color || DEFAULT_TEXT_COLOR || '#f8fafc';
+        const accentColor = /^#[0-9a-f]{6}$/i.test(prefs?.accent_color || '')
+            ? prefs.accent_color
+            : (/^#[0-9a-f]{6}$/i.test(DEFAULT_ACCENT_COLOR || '') ? DEFAULT_ACCENT_COLOR : computeDockAccent(textColor));
+        const fontFamily      = prefs?.font_family || 'system';
+        const textShadow      = Boolean(prefs?.text_shadow);
+        const textShadowColor = /^#[0-9a-f]{6}$/i.test(prefs?.text_shadow_color || '') ? prefs.text_shadow_color : '#000000';
+        const textStroke      = Boolean(prefs?.text_stroke);
+        const textStrokeColor = /^#[0-9a-f]{6}$/i.test(prefs?.text_stroke_color || '') ? prefs.text_stroke_color : '#000000';
+        const rawStrokeW      = Number(prefs?.text_stroke_width);
+        const textStrokeWidth = (Number.isFinite(rawStrokeW) && rawStrokeW >= 1 && rawStrokeW <= 8) ? Math.round(rawStrokeW) : 2;
+        const textBold        = prefs?.text_bold !== false;
         const firstLine   = body.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
         const uid         = `custom:${Date.now()}`;
 
@@ -944,6 +1101,10 @@ if (is_dir($bgMediaDir)) {
                 font_family: fontFamily,
                 accent_color: accentColor,
                 text_shadow: textShadow,
+                text_shadow_color: textShadowColor,
+                text_stroke: textStroke,
+                text_stroke_color: textStrokeColor,
+                text_stroke_width: textStrokeWidth,
                 text_bold: textBold,
             },
         };
@@ -1006,11 +1167,27 @@ if (is_dir($bgMediaDir)) {
         renderDock(alreadyOpen ? currentLivePayload : null);
     }
 
-    const bgOverlayRange = document.getElementById('hmBgOverlayRange');
-    const bgOverlayLabel = document.getElementById('hmBgOverlayLabel');
-    const bgBlurRange    = document.getElementById('hmBgBlurRange');
-    const bgBlurLabel    = document.getElementById('hmBgBlurLabel');
-    const bgMediaOptions = document.querySelectorAll('.hm-bg-media-option');
+    const bgOverlayRange  = document.getElementById('hmBgOverlayRange');
+    const bgOverlayColor  = document.getElementById('hmBgOverlayColor');
+    const bgOverlayLabel  = document.getElementById('hmBgOverlayLabel');
+    const bgBlurRange     = document.getElementById('hmBgBlurRange');
+    const bgBlurLabel     = document.getElementById('hmBgBlurLabel');
+    const bgMediaList     = document.getElementById('hmBgMediaList');
+    const bgUploadForm    = document.getElementById('hmBgUploadForm');
+    const bgUploadInput   = document.getElementById('hmBgUploadInput');
+    const bgUploadBtn     = document.getElementById('hmBgUploadBtn');
+    const bgUploadError   = document.getElementById('hmBgUploadError');
+    const screensaverList = document.getElementById('hmScreensaverList');
+    const ssUploadForm    = document.getElementById('hmSsUploadForm');
+    const ssUploadInput   = document.getElementById('hmSsUploadInput');
+    const ssUploadBtn     = document.getElementById('hmSsUploadBtn');
+    const ssUploadError   = document.getElementById('hmSsUploadError');
+
+    function escMediaHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = String(str ?? '');
+        return d.innerHTML;
+    }
 
     function loadExternalBgMedia() {
         try {
@@ -1021,19 +1198,39 @@ if (is_dir($bgMediaDir)) {
         }
     }
 
+    function loadExternalScreensaver() {
+        try {
+            const raw = localStorage.getItem(EXT_SCREENSAVER_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (parsed && parsed.value && parsed.url) return parsed;
+        } catch {}
+        return DEFAULT_SCREENSAVER || null;
+    }
+
     function syncBgMediaModalUI() {
-        const current = loadExternalBgMedia();
-        const activeFile = current?.file || '';
-        const overlayVal = typeof current?.overlay === 'number' ? current.overlay : 35;
-        const blurVal    = typeof current?.blur === 'number' ? current.blur : 0;
+        const current         = loadExternalBgMedia();
+        const activeVal       = current?.value || current?.file || '';
+        const overlayVal      = typeof current?.overlay === 'number' ? current.overlay : 35;
+        const overlayColorVal = /^#[0-9a-f]{6}$/i.test(current?.overlay_color || '') ? current.overlay_color : '#020617';
+        const blurVal         = typeof current?.blur === 'number' ? current.blur : 0;
         if (bgOverlayRange) bgOverlayRange.value = String(overlayVal);
+        if (bgOverlayColor) bgOverlayColor.value = overlayColorVal;
         if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlayVal}%`;
         if (bgBlurRange) bgBlurRange.value = String(blurVal);
         if (bgBlurLabel) bgBlurLabel.textContent = `${blurVal}px`;
-        bgMediaOptions.forEach(btn => {
-            const isSelected = (btn.dataset.bgFile || '') === activeFile;
-            btn.classList.toggle('active', isSelected);
-            btn.querySelector('.hm-bg-media-check')?.classList.toggle('d-none', !isSelected);
+        bgMediaList?.querySelectorAll('.hm-bg-media-option').forEach(el => {
+            const optVal = el.dataset.bgValue || el.dataset.bgFile || '';
+            const isSelected = optVal === activeVal;
+            el.classList.toggle('active', isSelected);
+            el.querySelector('.hm-bg-media-check')?.classList.toggle('d-none', !isSelected);
+        });
+
+        const activeSs    = loadExternalScreensaver();
+        const activeSsVal = activeSs?.value || '';
+        screensaverList?.querySelectorAll('.hm-ss-option').forEach(el => {
+            const isSelected = (el.dataset.ssValue || '') === activeSsVal;
+            el.classList.toggle('active', isSelected);
+            el.querySelector('.hm-ss-check')?.classList.toggle('d-none', !isSelected);
         });
     }
 
@@ -1049,19 +1246,211 @@ if (is_dir($bgMediaDir)) {
         syncBgMediaModalUI();
     }
 
-    bgMediaOptions.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const file = btn.dataset.bgFile || '';
-            const type = btn.dataset.bgType || '';
-            const url  = btn.dataset.bgUrl || '';
-            if (!file || !url) {
-                saveAndBroadcastBgMedia(null);
-                return;
+    function saveAndBroadcastScreensaver(asset) {
+        try {
+            if (asset && asset.url) {
+                localStorage.setItem(EXT_SCREENSAVER_KEY, JSON.stringify(asset));
+            } else {
+                localStorage.removeItem(EXT_SCREENSAVER_KEY);
             }
-            const overlay = Number(bgOverlayRange?.value ?? 35);
-            const blur    = Number(bgBlurRange?.value ?? 0);
-            saveAndBroadcastBgMedia({ file, type, url, overlay, blur });
-        });
+        } catch {}
+        try { dockChannel?.postMessage({ type: 'EXTERNAL_SCREENSAVER', asset: asset || null, timestamp: Date.now() }); } catch {}
+        syncBgMediaModalUI();
+    }
+
+    function buildMediaOptionNode(item, kind) {
+        const isBg = kind === 'bg';
+        const row  = document.createElement('div');
+        row.className = `hm-media-card ${isBg ? 'hm-bg-media-option' : 'hm-ss-option'}`;
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        if (isBg) {
+            row.dataset.bgFile  = item.file;
+            row.dataset.bgValue = item.value;
+            row.dataset.bgType  = item.type;
+            row.dataset.bgUrl   = item.url;
+        } else {
+            row.dataset.ssFile  = item.file;
+            row.dataset.ssValue = item.value;
+            row.dataset.ssType  = item.type;
+            row.dataset.ssUrl   = item.url;
+        }
+        const isVideo   = item.type === 'video';
+        const thumbBody = isVideo
+            ? `<i class="bi bi-play-circle-fill"></i><span style="font-size: 0.68rem; opacity: 0.85;">Video animado</span>`
+            : `<img src="${escMediaHtml(item.url)}" alt="${escMediaHtml(item.file)}" loading="lazy">`;
+        row.innerHTML = `
+            <div class="hm-media-thumb ${isVideo ? 'hm-media-thumb-video' : ''}">
+                ${thumbBody}
+                <span class="hm-media-badges">
+                    <span class="hm-media-badge">${escMediaHtml(item.ext)}</span>
+                    <span class="hm-media-badge hm-media-badge-custom">Propio</span>
+                </span>
+                <span class="hm-media-check-badge ${isBg ? 'hm-bg-media-check' : 'hm-ss-check'} d-none"><i class="bi bi-check-lg"></i></span>
+            </div>
+            <div class="hm-media-card-footer">
+                <span class="hm-media-card-title" title="${escMediaHtml(item.file)}">${escMediaHtml(item.file)}</span>
+                <button type="button" class="btn btn-outline-danger btn-sm hm-media-delete-btn ${isBg ? 'hm-bg-delete-btn' : 'hm-ss-delete-btn'}"
+                        data-delete-file="${escMediaHtml(item.file)}" title="Eliminar archivo subido" aria-label="Eliminar">
+                    <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                </button>
+            </div>
+        `;
+        return row;
+    }
+
+    bgMediaList?.addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('.hm-bg-delete-btn');
+        if (delBtn) {
+            e.stopPropagation();
+            const file = delBtn.dataset.deleteFile || '';
+            if (!file) return;
+            const row = delBtn.closest('.hm-bg-media-option');
+            delBtn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('_token', MEDIA_CSRF_TOKEN);
+                fd.append('file', file);
+                const res  = await fetch(MEDIA_ENDPOINTS.bgDelete, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
+                const data = await res.json();
+                if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo eliminar.');
+                const cur = loadExternalBgMedia();
+                if (cur && (cur.file === file || cur.value === row?.dataset.bgValue)) {
+                    saveAndBroadcastBgMedia(null);
+                }
+                row?.remove();
+                window.hmToast?.('Fondo eliminado.', 'success');
+            } catch (err) {
+                delBtn.disabled = false;
+                window.hmToast?.(err.message || 'No se pudo eliminar el fondo.', 'danger');
+            }
+            return;
+        }
+
+        const opt = e.target.closest('.hm-bg-media-option');
+        if (!opt) return;
+        const file  = opt.dataset.bgFile || '';
+        const value = opt.dataset.bgValue || file;
+        const type  = opt.dataset.bgType || '';
+        const url   = opt.dataset.bgUrl || '';
+        if (!file || !url) {
+            saveAndBroadcastBgMedia(null);
+            return;
+        }
+        const overlay       = Number(bgOverlayRange?.value ?? 35);
+        const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor?.value || '') ? bgOverlayColor.value : '#020617';
+        const blur          = Number(bgBlurRange?.value ?? 0);
+        saveAndBroadcastBgMedia({ file, value, type, url, overlay, overlay_color, blur });
+    });
+
+    bgUploadForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = bgUploadInput?.files?.[0];
+        if (!file) return;
+        bgUploadError?.classList.add('d-none');
+        if (bgUploadBtn) bgUploadBtn.disabled = true;
+        try {
+            const fd = new FormData();
+            fd.append('_token', MEDIA_CSRF_TOKEN);
+            fd.append('media_file', file);
+            const res  = await fetch(MEDIA_ENDPOINTS.bgUpload, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
+            const data = await res.json();
+            if (!res.ok || !data.ok || !data.item) throw new Error(data.error || 'No se pudo subir el archivo.');
+            const node = buildMediaOptionNode(data.item, 'bg');
+            const firstStatic = bgMediaList?.querySelector('.hm-bg-media-option');
+            if (firstStatic && firstStatic.nextSibling) {
+                bgMediaList.insertBefore(node, firstStatic.nextSibling);
+            } else {
+                bgMediaList?.appendChild(node);
+            }
+            bgUploadForm.reset();
+            const overlay       = Number(bgOverlayRange?.value ?? 35);
+            const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor?.value || '') ? bgOverlayColor.value : '#020617';
+            const blur          = Number(bgBlurRange?.value ?? 0);
+            saveAndBroadcastBgMedia({ file: data.item.file, value: data.item.value, type: data.item.type, url: data.item.url, overlay, overlay_color, blur });
+            window.hmToast?.('Fondo subido y aplicado.', 'success');
+        } catch (err) {
+            if (bgUploadError) {
+                bgUploadError.textContent = err.message || 'No se pudo subir el archivo.';
+                bgUploadError.classList.remove('d-none');
+            }
+        } finally {
+            if (bgUploadBtn) bgUploadBtn.disabled = false;
+        }
+    });
+
+    screensaverList?.addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('.hm-ss-delete-btn');
+        if (delBtn) {
+            e.stopPropagation();
+            const file = delBtn.dataset.deleteFile || '';
+            if (!file) return;
+            const row = delBtn.closest('.hm-ss-option');
+            delBtn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('_token', MEDIA_CSRF_TOKEN);
+                fd.append('file', file);
+                const res  = await fetch(MEDIA_ENDPOINTS.ssDelete, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
+                const data = await res.json();
+                if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo eliminar.');
+                const cur = loadExternalScreensaver();
+                if (cur && cur.value === (row?.dataset.ssValue || '')) {
+                    saveAndBroadcastScreensaver(data.fallback_asset || DEFAULT_SCREENSAVER);
+                }
+                row?.remove();
+                window.hmToast?.('Salvapantallas eliminado.', 'success');
+            } catch (err) {
+                delBtn.disabled = false;
+                window.hmToast?.(err.message || 'No se pudo eliminar el salvapantallas.', 'danger');
+            }
+            return;
+        }
+
+        const opt = e.target.closest('.hm-ss-option');
+        if (!opt) return;
+        const value = opt.dataset.ssValue || '';
+        const type  = opt.dataset.ssType || 'image';
+        const url   = opt.dataset.ssUrl || '';
+        if (!value || !url) return;
+        saveAndBroadcastScreensaver({ value, type, url });
+        if (CAN_MANAGE_MEDIA && IS_CHURCH_CONTEXT) {
+            try {
+                const fd = new FormData();
+                fd.append('_token', MEDIA_CSRF_TOKEN);
+                fd.append('value', value);
+                await fetch(MEDIA_ENDPOINTS.ssSelect, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
+            } catch {}
+        }
+        window.hmToast?.('Salvapantallas actualizado.', 'success');
+    });
+
+    ssUploadForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = ssUploadInput?.files?.[0];
+        if (!file) return;
+        ssUploadError?.classList.add('d-none');
+        if (ssUploadBtn) ssUploadBtn.disabled = true;
+        try {
+            const fd = new FormData();
+            fd.append('_token', MEDIA_CSRF_TOKEN);
+            fd.append('media_file', file);
+            const res  = await fetch(MEDIA_ENDPOINTS.ssUpload, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
+            const data = await res.json();
+            if (!res.ok || !data.ok || !data.item) throw new Error(data.error || 'No se pudo subir el salvapantallas.');
+            const node = buildMediaOptionNode(data.item, 'ss');
+            screensaverList?.prepend(node);
+            ssUploadForm.reset();
+            saveAndBroadcastScreensaver({ value: data.item.value, type: data.item.type, url: data.item.url });
+            window.hmToast?.('Salvapantallas subido y activado.', 'success');
+        } catch (err) {
+            if (ssUploadError) {
+                ssUploadError.textContent = err.message || 'No se pudo subir el salvapantallas.';
+                ssUploadError.classList.remove('d-none');
+            }
+        } finally {
+            if (ssUploadBtn) ssUploadBtn.disabled = false;
+        }
     });
 
     bgOverlayRange?.addEventListener('input', () => {
@@ -1070,6 +1459,14 @@ if (is_dir($bgMediaDir)) {
         const current = loadExternalBgMedia();
         if (current && current.url) {
             saveAndBroadcastBgMedia({ ...current, overlay });
+        }
+    });
+
+    bgOverlayColor?.addEventListener('input', () => {
+        const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor.value || '') ? bgOverlayColor.value : '#020617';
+        const current = loadExternalBgMedia();
+        if (current && current.url) {
+            saveAndBroadcastBgMedia({ ...current, overlay_color });
         }
     });
 
@@ -1210,6 +1607,7 @@ if (is_dir($bgMediaDir)) {
     }
 })();
 </script>
+<?php endif; ?>
 
 <script>
 (() => {

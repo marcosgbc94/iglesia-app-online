@@ -333,6 +333,15 @@ final class UserController extends Controller
                     'id_iglesia' => null,
                     'activo'     => $active,
                 ];
+            } elseif ($scope === 'PERSONAL') {
+                if (!$isSuperAdmin) {
+                    throw new RuntimeException('No tienes permiso para asignar el perfil Personal.');
+                }
+                $profiles[] = [
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => null,
+                    'activo'     => $active,
+                ];
             } else {
                 $targetChurchId = $isSuperAdmin
                     ? (int) ($churchIds[$i] ?? 0)

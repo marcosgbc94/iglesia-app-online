@@ -141,6 +141,7 @@ $router->post('/songs/update/{id}', 'SongController@update');
 $router->post('/songs/delete/{id}', 'SongController@delete');
 $router->post('/songs/restore/{id}', 'SongController@restore');
 $router->post('/songs/favorite/{id}', 'SongController@toggleFavorite');
+$router->post('/songs/timings/{id}', 'SongController@saveTimings');
 $router->post('/songs/transfer/{id}', 'SongController@transfer');
 $router->post('/songs/transfer-repertoire', 'SongController@transferRepertoire');
 $router->get('/songs/slides/{id}', 'SongController@slides');
@@ -183,7 +184,16 @@ $router->post('/backup/download', 'BackupController@download');
 $router->get('/configuraciones', 'SettingsController@index');
 $router->get('/configuraciones/usuario/{id}/cambios', 'SettingsController@userChanges');
 $router->post('/configuraciones/update/{id}', 'SettingsController@update');
+$router->post('/configuraciones/upload-salvapantallas', 'SettingsController@uploadScreensaver');
+$router->post('/configuraciones/media/upload-global', 'SettingsController@uploadGlobalMedia');
+$router->post('/configuraciones/media/delete-any', 'SettingsController@deleteAnyMedia');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
+
+$router->post('/media/backgrounds/upload', 'MediaController@uploadBackground');
+$router->post('/media/backgrounds/delete', 'MediaController@deleteBackground');
+$router->post('/media/screensavers/upload', 'MediaController@uploadScreensaver');
+$router->post('/media/screensavers/select', 'MediaController@selectScreensaver');
+$router->post('/media/screensavers/delete', 'MediaController@deleteScreensaver');
 
 $router->post('/churches/save', 'ChurchController@save');
 $router->post('/churches/delete/{id}', 'ChurchController@delete');

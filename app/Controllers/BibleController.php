@@ -14,6 +14,16 @@ use Throwable;
 
 final class BibleController extends Controller
 {
+    public function __construct()
+    {
+        $uri    = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+        $isJson = str_contains($accept, 'application/json')
+            || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains($uri, '/biblia/api/');
+        Auth::forbidSuperAdmin($isJson);
+    }
+
     public function index(): void
     {
         Auth::requireLogin();

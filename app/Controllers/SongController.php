@@ -14,6 +14,19 @@ use RuntimeException;
 
 final class SongController extends Controller
 {
+    public function __construct()
+    {
+        $uri    = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+        $isJson = str_contains($accept, 'application/json')
+            || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains($uri, '/search-lyrics')
+            || str_contains($uri, '/songs/content/')
+            || str_contains($uri, '/songs/favorite/')
+            || str_contains($uri, '/songs/timings/');
+        Auth::forbidSuperAdmin($isJson);
+    }
+
     public function index(): void
     {
         Auth::requireLogin();
@@ -50,7 +63,9 @@ final class SongController extends Controller
             ? 'Canciones Eliminadas'
             : ($showDrafts ? 'Borradores' : 'Himnario');
 
-        $transferTargets = $showDeleted ? [] : $service->getTransferTargetChurches((int) Auth::id(), $selectedChurchId);
+        $transferTargets = $showDeleted
+            ? []
+            : $service->getTransferTargetChurches((int) Auth::id(), $selectedChurchId, Auth::isPersonal());
 
         $this->view('songs/index', [
             'title'            => $pageTitle,
@@ -289,6 +304,45 @@ final class SongController extends Controller
         exit;
     }
 
+    public function saveTimings(string $id): void
+    {
+        Auth::requireRole(['Administrador', 'Editor']);
+        header('Content-Type: application/json; charset=utf-8');
+
+        $songId = (int) $id;
+        $rawTimings = $_POST['timings'] ?? null;
+        if (is_string($rawTimings)) {
+            $decoded = json_decode($rawTimings, true);
+            $rawTimings = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($rawTimings)) {
+            http_response_code(400);
+            echo json_encode([
+                'ok'    => false,
+                'error' => 'Formato de tiempos inválido.',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        try {
+            $service = new SongService();
+            $result  = $service->saveSlideTimings($songId, $rawTimings, (int) Auth::id());
+
+            echo json_encode([
+                'ok'            => true,
+                'updated_count' => $result['updated_count'],
+                'durations'     => $result['durations'],
+            ], JSON_UNESCAPED_UNICODE);
+        } catch (RuntimeException $e) {
+            http_response_code(403);
+            echo json_encode([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
     public function slides(string $id): void
     {
         Auth::requireLogin();
@@ -303,7 +357,11 @@ final class SongController extends Controller
             $isDeletedSong   = (int) ($payload['song']['vigencia'] ?? 1) === 0 || (int) ($payload['song']['activo'] ?? 1) === 0;
             $transferTargets = $isDeletedSong
                 ? []
-                : $service->getTransferTargetChurches((int) Auth::id(), $songChurchId > 0 ? $songChurchId : null);
+                : $service->getTransferTargetChurches(
+                    (int) Auth::id(),
+                    $songChurchId > 0 ? $songChurchId : null,
+                    $songChurchId === 0
+                );
 
             $this->view('songs/slides', [
                 'title'           => 'Diapositivas: ' . TextFormat::songTitle((string) $payload['song']['titulo']),
@@ -637,12 +695,13 @@ final class SongController extends Controller
     {
         Auth::requireLogin();
         $songId         = (int) $id;
-        $targetChurchId = (int) ($_POST['target_church_id'] ?? 0);
+        $rawTarget      = trim((string) ($_POST['target_church_id'] ?? ''));
+        $target         = strtolower($rawTarget) === 'personal' ? 'personal' : (int) $rawTarget;
         $redirectTarget = (string) ($_POST['redirect'] ?? 'songs');
 
         try {
             $service = new SongService();
-            $result  = $service->copySongToChurch($songId, $targetChurchId, (int) Auth::id());
+            $result  = $service->copySongToChurch($songId, $target, (int) Auth::id());
 
             $title = TextFormat::songTitle((string) $result['titulo']);
             $_SESSION['flash_success'] = "Alabanza \"{$title}\" copiada a {$result['target_church_name']} con código {$result['codigo']}.";
@@ -663,12 +722,13 @@ final class SongController extends Controller
     {
         Auth::requireLogin();
 
-        $targetChurchId = (int) ($_POST['target_church_id'] ?? 0);
-        $rawIds         = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
+        $rawTarget = trim((string) ($_POST['target_church_id'] ?? ''));
+        $target    = strtolower($rawTarget) === 'personal' ? 'personal' : (int) $rawTarget;
+        $rawIds    = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];
 
         try {
             $service = new SongService();
-            $result  = $service->copyMultipleSongsToChurch($rawIds, $targetChurchId, (int) Auth::id());
+            $result  = $service->copyMultipleSongsToChurch($rawIds, $target, (int) Auth::id());
 
             $copied = (int) $result['copied'];
             $msg    = $copied === 1
@@ -676,7 +736,7 @@ final class SongController extends Controller
                 : "{$copied} alabanzas copiadas a {$result['target_church_name']}.";
             if ((int) $result['skipped'] > 0) {
                 $skipped = (int) $result['skipped'];
-                $msg .= " ({$skipped} omitida" . ($skipped === 1 ? '' : 's') . ' por pertenecer ya a esa iglesia o no estar disponible).';
+                $msg .= " ({$skipped} omitida" . ($skipped === 1 ? '' : 's') . ' por pertenecer ya a ese destino o no estar disponible).';
             }
             $_SESSION['flash_success'] = $msg;
         } catch (RuntimeException $e) {

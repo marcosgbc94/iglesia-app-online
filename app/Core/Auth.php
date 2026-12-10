@@ -50,10 +50,22 @@ final class Auth
             && (self::roleScope() === 'GLOBAL' || strcasecmp(self::roleName(), 'Super Administrador') === 0);
     }
 
+    public static function isPersonal(): bool
+    {
+        return self::hasActiveProfile()
+            && (self::roleScope() === 'PERSONAL' || strcasecmp(self::roleName(), 'Personal') === 0);
+    }
+
+    public static function personalOwnerId(): ?int
+    {
+        return self::isPersonal() ? self::id() : null;
+    }
+
     public static function isChurchAdmin(): bool
     {
         return self::hasActiveProfile()
             && !self::isSuperAdmin()
+            && !self::isPersonal()
             && strcasecmp(self::roleName(), 'Administrador') === 0;
     }
 
@@ -62,18 +74,48 @@ final class Auth
         return self::isSuperAdmin() || self::isChurchAdmin();
     }
 
+    public static function homePath(): string
+    {
+        return self::isSuperAdmin() ? '/estadisticas' : '/songs';
+    }
+
+    public static function superScopeMode(): string
+    {
+        if (!self::isSuperAdmin()) {
+            return 'church';
+        }
+
+        $mode = (string) ($_SESSION['user']['super_scope_mode'] ?? 'all');
+        if ($mode === 'personal') {
+            return 'personal';
+        }
+        if ($mode === 'church' && (int) ($_SESSION['user']['super_church_filter'] ?? 0) > 0) {
+            return 'church';
+        }
+        return 'all';
+    }
+
+    public static function isSuperPersonalScope(): bool
+    {
+        return self::isSuperAdmin() && self::superScopeMode() === 'personal';
+    }
+
     /**
      * Retorna el ID de la iglesia activa en contexto:
      * - Perfil de iglesia: siempre el id_iglesia fijo del perfil.
-     * - Super Administrador: null si está en modo "Todas las iglesias", o el id_iglesia filtrado.
+     * - Perfil Personal: siempre null (espacio privado aislado por usuario_cre).
+     * - Super Administrador: null si está en modo Global o Personal, o el id_iglesia filtrado.
      */
     public static function activeChurchId(): ?int
     {
-        if (!self::hasActiveProfile()) {
+        if (!self::hasActiveProfile() || self::isPersonal()) {
             return null;
         }
 
         if (self::isSuperAdmin()) {
+            if (self::superScopeMode() !== 'church') {
+                return null;
+            }
             $filter = (int) ($_SESSION['user']['super_church_filter'] ?? 0);
             return $filter > 0 ? $filter : null;
         }
@@ -84,11 +126,14 @@ final class Auth
 
     public static function activeChurchName(): ?string
     {
-        if (!self::hasActiveProfile()) {
+        if (!self::hasActiveProfile() || self::isPersonal()) {
             return null;
         }
 
         if (self::isSuperAdmin()) {
+            if (self::superScopeMode() !== 'church') {
+                return null;
+            }
             $name = trim((string) ($_SESSION['user']['super_church_filter_name'] ?? ''));
             return $name !== '' ? $name : null;
         }
@@ -98,11 +143,17 @@ final class Auth
     }
 
     /**
-     * Resuelve el id_iglesia obligatorio para operaciones de escritura.
-     * Un usuario de iglesia jamás puede sobreescribir su id_iglesia desde $_POST.
+     * Resuelve el id_iglesia para operaciones de escritura.
+     * - Perfil Personal: retorna null (registro privado del usuario).
+     * - Usuario de iglesia: siempre retorna su id_iglesia fijo (jamás sobreescribible desde $_POST).
+     * - Super Administrador: requiere una iglesia seleccionada o en foco.
      */
-    public static function resolveChurchIdForWrite(?int $requestedChurchId = null): int
+    public static function resolveChurchIdForWrite(?int $requestedChurchId = null): ?int
     {
+        if (self::isPersonal()) {
+            return null;
+        }
+
         if (!self::isSuperAdmin()) {
             $fixed = self::activeChurchId();
             if ($fixed === null || $fixed <= 0) {
@@ -129,31 +180,55 @@ final class Auth
             return;
         }
 
-        $scope = strtoupper(trim((string) ($profile['rol_ambito'] ?? 'IGLESIA')));
-        $isGlobal = $scope === 'GLOBAL' || strcasecmp((string) ($profile['rol_nombre'] ?? ''), 'Super Administrador') === 0;
+        $scope      = strtoupper(trim((string) ($profile['rol_ambito'] ?? 'IGLESIA')));
+        $roleName   = (string) ($profile['rol_nombre'] ?? '');
+        $isGlobal   = $scope === 'GLOBAL' || strcasecmp($roleName, 'Super Administrador') === 0;
+        $isPersonal = !$isGlobal && ($scope === 'PERSONAL' || strcasecmp($roleName, 'Personal') === 0);
+        $noChurch   = $isGlobal || $isPersonal;
 
         $_SESSION['user']['profile_id']               = (int) $profile['id'];
         $_SESSION['user']['id_rol']                   = (int) $profile['id_rol'];
-        $_SESSION['user']['rol_nombre']               = (string) $profile['rol_nombre'];
-        $_SESSION['user']['rol_ambito']               = $isGlobal ? 'GLOBAL' : 'IGLESIA';
-        $_SESSION['user']['id_iglesia']               = $isGlobal ? null : (int) ($profile['id_iglesia'] ?? 0);
-        $_SESSION['user']['iglesia_nombre']           = $isGlobal ? null : (string) ($profile['iglesia_nombre'] ?? '');
+        $_SESSION['user']['rol_nombre']               = $roleName;
+        $_SESSION['user']['rol_ambito']               = $isGlobal ? 'GLOBAL' : ($isPersonal ? 'PERSONAL' : 'IGLESIA');
+        $_SESSION['user']['id_iglesia']               = $noChurch ? null : (int) ($profile['id_iglesia'] ?? 0);
+        $_SESSION['user']['iglesia_nombre']           = $noChurch ? null : (string) ($profile['iglesia_nombre'] ?? '');
+        $_SESSION['user']['super_scope_mode']         = 'all';
+        $_SESSION['user']['super_church_filter']      = null;
+        $_SESSION['user']['super_church_filter_name'] = null;
+    }
+
+    public static function setSuperScope(string $mode, ?int $churchId = null, ?string $churchName = null): void
+    {
+        if (!self::isSuperAdmin()) {
+            return;
+        }
+
+        $normalized = strtolower(trim($mode));
+        if ($normalized === 'personal') {
+            $_SESSION['user']['super_scope_mode']         = 'personal';
+            $_SESSION['user']['super_church_filter']      = null;
+            $_SESSION['user']['super_church_filter_name'] = null;
+            return;
+        }
+
+        if ($normalized === 'church' && $churchId !== null && $churchId > 0) {
+            $_SESSION['user']['super_scope_mode']         = 'church';
+            $_SESSION['user']['super_church_filter']      = $churchId;
+            $_SESSION['user']['super_church_filter_name'] = $churchName ?? '';
+            return;
+        }
+
+        $_SESSION['user']['super_scope_mode']         = 'all';
         $_SESSION['user']['super_church_filter']      = null;
         $_SESSION['user']['super_church_filter_name'] = null;
     }
 
     public static function setSuperChurchFilter(?int $churchId, ?string $churchName = null): void
     {
-        if (!self::isSuperAdmin()) {
-            return;
-        }
-
         if ($churchId !== null && $churchId > 0) {
-            $_SESSION['user']['super_church_filter']      = $churchId;
-            $_SESSION['user']['super_church_filter_name'] = $churchName ?? '';
+            self::setSuperScope('church', $churchId, $churchName);
         } else {
-            $_SESSION['user']['super_church_filter']      = null;
-            $_SESSION['user']['super_church_filter_name'] = null;
+            self::setSuperScope('all');
         }
     }
 
@@ -165,6 +240,10 @@ final class Auth
 
         if (self::isSuperAdmin()) {
             return !empty($allowedRoles);
+        }
+
+        if (self::isPersonal()) {
+            return in_array('Editor', $allowedRoles, true) || in_array('Personal', $allowedRoles, true);
         }
 
         $role = self::roleName();
@@ -194,6 +273,28 @@ final class Auth
             header('Location: ' . self::baseUrl() . '/select-profile');
             exit;
         }
+    }
+
+    public static function forbidSuperAdmin(bool $asJson = false): void
+    {
+        self::requireLogin();
+
+        if (!self::isSuperAdmin()) {
+            return;
+        }
+
+        if ($asJson) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'ok'      => false,
+                'message' => 'Esta sección no está disponible para el perfil de Super Administrador.',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        header('Location: ' . self::baseUrl() . self::homePath());
+        exit;
     }
 
     public static function requireRole(array $allowedRoles): void

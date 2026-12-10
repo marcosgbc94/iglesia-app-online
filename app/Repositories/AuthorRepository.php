@@ -16,7 +16,7 @@ final class AuthorRepository
         $this->db = Database::getConnection();
     }
 
-    public function findAll(?int $churchId = null): array
+    public function findAll(?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql = 'SELECT a.id, a.id_iglesia, i.nombre AS iglesia_nombre, a.nombre, a.activo,
                     COUNT(DISTINCT c.id) AS total_canciones
@@ -27,9 +27,14 @@ final class AuthorRepository
                 WHERE a.vigencia = 1';
 
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND a.id_iglesia IS NULL AND a.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND a.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND a.id_iglesia IS NOT NULL';
         }
 
         $sql .= ' GROUP BY a.id, a.id_iglesia, i.nombre, a.nombre, a.activo
@@ -40,16 +45,21 @@ final class AuthorRepository
         return $stmt->fetchAll();
     }
 
-    public function findById(int $id, ?int $churchId = null): ?array
+    public function findById(int $id, ?int $churchId = null, ?int $personalOwnerId = null): ?array
     {
         $sql = 'SELECT id, id_iglesia, nombre, activo
                 FROM autor
                 WHERE id = :id AND vigencia = 1';
         $params = ['id' => $id];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
 
         $sql .= ' LIMIT 1';
@@ -60,10 +70,18 @@ final class AuthorRepository
         return $row !== false ? $row : null;
     }
 
-    public function nameExists(string $name, int $churchId, ?int $excludeId = null): bool
+    public function nameExists(string $name, ?int $churchId, ?int $excludeId = null, ?int $personalOwnerId = null): bool
     {
-        $sql = 'SELECT COUNT(*) FROM autor WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
-        $params = ['church_id' => $churchId, 'nombre' => $name];
+        $sql    = 'SELECT COUNT(*) FROM autor WHERE LOWER(nombre) = LOWER(:nombre) AND vigencia = 1';
+        $params = ['nombre' => $name];
+
+        if ($personalOwnerId !== null || $churchId === null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = (int) ($personalOwnerId ?? 0);
+        } else {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
 
         if ($excludeId !== null) {
             $sql .= ' AND id != :id';
@@ -76,7 +94,7 @@ final class AuthorRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(string $name, int $active, int $userId, int $churchId): int
+    public function create(string $name, int $active, int $userId, ?int $churchId): int
     {
         $sql = 'INSERT INTO autor (id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
                 VALUES (:id_iglesia, :nombre, CURDATE(), :usuario_cre, :activo, 1)';
@@ -92,7 +110,7 @@ final class AuthorRepository
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, string $name, int $active, int $userId, ?int $churchId = null): void
+    public function update(int $id, string $name, int $active, int $userId, ?int $churchId = null, ?int $personalOwnerId = null): void
     {
         $sql = 'UPDATE autor
                 SET nombre = :nombre,
@@ -107,7 +125,10 @@ final class AuthorRepository
             'id'          => $id,
         ];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
         }
@@ -116,7 +137,7 @@ final class AuthorRepository
         $stmt->execute($params);
     }
 
-    public function softDelete(int $id, int $userId, ?int $churchId = null): void
+    public function softDelete(int $id, int $userId, ?int $churchId = null, ?int $personalOwnerId = null): void
     {
         $sql = 'UPDATE autor
                 SET activo = 0,
@@ -129,7 +150,10 @@ final class AuthorRepository
             'id'          => $id,
         ];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
         }

@@ -65,11 +65,11 @@ final class SongRepository
         self::$mixColumnsEnsured = true;
     }
 
-    public function findAllActive(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null): array
+    public function findAllActive(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $visibilitySql = '';
         $params        = [];
-        if (!$isAdmin) {
+        if (!$isAdmin && $personalOwnerId === null) {
             if ($viewerUserId !== null && $viewerUserId > 0) {
                 $visibilitySql       = ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
                 $params['viewer_id'] = $viewerUserId;
@@ -79,9 +79,14 @@ final class SongRepository
         }
 
         $churchSql = '';
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $churchSql                   = ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $churchSql           = ' AND c.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $churchSql = ' AND c.id_iglesia IS NOT NULL';
         }
 
         $sql = 'SELECT 
@@ -123,11 +128,11 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    public function findAllDrafts(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null): array
+    public function findAllDrafts(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $ownerSql = '';
         $params   = [];
-        if (!$isAdmin) {
+        if (!$isAdmin && $personalOwnerId === null) {
             if ($viewerUserId === null || $viewerUserId <= 0) {
                 return [];
             }
@@ -136,9 +141,14 @@ final class SongRepository
         }
 
         $churchSql = '';
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $churchSql                   = ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $churchSql           = ' AND c.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $churchSql = ' AND c.id_iglesia IS NOT NULL';
         }
 
         $sql = 'SELECT 
@@ -185,17 +195,22 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    public function countDrafts(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null): int
+    public function countDrafts(?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): int
     {
         $sql    = 'SELECT COUNT(*) FROM cancion WHERE vigencia = 1 AND activo = 1 AND borrador = 1';
         $params = [];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
 
-        if (!$isAdmin) {
+        if (!$isAdmin && $personalOwnerId === null) {
             if ($viewerUserId === null || $viewerUserId <= 0) {
                 return 0;
             }
@@ -215,6 +230,8 @@ final class SongRepository
         if ($churchId !== null) {
             $churchSql           = ' AND c.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $churchSql = ' AND c.id_iglesia IS NOT NULL';
         }
 
         $sql = 'SELECT 
@@ -262,6 +279,8 @@ final class SongRepository
         if ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
 
         $stmt = $this->db->prepare($sql);
@@ -269,14 +288,19 @@ final class SongRepository
         return (int) $stmt->fetchColumn();
     }
 
-    public function findById(int $id, bool $includeDeleted = false, ?int $churchId = null): ?array
+    public function findById(int $id, bool $includeDeleted = false, ?int $churchId = null, ?int $personalOwnerId = null): ?array
     {
         $whereClause = $includeDeleted ? 'WHERE c.id = :id' : 'WHERE c.id = :id AND c.vigencia = 1';
         $params      = ['id' => $id];
 
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $whereClause .= ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $whereClause .= ' AND c.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $whereClause .= ' AND c.id_iglesia IS NOT NULL';
         }
 
         $sql = "SELECT c.*,
@@ -327,10 +351,18 @@ final class SongRepository
         return $song;
     }
 
-    public function codeExists(string $code, int $churchId, ?int $excludeId = null): bool
+    public function codeExists(string $code, ?int $churchId, ?int $excludeId = null, ?int $personalOwnerId = null): bool
     {
-        $sql    = 'SELECT COUNT(*) FROM cancion WHERE id_iglesia = :church_id AND codigo = :codigo AND vigencia = 1';
-        $params = ['church_id' => $churchId, 'codigo' => $code];
+        $sql    = 'SELECT COUNT(*) FROM cancion WHERE codigo = :codigo AND vigencia = 1';
+        $params = ['codigo' => $code];
+
+        if ($personalOwnerId !== null || $churchId === null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = (int) ($personalOwnerId ?? 0);
+        } else {
+            $sql .= ' AND id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
 
         if ($excludeId !== null) {
             $sql .= ' AND id != :id';
@@ -360,36 +392,50 @@ final class SongRepository
         return $name !== false ? (string) $name : null;
     }
 
-    public function generateNextCode(string $prefixLetter, int $churchId): string
+    public function generateNextCode(string $prefixLetter, ?int $churchId, ?int $personalOwnerId = null): string
     {
         $letter = strtoupper(substr($prefixLetter, 0, 1));
         if (!preg_match('/^[A-Z]$/', $letter)) {
             $letter = 'X';
         }
 
+        $params = ['letter' => $letter];
+        if ($personalOwnerId !== null || $churchId === null) {
+            $scopeSql                    = 'id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = (int) ($personalOwnerId ?? 0);
+        } else {
+            $scopeSql            = 'id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        }
+
         $sql = "SELECT MAX(CAST(SUBSTRING(codigo, 2) AS UNSIGNED))
                 FROM cancion
-                WHERE id_iglesia = :church_id
+                WHERE {$scopeSql}
                   AND UPPER(LEFT(codigo, 1)) = :letter
                   AND SUBSTRING(codigo, 2) REGEXP '^[0-9]+$'";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute(['church_id' => $churchId, 'letter' => $letter]);
+        $stmt->execute($params);
         $nextNumber = (int) $stmt->fetchColumn() + 1;
 
         return $letter . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
     }
 
-    public function getNextNumbersByLetter(?int $churchId = null): array
+    public function getNextNumbersByLetter(?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql = "SELECT UPPER(LEFT(codigo, 1)) AS letra,
                        MAX(CAST(SUBSTRING(codigo, 2) AS UNSIGNED)) AS max_num
                 FROM cancion
                 WHERE SUBSTRING(codigo, 2) REGEXP '^[0-9]+$'";
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
         $sql .= ' GROUP BY UPPER(LEFT(codigo, 1))';
 
@@ -404,13 +450,18 @@ final class SongRepository
         return $map;
     }
 
-    public function getActiveAuthors(?int $churchId = null): array
+    public function getActiveAuthors(?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql    = 'SELECT id, id_iglesia, nombre FROM autor WHERE activo = 1 AND vigencia = 1';
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
         $sql .= ' ORDER BY nombre ASC';
 
@@ -419,13 +470,18 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    public function getActiveTags(?int $churchId = null): array
+    public function getActiveTags(?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql    = 'SELECT id, id_iglesia, nombre, color FROM tag WHERE activo = 1 AND vigencia = 1';
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND id_iglesia IS NULL AND usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND id_iglesia IS NOT NULL';
         }
         $sql .= ' ORDER BY nombre ASC';
 
@@ -457,7 +513,7 @@ final class SongRepository
 
             $stmt = $this->db->prepare($sql);
             $stmt->execute([
-                'id_iglesia'      => (int) $data['id_iglesia'],
+                'id_iglesia'      => ($data['id_iglesia'] !== null && (int) $data['id_iglesia'] > 0) ? (int) $data['id_iglesia'] : null,
                 'id_tipo_cancion' => $data['id_tipo_cancion'],
                 'id_tono'         => $data['id_tono'],
                 'codigo'          => $data['codigo'],
@@ -540,6 +596,69 @@ final class SongRepository
         }
     }
 
+    public function updateSongContent(int $songId, string $content, int $userId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE cancion
+             SET contenido   = :contenido,
+                 version     = version + 1,
+                 fecha_mod   = CURDATE(),
+                 usuario_mod = :usuario_mod
+             WHERE id = :id AND vigencia = 1'
+        );
+        $stmt->execute([
+            'contenido'   => $content,
+            'usuario_mod' => $userId,
+            'id'          => $songId,
+        ]);
+    }
+
+    /**
+     * Actualiza el contenido custom de uno o más elementos de un Mix y sube la versión del Mix.
+     *
+     * @param array<int, string> $contentsByMixItemId Mapa [mix_item_id => contenido]
+     */
+    public function updateMixChildrenContents(int $mixSongId, array $contentsByMixItemId, int $userId): void
+    {
+        $this->db->beginTransaction();
+
+        try {
+            $stmtItem = $this->db->prepare(
+                'UPDATE cancion_mix
+                 SET contenido_custom = :contenido_custom,
+                     fecha_mod        = CURDATE(),
+                     usuario_mod      = :usuario_mod
+                 WHERE id = :mix_item_id AND id_cancion_mix = :mix_song_id AND vigencia = 1'
+            );
+
+            foreach ($contentsByMixItemId as $mixItemId => $content) {
+                $stmtItem->execute([
+                    'contenido_custom' => $content,
+                    'usuario_mod'      => $userId,
+                    'mix_item_id'      => (int) $mixItemId,
+                    'mix_song_id'      => $mixSongId,
+                ]);
+            }
+
+            $stmtSong = $this->db->prepare(
+                'UPDATE cancion
+                 SET version     = version + 1,
+                     fecha_mod   = CURDATE(),
+                     usuario_mod = :usuario_mod
+                 WHERE id = :id AND vigencia = 1'
+            );
+            $stmtSong->execute([
+                'usuario_mod' => $userId,
+                'id'          => $mixSongId,
+            ]);
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function softDelete(int $songId, int $userId): void
     {
         $sql = 'UPDATE cancion
@@ -583,14 +702,14 @@ final class SongRepository
         }
     }
 
-    public function searchBySlideContent(string $query, ?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null): array
+    public function searchBySlideContent(string $query, ?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $like   = '%' . $query . '%';
         $params = ['term' => $like];
 
         $visDirect = '';
         $visMix    = '';
-        if (!$isAdmin) {
+        if (!$isAdmin && $personalOwnerId === null) {
             if ($viewerUserId !== null && $viewerUserId > 0) {
                 $visDirect           = ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
                 $visMix              = ' AND (mix_song.visible = 1 OR mix_song.usuario_cre = :viewer_id)';
@@ -603,10 +722,17 @@ final class SongRepository
 
         $churchDirect = '';
         $churchMix    = '';
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $churchDirect                = ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $churchMix                   = ' AND mix_song.id_iglesia IS NULL AND mix_song.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $churchDirect        = ' AND c.id_iglesia = :church_id';
             $churchMix           = ' AND mix_song.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $churchDirect = ' AND c.id_iglesia IS NOT NULL';
+            $churchMix    = ' AND mix_song.id_iglesia IS NOT NULL';
         }
 
         $sqlDirect = 'SELECT c.id, c.contenido
@@ -728,7 +854,7 @@ final class SongRepository
         return $stmt->fetchAll();
     }
 
-    public function getAvailableSongsForMix(?int $excludeSongId = null, ?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null): array
+    public function getAvailableSongsForMix(?int $excludeSongId = null, ?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
         $sql = "SELECT c.id,
                        c.id_iglesia,
@@ -751,11 +877,16 @@ final class SongRepository
                   AND LOWER(tc.nombre) != 'mix'";
 
         $params = [];
-        if ($churchId !== null) {
+        if ($personalOwnerId !== null) {
+            $sql .= ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
             $sql .= ' AND c.id_iglesia = :church_id';
             $params['church_id'] = $churchId;
+        } else {
+            $sql .= ' AND c.id_iglesia IS NOT NULL';
         }
-        if (!$isAdmin) {
+        if (!$isAdmin && $personalOwnerId === null) {
             if ($viewerUserId !== null && $viewerUserId > 0) {
                 $sql .= ' AND (c.visible = 1 OR c.usuario_cre = :viewer_id)';
                 $params['viewer_id'] = $viewerUserId;
@@ -828,18 +959,28 @@ final class SongRepository
     }
 
     /**
-     * Verifica si un código ya existe en la iglesia destino (incluyendo eliminadas),
+     * Verifica si un código ya existe en la iglesia o espacio personal destino (incluyendo eliminadas),
      * para evitar colisiones con el índice UNIQUE (id_iglesia, codigo).
      */
-    public function codeExistsAny(string $code, int $churchId): bool
+    public function codeExistsAny(string $code, ?int $churchId, ?int $personalOwnerId = null): bool
     {
-        $stmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM cancion WHERE id_iglesia = :church_id AND codigo = :codigo'
-        );
-        $stmt->execute([
-            'church_id' => $churchId,
-            'codigo'    => $code,
-        ]);
+        if ($personalOwnerId !== null || $churchId === null) {
+            $stmt = $this->db->prepare(
+                'SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL AND usuario_cre = :personal_owner_id AND codigo = :codigo'
+            );
+            $stmt->execute([
+                'personal_owner_id' => (int) ($personalOwnerId ?? 0),
+                'codigo'            => $code,
+            ]);
+        } else {
+            $stmt = $this->db->prepare(
+                'SELECT COUNT(*) FROM cancion WHERE id_iglesia = :church_id AND codigo = :codigo'
+            );
+            $stmt->execute([
+                'church_id' => $churchId,
+                'codigo'    => $code,
+            ]);
+        }
 
         return (int) $stmt->fetchColumn() > 0;
     }
@@ -862,17 +1003,18 @@ final class SongRepository
 
     /**
      * Crea una copia completa e independiente de una canción (incluyendo autores, tópicos y mix,
-     * pero sin favoritos) en otra iglesia, asociada al usuario que realiza la copia.
+     * pero sin favoritos) en otra iglesia o en el espacio personal del usuario.
      */
     public function duplicateToChurch(
         array $song,
         array $authorDetails,
         array $tags,
         array $mixChildren,
-        int $targetChurchId,
+        ?int $targetChurchId,
         string $targetCode,
         int $userId
     ): int {
+        $resolvedChurchId = ($targetChurchId !== null && $targetChurchId > 0) ? $targetChurchId : null;
         $this->db->beginTransaction();
 
         try {
@@ -888,7 +1030,7 @@ final class SongRepository
 
             $stmt = $this->db->prepare($sql);
             $stmt->execute([
-                'id_iglesia'      => $targetChurchId,
+                'id_iglesia'      => $resolvedChurchId,
                 'id_tipo_cancion' => (int) $song['id_tipo_cancion'],
                 'id_tono'         => !empty($song['id_tono']) ? (int) $song['id_tono'] : null,
                 'codigo'          => $targetCode,
@@ -906,7 +1048,7 @@ final class SongRepository
 
             $newSongId = (int) $this->db->lastInsertId();
 
-            // 1. Clonar/reutilizar autores en la iglesia destino (sin referencias cruzadas)
+            // 1. Clonar/reutilizar autores en el destino (sin referencias cruzadas)
             $targetAuthorIds = [];
             foreach ($authorDetails as $author) {
                 $authorName = trim((string) ($author['nombre'] ?? ''));
@@ -914,11 +1056,11 @@ final class SongRepository
                     continue;
                 }
                 $authorObs = isset($author['obs']) && trim((string) $author['obs']) !== '' ? (string) $author['obs'] : null;
-                $targetAuthorIds[] = $this->findOrCreateAuthorForChurch($authorName, $authorObs, $targetChurchId, $userId);
+                $targetAuthorIds[] = $this->findOrCreateAuthorForChurch($authorName, $authorObs, $resolvedChurchId, $userId);
             }
             $this->syncAuthors($newSongId, $targetAuthorIds, $userId);
 
-            // 2. Clonar/reutilizar tópicos (tags) en la iglesia destino
+            // 2. Clonar/reutilizar tópicos (tags) en el destino
             $targetTagIds = [];
             foreach ($tags as $tag) {
                 $tagName = trim((string) ($tag['nombre'] ?? ''));
@@ -926,7 +1068,7 @@ final class SongRepository
                     continue;
                 }
                 $tagColor = TagRepository::normalizeColor((string) ($tag['color'] ?? 'primary'));
-                $targetTagIds[] = $this->findOrCreateTagForChurch($tagName, $tagColor, $targetChurchId, $userId);
+                $targetTagIds[] = $this->findOrCreateTagForChurch($tagName, $tagColor, $resolvedChurchId, $userId);
             }
             $this->syncTags($newSongId, $targetTagIds, $userId);
 
@@ -956,15 +1098,26 @@ final class SongRepository
         }
     }
 
-    private function findOrCreateAuthorForChurch(string $name, ?string $obs, int $churchId, int $userId): int
+    private function findOrCreateAuthorForChurch(string $name, ?string $obs, ?int $churchId, int $userId): int
     {
-        $stmt = $this->db->prepare(
-            'SELECT id FROM autor WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
-        );
-        $stmt->execute([
-            'church_id' => $churchId,
-            'nombre'    => $name,
-        ]);
+        if ($churchId === null || $churchId <= 0) {
+            $stmt = $this->db->prepare(
+                'SELECT id FROM autor WHERE id_iglesia IS NULL AND usuario_cre = :usuario_cre AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
+            );
+            $stmt->execute([
+                'usuario_cre' => $userId,
+                'nombre'      => $name,
+            ]);
+        } else {
+            $stmt = $this->db->prepare(
+                'SELECT id FROM autor WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
+            );
+            $stmt->execute([
+                'church_id' => $churchId,
+                'nombre'    => $name,
+            ]);
+        }
+
         $existingId = $stmt->fetchColumn();
         if ($existingId !== false && (int) $existingId > 0) {
             return (int) $existingId;
@@ -975,7 +1128,7 @@ final class SongRepository
              VALUES (:id_iglesia, :nombre, :obs, CURDATE(), :usuario_cre, 1, 1)'
         );
         $ins->execute([
-            'id_iglesia'  => $churchId,
+            'id_iglesia'  => ($churchId !== null && $churchId > 0) ? $churchId : null,
             'nombre'      => mb_substr($name, 0, 200, 'UTF-8'),
             'obs'         => $obs !== null ? mb_substr($obs, 0, 200, 'UTF-8') : null,
             'usuario_cre' => $userId,
@@ -984,15 +1137,26 @@ final class SongRepository
         return (int) $this->db->lastInsertId();
     }
 
-    private function findOrCreateTagForChurch(string $name, string $color, int $churchId, int $userId): int
+    private function findOrCreateTagForChurch(string $name, string $color, ?int $churchId, int $userId): int
     {
-        $stmt = $this->db->prepare(
-            'SELECT id FROM tag WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
-        );
-        $stmt->execute([
-            'church_id' => $churchId,
-            'nombre'    => $name,
-        ]);
+        if ($churchId === null || $churchId <= 0) {
+            $stmt = $this->db->prepare(
+                'SELECT id FROM tag WHERE id_iglesia IS NULL AND usuario_cre = :usuario_cre AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
+            );
+            $stmt->execute([
+                'usuario_cre' => $userId,
+                'nombre'      => $name,
+            ]);
+        } else {
+            $stmt = $this->db->prepare(
+                'SELECT id FROM tag WHERE id_iglesia = :church_id AND LOWER(nombre) = LOWER(:nombre) AND vigencia = 1 LIMIT 1'
+            );
+            $stmt->execute([
+                'church_id' => $churchId,
+                'nombre'    => $name,
+            ]);
+        }
+
         $existingId = $stmt->fetchColumn();
         if ($existingId !== false && (int) $existingId > 0) {
             return (int) $existingId;
@@ -1003,7 +1167,7 @@ final class SongRepository
              VALUES (:id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, 1, 1)'
         );
         $ins->execute([
-            'id_iglesia'  => $churchId,
+            'id_iglesia'  => ($churchId !== null && $churchId > 0) ? $churchId : null,
             'nombre'      => mb_substr($name, 0, 64, 'UTF-8'),
             'color'       => TagRepository::normalizeColor($color),
             'usuario_cre' => $userId,

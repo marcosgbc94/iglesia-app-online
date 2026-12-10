@@ -4,33 +4,23 @@ $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/'
 $publicDir  = dirname(__DIR__, 3) . '/public';
 $cssVersion = @filemtime($publicDir . '/assets/css/app.css') ?: '1';
 $config     = $projectorConfig ?? [
-    'bg_color'   => '#0f172a',
-    'text_color' => '#f8fafc',
-    'font_size'  => 68,
+    'bg_color'     => '#0f172a',
+    'text_color'   => '#f8fafc',
+    'accent_color' => '#fbbf24',
+    'font_size'    => 68,
 ];
 
-// Prioriza el archivo configurado en el parámetro PROYECTOR_SALVAPANTALLAS y luego busca respaldo en public/assets/img/
-$configuredScreensaver = basename(trim((string) ($config['screensaver_image'] ?? '')));
-$screensaverCandidates = array_values(array_unique(array_filter([
-    $configuredScreensaver,
-    'salvapantallas.jpg',
-    'salvapantallas.jpeg',
-    'salvapantallas.png',
-    'salvapantallas.webp',
-    'salvapantallas.svg',
-])));
-$screensaverUrl = '';
-foreach ($screensaverCandidates as $candidate) {
-    $fullPath = $publicDir . '/assets/img/' . $candidate;
-    if (is_file($fullPath)) {
-        $ver = @filemtime($fullPath) ?: '1';
-        $screensaverUrl = $baseUrl . '/assets/img/' . rawurlencode($candidate) . '?v=' . $ver;
-        break;
-    }
-}
+// Prioriza el archivo configurado en PROYECTOR_SALVAPANTALLAS (imagen o video, subido o global) y luego busca respaldo en public/assets/img/
+$screensaverAsset = \App\Services\ProjectorMediaService::resolveScreensaverAsset(
+    (string) ($config['screensaver_image'] ?? ''),
+    $baseUrl
+);
+$screensaverUrl  = $screensaverAsset['url'];
+$screensaverType = $screensaverAsset['type'];
 
-$jsonFlags  = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-$configJson = json_encode($config, $jsonFlags);
+$jsonFlags            = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$configJson           = json_encode($config, $jsonFlags);
+$screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -115,7 +105,8 @@ $configJson = json_encode($config, $jsonFlags);
             justify-content: center;
             z-index: 10;
         }
-        .hm-external-screensaver img {
+        .hm-external-screensaver img,
+        .hm-external-screensaver video {
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -131,6 +122,27 @@ $configJson = json_encode($config, $jsonFlags);
         }
         .hm-external-fs-btn:hover {
             opacity: 1;
+        }
+        .hm-external-slide-counter {
+            position: fixed;
+            top: 1.15rem;
+            right: 1.35rem;
+            z-index: 15;
+            padding: 0.28rem 0.78rem;
+            border-radius: 999px;
+            background: rgba(2, 6, 23, 0.52);
+            color: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            font-size: clamp(0.85rem, 1.35vw, 1.18rem);
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.03em;
+            line-height: 1.25;
+            pointer-events: none;
+            user-select: none;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
         }
         .hm-external-stage.hide-cursor {
             cursor: none;
@@ -167,14 +179,12 @@ $configJson = json_encode($config, $jsonFlags);
 
     <!-- Salvapantallas cuando no hay diapositiva activa -->
     <div id="externalScreensaver" class="hm-external-screensaver">
-        <?php if ($screensaverUrl !== ''): ?>
-            <img src="<?= htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Salvapantallas">
-        <?php else: ?>
-            <div class="stage-outro text-light">
-                <div class="stage-outro-title" style="font-size: 0.75em; letter-spacing: 0.08em;">HIMNARIO</div>
-                <div class="stage-outro-sub">Sin proyección activa</div>
-            </div>
-        <?php endif; ?>
+        <video id="externalScreensaverVideo" class="<?= ($screensaverUrl !== '' && $screensaverType === 'video') ? '' : 'd-none' ?>" autoplay loop muted playsinline <?php if ($screensaverUrl !== '' && $screensaverType === 'video'): ?>src="<?= htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>></video>
+        <img id="externalScreensaverImage" class="<?= ($screensaverUrl !== '' && $screensaverType === 'image') ? '' : 'd-none' ?>" src="<?= ($screensaverUrl !== '' && $screensaverType === 'image') ? htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') : '' ?>" alt="Salvapantallas">
+        <div id="externalScreensaverFallback" class="stage-outro text-light <?= $screensaverUrl !== '' ? 'd-none' : '' ?>">
+            <div class="stage-outro-title" style="font-size: 0.75em; letter-spacing: 0.08em;">HIMNARIO</div>
+            <div class="stage-outro-sub">Sin proyección activa</div>
+        </div>
     </div>
 
     <!-- Fondo animado o imagen de fondo (detrás de la letra) -->
@@ -183,6 +193,8 @@ $configJson = json_encode($config, $jsonFlags);
         <img id="externalBgImage" class="d-none" alt="">
         <div id="externalBgOverlay" class="hm-external-bg-overlay"></div>
     </div>
+
+    <div id="externalSlideCounter" class="hm-external-slide-counter d-none" aria-live="polite"></div>
 
     <div id="externalViewport" class="hm-external-viewport d-none">
         <div id="externalLyrics" class="stage-lyrics"></div>
@@ -203,10 +215,12 @@ $configJson = json_encode($config, $jsonFlags);
     const PREFS_STORAGE_KEY  = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
     const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
     const EXT_BIBLE_FONT_KEY = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
-    const EXT_BG_MEDIA_KEY   = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
-    const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
-    const DEFAULT_TITLE      = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
-    const defaultConfig      = <?= $configJson ?>;
+    const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
+    const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
+    const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
+    const DEFAULT_TITLE       = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
+    const defaultConfig       = <?= $configJson ?>;
+    const INITIAL_SCREENSAVER = <?= $screensaverAssetJson ?>;
 
     const FONT_FAMILIES = {
         system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
@@ -221,14 +235,57 @@ $configJson = json_encode($config, $jsonFlags);
         monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
     };
 
-    const stage       = document.getElementById('externalStage');
-    const screensaver = document.getElementById('externalScreensaver');
+    const stage               = document.getElementById('externalStage');
+    const screensaver         = document.getElementById('externalScreensaver');
+    const screensaverVideo    = document.getElementById('externalScreensaverVideo');
+    const screensaverImage    = document.getElementById('externalScreensaverImage');
+    const screensaverFallback = document.getElementById('externalScreensaverFallback');
+
+    function loadSavedScreensaver() {
+        try {
+            const raw = localStorage.getItem(EXT_SCREENSAVER_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (parsed && parsed.url && parsed.type) return parsed;
+        } catch {}
+        return null;
+    }
+
+    function applyScreensaverAsset(asset) {
+        const resolved = (asset && asset.url && asset.type) ? asset : INITIAL_SCREENSAVER;
+        if (!resolved || !resolved.url) {
+            if (screensaverVideo) { try { screensaverVideo.pause(); } catch {} screensaverVideo.removeAttribute('src'); screensaverVideo.classList.add('d-none'); }
+            if (screensaverImage) { screensaverImage.removeAttribute('src'); screensaverImage.classList.add('d-none'); }
+            screensaverFallback?.classList.remove('d-none');
+            return;
+        }
+        screensaverFallback?.classList.add('d-none');
+        if (resolved.type === 'video') {
+            if (screensaverImage) { screensaverImage.removeAttribute('src'); screensaverImage.classList.add('d-none'); }
+            if (screensaverVideo) {
+                if (screensaverVideo.getAttribute('src') !== resolved.url) {
+                    screensaverVideo.src = resolved.url;
+                    screensaverVideo.load();
+                }
+                screensaverVideo.classList.remove('d-none');
+                screensaverVideo.play().catch(() => {});
+            }
+        } else {
+            if (screensaverVideo) { try { screensaverVideo.pause(); } catch {} screensaverVideo.removeAttribute('src'); screensaverVideo.classList.add('d-none'); }
+            if (screensaverImage) {
+                screensaverImage.src = resolved.url;
+                screensaverImage.classList.remove('d-none');
+            }
+        }
+    }
+
+    applyScreensaverAsset(loadSavedScreensaver() || INITIAL_SCREENSAVER);
     const bgLayer     = document.getElementById('externalBgLayer');
     const bgVideo     = document.getElementById('externalBgVideo');
     const bgImage     = document.getElementById('externalBgImage');
     const bgOverlay   = document.getElementById('externalBgOverlay');
-    const viewport    = document.getElementById('externalViewport');
-    const lyricsEl    = document.getElementById('externalLyrics');
+    const slideCounterEl = document.getElementById('externalSlideCounter');
+    const viewport       = document.getElementById('externalViewport');
+    const lyricsEl       = document.getElementById('externalLyrics');
     const fsBtn       = document.getElementById('btnExternalFullscreen');
     const fsIcon      = document.getElementById('iconExternalFs');
 
@@ -255,28 +312,54 @@ $configJson = json_encode($config, $jsonFlags);
         return fallback;
     }
 
+    function isValidHexColor(val) {
+        return /^#[0-9a-f]{6}$/i.test(String(val || '').trim());
+    }
+
+    function hexToRgbTriplet(hex, fallback = '0, 0, 0') {
+        const clean = String(hex || '').replace('#', '').trim();
+        if (!/^[0-9a-f]{6}$/i.test(clean)) return fallback;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `${r}, ${g}, ${b}`;
+    }
+
+    function normalizeStrokeWidth(val) {
+        const n = Number(val);
+        return (Number.isFinite(n) && n >= 1 && n <= 8) ? Math.round(n) : 2;
+    }
+
     function getSavedTextStylePrefs() {
         try {
             const raw = localStorage.getItem(PREFS_STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
             return {
                 textShadow: Boolean(parsed?.text_shadow),
+                textShadowColor: isValidHexColor(parsed?.text_shadow_color) ? parsed.text_shadow_color : '#000000',
+                textStroke: Boolean(parsed?.text_stroke),
+                textStrokeColor: isValidHexColor(parsed?.text_stroke_color) ? parsed.text_stroke_color : '#000000',
+                textStrokeWidth: normalizeStrokeWidth(parsed?.text_stroke_width),
                 textBold: parsed?.text_bold !== false,
             };
         } catch {
-            return { textShadow: false, textBold: true };
+            return { textShadow: false, textShadowColor: '#000000', textStroke: false, textStrokeColor: '#000000', textStrokeWidth: 2, textBold: true };
         }
     }
 
-    const savedTextStyle  = getSavedTextStylePrefs();
-    let currentBgColor    = defaultConfig.bg_color || '#0f172a';
-    let currentTextColor  = defaultConfig.text_color || '#f8fafc';
-    let currentFontFamily = getSavedFontFamily();
-    let currentTextShadow = savedTextStyle.textShadow;
-    let currentTextBold   = savedTextStyle.textBold;
-    let currentSource     = 'song';
-    let baseFontSize      = getExternalFontSize('song');
-    let currentAccent     = '#fbbf24';
+    const savedTextStyle       = getSavedTextStylePrefs();
+    let currentBgColor         = defaultConfig.bg_color || '#0f172a';
+    let currentTextColor       = defaultConfig.text_color || '#f8fafc';
+    let currentFontFamily      = getSavedFontFamily();
+    let currentTextShadow      = savedTextStyle.textShadow;
+    let currentTextShadowColor = savedTextStyle.textShadowColor;
+    let currentTextStroke      = savedTextStyle.textStroke;
+    let currentTextStrokeColor = savedTextStyle.textStrokeColor;
+    let currentTextStrokeWidth = savedTextStyle.textStrokeWidth;
+    let currentTextBold        = savedTextStyle.textBold;
+    let currentSource          = 'song';
+    let baseFontSize           = getExternalFontSize('song');
+    let currentAccent          = defaultConfig.accent_color || '#fbbf24';
     let currentKind       = 'lyric';
 
     function escapeHtml(text) {
@@ -352,9 +435,10 @@ $configJson = json_encode($config, $jsonFlags);
             return;
         }
 
-        const opacity = Math.max(0, Math.min(85, Number(media.overlay ?? 35))) / 100;
+        const opacity    = Math.max(0, Math.min(85, Number(media.overlay ?? 35))) / 100;
+        const overlayRgb = hexToRgbTriplet(media.overlay_color, '2, 6, 23');
         if (bgOverlay) {
-            bgOverlay.style.backgroundColor = `rgba(2, 6, 23, ${opacity.toFixed(2)})`;
+            bgOverlay.style.backgroundColor = `rgba(${overlayRgb}, ${opacity.toFixed(2)})`;
         }
 
         const blurPx        = Math.max(0, Math.min(24, Number(media.blur ?? 0)));
@@ -395,7 +479,11 @@ $configJson = json_encode($config, $jsonFlags);
         stage.style.backgroundColor = currentBgColor;
         stage.style.color = currentTextColor;
         stage.style.setProperty('--stage-accent', currentAccent);
+        stage.style.setProperty('--stage-text-shadow-rgb', hexToRgbTriplet(currentTextShadowColor, '0, 0, 0'));
+        stage.style.setProperty('--stage-text-stroke-color', currentTextStrokeColor);
+        stage.style.setProperty('--stage-text-stroke-width', `${currentTextStrokeWidth}px`);
         stage.classList.toggle('has-text-shadow', currentTextShadow);
+        stage.classList.toggle('has-text-stroke', currentTextStroke);
         stage.classList.toggle('is-text-normal', !currentTextBold);
         if (lyricsEl) {
             lyricsEl.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
@@ -483,6 +571,10 @@ $configJson = json_encode($config, $jsonFlags);
             viewport.classList.add('d-none');
             viewport.style.display = 'none';
         }
+        if (slideCounterEl) {
+            slideCounterEl.classList.add('d-none');
+            slideCounterEl.textContent = '';
+        }
         document.title = DEFAULT_TITLE;
     }
 
@@ -496,17 +588,23 @@ $configJson = json_encode($config, $jsonFlags);
         const nextSource   = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
         const extFont      = getExternalFontSize(nextSource);
         const nextFamily   = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
-        const fallbackTxt  = getSavedTextStylePrefs();
-        const nextShadow   = typeof payload.style?.text_shadow === 'boolean' ? payload.style.text_shadow : fallbackTxt.textShadow;
-        const nextBold     = typeof payload.style?.text_bold === 'boolean' ? payload.style.text_bold : fallbackTxt.textBold;
-        const slideUid     = String(payload.slide_uid || '');
-        const contentKey   = String(item.texto_html || item.texto || item.titulo || '');
-        const contentStamp = `${slideUid}|${item.kind || ''}|${contentKey}`;
-        const stamp        = `${contentStamp}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextBold ? 1 : 0}`;
+        const fallbackTxt     = getSavedTextStylePrefs();
+        const nextShadow      = typeof payload.style?.text_shadow === 'boolean' ? payload.style.text_shadow : fallbackTxt.textShadow;
+        const nextShadowColor = isValidHexColor(payload.style?.text_shadow_color) ? payload.style.text_shadow_color : fallbackTxt.textShadowColor;
+        const nextStroke      = typeof payload.style?.text_stroke === 'boolean' ? payload.style.text_stroke : fallbackTxt.textStroke;
+        const nextStrokeColor = isValidHexColor(payload.style?.text_stroke_color) ? payload.style.text_stroke_color : fallbackTxt.textStrokeColor;
+        const nextStrokeWidth = payload.style?.text_stroke_width !== undefined ? normalizeStrokeWidth(payload.style.text_stroke_width) : fallbackTxt.textStrokeWidth;
+        const nextBold        = typeof payload.style?.text_bold === 'boolean' ? payload.style.text_bold : fallbackTxt.textBold;
+        const slideUid        = String(payload.slide_uid || '');
+        const slideCur        = Number(payload.meta?.current || 0);
+        const slideTot        = Number(payload.meta?.total || 0);
+        const contentKey      = String(item.texto_html || item.texto || item.titulo || '');
+        const contentStamp    = `${slideUid}|${item.kind || ''}|${contentKey}`;
+        const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}`;
         if (stamp === lastRenderedStamp) return;
-        const slideChanged = contentStamp !== lastContentStamp;
-        lastRenderedStamp  = stamp;
-        lastContentStamp   = contentStamp;
+        const slideChanged    = contentStamp !== lastContentStamp;
+        lastRenderedStamp     = stamp;
+        lastContentStamp      = contentStamp;
 
         if (screensaver) {
             screensaver.classList.add('d-none');
@@ -516,12 +614,25 @@ $configJson = json_encode($config, $jsonFlags);
             viewport.classList.remove('d-none');
             viewport.style.display = 'flex';
         }
+        if (slideCounterEl) {
+            if (slideCur > 0 && slideTot > 0) {
+                slideCounterEl.textContent = `${slideCur} / ${slideTot}`;
+                slideCounterEl.classList.remove('d-none');
+            } else {
+                slideCounterEl.textContent = '';
+                slideCounterEl.classList.add('d-none');
+            }
+        }
 
-        currentSource     = nextSource;
-        baseFontSize      = extFont;
-        currentFontFamily = nextFamily;
-        currentTextShadow = nextShadow;
-        currentTextBold   = nextBold;
+        currentSource          = nextSource;
+        baseFontSize           = extFont;
+        currentFontFamily      = nextFamily;
+        currentTextShadow      = nextShadow;
+        currentTextShadowColor = nextShadowColor;
+        currentTextStroke      = nextStroke;
+        currentTextStrokeColor = nextStrokeColor;
+        currentTextStrokeWidth = nextStrokeWidth;
+        currentTextBold        = nextBold;
 
         if (payload.style) {
             currentBgColor   = payload.style.bg_color || currentBgColor;
@@ -636,6 +747,8 @@ $configJson = json_encode($config, $jsonFlags);
             if (maxScroll > 0) {
                 viewport.scrollTop = Math.round(maxScroll * Number(msg.ratio || 0));
             }
+        } else if (msg.type === 'EXTERNAL_SCREENSAVER') {
+            applyScreensaverAsset(msg.asset || INITIAL_SCREENSAVER);
         }
     }
 
@@ -726,12 +839,20 @@ $configJson = json_encode($config, $jsonFlags);
             applyBgMedia(loadSavedBgMedia());
             return;
         }
+        if (event.key === EXT_SCREENSAVER_KEY) {
+            applyScreensaverAsset(loadSavedScreensaver() || INITIAL_SCREENSAVER);
+            return;
+        }
         if (event.key === PREFS_STORAGE_KEY) {
-            const txtPrefs    = getSavedTextStylePrefs();
-            currentFontFamily = getSavedFontFamily();
-            currentTextShadow = txtPrefs.textShadow;
-            currentTextBold   = txtPrefs.textBold;
-            lastRenderedStamp = '';
+            const txtPrefs         = getSavedTextStylePrefs();
+            currentFontFamily      = getSavedFontFamily();
+            currentTextShadow      = txtPrefs.textShadow;
+            currentTextShadowColor = txtPrefs.textShadowColor;
+            currentTextStroke      = txtPrefs.textStroke;
+            currentTextStrokeColor = txtPrefs.textStrokeColor;
+            currentTextStrokeWidth = txtPrefs.textStrokeWidth;
+            currentTextBold        = txtPrefs.textBold;
+            lastRenderedStamp      = '';
             applyColors();
             fitLyrics();
             scheduleFitLyrics();
