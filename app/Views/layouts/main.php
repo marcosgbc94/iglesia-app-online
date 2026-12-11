@@ -300,7 +300,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
                 <label for="hmSuperChurchScope" class="visually-hidden">Filtrar ámbito</label>
                 <div class="hm-church-select" style="min-width: 230px; width: auto;">
-                    <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
+                    <i class="bi bi-buildings hm-church-select-icon" aria-hidden="true"></i>
                     <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="0" <?= $superScopeMode === 'all' ? 'selected' : '' ?>>Todos (Global)</option>
                         <option value="personal" <?= $superScopeMode === 'personal' ? 'selected' : '' ?>>Espacios Personales</option>
@@ -404,8 +404,9 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
     <div class="container py-4">
         <div class="d-flex justify-content-between align-items-center gap-3">
             <div class="min-w-0">
-                <div class="small fw-semibold">
-                    <i class="bi bi-music-note-beamed me-1 text-primary"></i>Himnario &middot; Desarrollado por <strong>Marcos Bustos Castillo</strong>
+                <div class="small fw-semibold d-flex align-items-center flex-wrap gap-1">
+                    <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="18" height="18" class="flex-shrink-0" style="object-fit: contain;">
+                    <span>Himnario &middot; Desarrollado por <strong>Marcos Bustos Castillo</strong></span>
                 </div>
                 <div class="small text-muted mt-1">
                     &copy; <?= date('Y') ?> Todos los derechos reservados.
@@ -513,6 +514,9 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
 $canManageMedia      = !\App\Core\Auth::isSuperAdmin() && (\App\Core\Auth::isPersonal() || \App\Core\Auth::hasRole(['Administrador']));
 $mediaChurchId       = \App\Core\Auth::activeChurchId();
 $mediaPersonalUserId = $mediaChurchId === null ? \App\Core\Auth::personalOwnerId() : null;
+$mediaIsPersonal     = $mediaChurchId === null && $mediaPersonalUserId !== null;
+$mediaMaxImgMb       = (int) round(\App\Services\ProjectorMediaService::getMaxImageBytes($mediaChurchId, $mediaIsPersonal) / (1024 * 1024));
+$mediaMaxVidMb       = (int) round(\App\Services\ProjectorMediaService::getMaxVideoBytes($mediaChurchId, $mediaIsPersonal) / (1024 * 1024));
 $bgMediaItems        = \App\Services\ProjectorMediaService::listBackgrounds($baseUrl, $mediaChurchId, $mediaPersonalUserId);
 $screensaverItems    = \App\Services\ProjectorMediaService::listScreensavers($baseUrl, $mediaChurchId, $mediaPersonalUserId);
 $configuredSsVal     = trim((string) (new \App\Repositories\ParameterRepository())->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg'));
@@ -584,7 +588,7 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
                                         <i class="bi bi-upload me-1"></i>Subir
                                     </button>
                                 </div>
-                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. 5 MB) o video corto MP4/WEBM (máx. 15 MB).</div>
+                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. <?= $mediaMaxImgMb ?> MB) o video corto MP4/WEBM (máx. <?= $mediaMaxVidMb ?> MB).</div>
                                 <div id="hmBgUploadError" class="small text-danger mt-1 d-none"></div>
                             </form>
                         <?php endif; ?>
@@ -649,7 +653,7 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
                                         <i class="bi bi-upload me-1"></i>Subir
                                     </button>
                                 </div>
-                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. 5 MB) o video corto MP4/WEBM (máx. 15 MB).</div>
+                                <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Máx. 1 archivo propio a la vez · Foto (máx. <?= $mediaMaxImgMb ?> MB) o video corto MP4/WEBM (máx. <?= $mediaMaxVidMb ?> MB).</div>
                                 <div id="hmSsUploadError" class="small text-danger mt-1 d-none"></div>
                             </form>
                         <?php endif; ?>
@@ -1797,9 +1801,11 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
 <?php
 $hmShortcutsPayload = \App\Services\KeyboardShortcutService::getClientPayload();
 $hmShortcutsVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/shortcuts.js') ?: '1';
+$hmAudioPlayerVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/audio-player.js') ?: '1';
 ?>
 <script>window.HM_SHORTCUTS = <?= json_encode($hmShortcutsPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
 <script src="<?= htmlspecialchars($baseUrl . '/assets/js/shortcuts.js?v=' . $hmShortcutsVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/audio-player.js?v=' . $hmAudioPlayerVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (() => {
     const toastContainer = document.getElementById('hmToastContainer');

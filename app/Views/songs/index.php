@@ -122,77 +122,75 @@ ob_start();
 
 <div class="card">
     <div class="card-header d-flex flex-column gap-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="flex-grow-1" style="max-width: 540px;">
-                <div class="hm-pill-search-combo">
-                    <select id="songSearchField" class="form-select form-select-sm hm-pill-combo-field" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
-                        <option value="" selected>Todos</option>
-                        <option value="code">Código</option>
-                        <option value="title">Título</option>
-                        <option value="tone">Tono</option>
-                        <option value="author">Autor</option>
-                        <option value="topic">Tópico</option>
-                        <option value="type">Tipo</option>
-                        <option value="language">Idioma</option>
-                        <option value="content">Contenido</option>
-                    </select>
-                    <div class="hm-pill-combo-input-wrap has-kbd-hint">
-                        <i class="bi bi-search hm-pill-combo-icon" aria-hidden="true"></i>
-                        <input type="search" id="songSearch" class="form-control form-control-sm" placeholder="Buscar por código, título, tono, autor, tópico, tipo o idioma..." data-shortcut-action="songs.focus_search" data-shortcut-label="Enfocar buscador de canciones" autocomplete="off">
-                        <select id="songSearchValueSelect" class="form-select form-select-sm d-none" aria-label="Filtrar por opción"></select>
-                        <button type="button" id="songSearchKbdHint" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-label="Atajo del buscador" title="Enfocar buscador">
-                            <kbd id="songSearchKbdKey" data-shortcut-badge="songs.focus_search"></kbd>
-                        </button>
-                    </div>
-                </div>
-                <p id="searchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
-            </div>
-            <?php if ((!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)) || $showBulkCol): ?>
-                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
-                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
-                        <div class="hm-header-filters">
-                            <form method="GET" action="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
-                                <?php if ($showDrafts): ?><input type="hidden" name="borradores" value="1"><?php endif; ?>
-                                <?php if ($showDeleted): ?><input type="hidden" name="eliminadas" value="1"><?php endif; ?>
-                                <div class="hm-church-select">
-                                    <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
-                                    <select name="church_id" class="form-select form-select-sm" aria-label="Seleccionar iglesia del himnario" onchange="this.form.submit()">
-                                        <?php foreach ($churches as $chOpt): ?>
-                                            <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                            </form>
+        <div class="hm-songs-toolbar">
+            <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                <div class="hm-songs-church-filter">
+                    <form method="GET" action="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                        <?php if ($showDrafts): ?><input type="hidden" name="borradores" value="1"><?php endif; ?>
+                        <?php if ($showDeleted): ?><input type="hidden" name="eliminadas" value="1"><?php endif; ?>
+                        <div class="hm-church-select">
+                            <i class="bi bi-buildings hm-church-select-icon" aria-hidden="true"></i>
+                            <select name="church_id" class="form-select form-select-sm" aria-label="Seleccionar iglesia del himnario" onchange="this.form.submit()">
+                                <?php foreach ($churches as $chOpt): ?>
+                                    <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
-                    <?php endif; ?>
-                    <?php if ($showBulkCol): ?>
-                        <button type="button"
-                                id="btnOpenSetlist"
-                                class="btn hm-btn-deleted-ghost btn-sm text-nowrap d-inline-flex align-items-center"
-                                data-bs-toggle="offcanvas"
-                                data-bs-target="#setlistOffcanvas"
-                                aria-controls="setlistOffcanvas"
-                                title="Abrir centro de exportación"
-                                data-shortcut-action="songs.open_export"
-                                data-shortcut-label="Abrir centro de exportación"
-                                aria-label="Centro de exportación">
-                            <i class="bi bi-box-arrow-up"></i>
-                            <span class="d-none d-md-inline ms-1">Centro de exportación</span>
-                            <kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
-                            <span class="badge hm-badge-count hm-setlist-count ms-1">0</span>
-                        </button>
-                        <?php if (!empty($canExportJs)): ?>
-                            <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
-                                <?= \App\Core\Csrf::field() ?>
-                                <input type="hidden" name="export_all" value="1">
-                            </form>
-                        <?php endif; ?>
-                    <?php endif; ?>
+                    </form>
                 </div>
             <?php endif; ?>
+            <div class="hm-songs-search-row">
+                <div class="hm-songs-search-wrap">
+                    <div class="hm-pill-search-combo">
+                        <select id="songSearchField" class="form-select form-select-sm hm-pill-combo-field" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
+                            <option value="" selected>Todos</option>
+                            <option value="code">Código</option>
+                            <option value="title">Título</option>
+                            <option value="tone">Tono</option>
+                            <option value="author">Autor</option>
+                            <option value="topic">Tópico</option>
+                            <option value="type">Tipo</option>
+                            <option value="language">Idioma</option>
+                            <option value="content">Contenido</option>
+                        </select>
+                        <div class="hm-pill-combo-input-wrap has-kbd-hint">
+                            <i class="bi bi-search hm-pill-combo-icon" aria-hidden="true"></i>
+                            <input type="search" id="songSearch" class="form-control form-control-sm" placeholder="Buscar por código, título, tono, autor, tópico, tipo o idioma..." data-shortcut-action="songs.focus_search" data-shortcut-label="Enfocar buscador de canciones" autocomplete="off">
+                            <select id="songSearchValueSelect" class="form-select form-select-sm d-none" aria-label="Filtrar por opción"></select>
+                            <button type="button" id="songSearchKbdHint" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-label="Atajo del buscador" title="Enfocar buscador">
+                                <kbd id="songSearchKbdKey" data-shortcut-badge="songs.focus_search"></kbd>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <?php if ($showBulkCol): ?>
+                    <button type="button"
+                            id="btnOpenSetlist"
+                            class="btn hm-btn-deleted-ghost btn-sm text-nowrap d-inline-flex align-items-center flex-shrink-0 ms-auto"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#setlistOffcanvas"
+                            aria-controls="setlistOffcanvas"
+                            title="Abrir centro de exportación"
+                            data-shortcut-action="songs.open_export"
+                            data-shortcut-label="Abrir centro de exportación"
+                            aria-label="Centro de exportación">
+                        <i class="bi bi-box-arrow-up"></i>
+                        <span class="d-none d-md-inline ms-1">Centro de exportación</span>
+                        <kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
+                        <span class="badge hm-badge-count hm-setlist-count ms-1">0</span>
+                    </button>
+                    <?php if (!empty($canExportJs)): ?>
+                        <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="export_all" value="1">
+                        </form>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
         </div>
+        <p id="searchContentStatus" class="small text-muted mb-0 d-none"></p>
 
         <!-- Filtro rápido por letra inicial del código, favoritos y notas -->
         <div class="hm-letter-bar" role="group" aria-label="Filtrar canciones por letra inicial del código, favoritos o notas">

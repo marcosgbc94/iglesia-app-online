@@ -76,7 +76,7 @@ ob_start();
                     <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
                         <form method="GET" action="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
                             <div class="hm-church-select">
-                                <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
+                                <i class="bi bi-buildings hm-church-select-icon" aria-hidden="true"></i>
                                 <select name="church_id" class="form-select form-select-sm" aria-label="Filtrar autores por iglesia" onchange="this.form.submit()">
                                     <?php foreach ($churches as $chOpt): ?>
                                         <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>

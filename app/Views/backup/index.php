@@ -9,6 +9,19 @@ $isGlobalView         = $isSuperAdmin && !$isSuperPersonalScope && $activeChurch
 
 $stats           = $stats ?? [];
 $totalSongs      = (int) ($stats['total_songs'] ?? 0);
+$songsWithAudio  = (int) ($stats['songs_with_audio'] ?? 0);
+$songsWithVideo  = (int) ($stats['songs_with_video'] ?? 0);
+$diskUsage       = is_array($stats['disk_usage'] ?? null) ? $stats['disk_usage'] : [];
+$diskBytes       = (int) ($diskUsage['bytes'] ?? 0);
+$diskFiles       = (int) ($diskUsage['files'] ?? 0);
+$diskAudiosBytes = (int) ($diskUsage['audios_bytes'] ?? 0);
+$diskAudiosFiles = (int) ($diskUsage['audios_files'] ?? 0);
+$diskMediaBytes  = (int) ($diskUsage['backgrounds_bytes'] ?? 0) + (int) ($diskUsage['screensavers_bytes'] ?? 0);
+$diskMediaFiles  = (int) ($diskUsage['backgrounds_files'] ?? 0) + (int) ($diskUsage['screensavers_files'] ?? 0);
+$diskTooltip     = 'Audios: ' . \App\Services\HostingStatusService::formatBytes($diskAudiosBytes)
+    . ' (' . number_format($diskAudiosFiles) . ') · Fondos/Salvapantallas: '
+    . \App\Services\HostingStatusService::formatBytes($diskMediaBytes)
+    . ' (' . number_format($diskMediaFiles) . ')';
 $totalAuthors    = (int) ($stats['total_authors'] ?? 0);
 $totalUsers      = (int) ($stats['total_users'] ?? 0);
 $totalTags       = (int) ($stats['total_tags'] ?? 0);
@@ -21,6 +34,14 @@ $topViewed       = $stats['top_viewed'] ?? [];
 $recentSongs     = $stats['recent_songs'] ?? [];
 $byChurch        = $stats['by_church'] ?? [];
 $personalSummary = $stats['personal_summary'] ?? null;
+
+$globalTableDiskBytes = 0;
+foreach ($byChurch as $chTmp) {
+    $globalTableDiskBytes += (int) ($chTmp['disk_bytes'] ?? 0);
+}
+if (!empty($personalSummary)) {
+    $globalTableDiskBytes += (int) ($personalSummary['disk_bytes'] ?? 0);
+}
 
 // Colores para el gráfico de dona (por tipo de canción)
 $palette = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
@@ -78,7 +99,7 @@ ob_start();
 </div>
 
 <!-- Fila 1: Tarjetas KPI principales -->
-<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
     <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
@@ -148,6 +169,49 @@ ob_start();
             </div>
         </div>
     </div>
+
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-primary-subtle text-primary">
+                    <i class="bi bi-volume-up-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Canciones con Audio</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($songsWithAudio) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-danger-subtle text-danger">
+                    <i class="bi bi-play-btn-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Canciones con Video</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($songsWithVideo) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="card hm-kpi-card h-100" title="<?= htmlspecialchars($diskTooltip, ENT_QUOTES, 'UTF-8') ?>">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-secondary-subtle text-secondary-emphasis">
+                    <i class="bi bi-hdd-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Espacio en Disco</div>
+                    <div class="h4 fw-bold mb-0 text-nowrap"><?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($diskBytes), ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="text-muted" style="font-size: 0.72rem;"><?= number_format($diskFiles) ?> <?= $diskFiles === 1 ? 'archivo' : 'archivos' ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <?php if ($isGlobalView && (!empty($byChurch) || !empty($personalSummary))): ?>
@@ -157,6 +221,9 @@ ob_start();
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-buildings me-2 text-primary"></i>Estadísticas por Iglesia y Espacios Personales</span>
             <span class="badge hm-badge-count"><?= count($byChurch) + (!empty($personalSummary) ? 1 : 0) ?></span>
+        </span>
+        <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal" style="font-size: 0.75rem;">
+            <i class="bi bi-hdd me-1"></i>Total disco: <?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($globalTableDiskBytes), ENT_QUOTES, 'UTF-8') ?>
         </span>
     </div>
     <div class="table-responsive hm-table-scroll">
@@ -168,14 +235,23 @@ ob_start();
                     <th class="text-center">Autores</th>
                     <th class="text-center">Usuarios</th>
                     <th class="text-center">Vistas</th>
+                    <th class="text-center">Espacio en Disco</th>
                     <th class="text-end">Ver en foco</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($byChurch as $ch): ?>
+                    <?php
+                    $chDiskBytes = (int) ($ch['disk_bytes'] ?? 0);
+                    $chDiskFiles = (int) ($ch['disk_files'] ?? 0);
+                    $chDiskTip   = 'Audios: ' . \App\Services\HostingStatusService::formatBytes((int) ($ch['disk_audios_bytes'] ?? 0))
+                        . ' (' . number_format((int) ($ch['disk_audios_files'] ?? 0)) . ') · Fondos/Salvapantallas: '
+                        . \App\Services\HostingStatusService::formatBytes((int) ($ch['disk_media_bytes'] ?? 0))
+                        . ' (' . number_format((int) ($ch['disk_media_files'] ?? 0)) . ')';
+                    ?>
                     <tr>
                         <td class="fw-semibold">
-                            <i class="bi bi-building me-1 text-primary opacity-75"></i>
+                            <i class="bi bi-buildings me-1 text-primary opacity-75"></i>
                             <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
                             <?php if ((int) ($ch['activo'] ?? 1) === 0): ?>
                                 <span class="badge hm-badge-status hm-badge-inactive ms-1">Inactiva</span>
@@ -185,6 +261,14 @@ ob_start();
                         <td class="text-center small text-muted"><?= number_format((int) $ch['total_authors']) ?></td>
                         <td class="text-center small text-muted"><?= number_format((int) $ch['total_users']) ?></td>
                         <td class="text-center small"><i class="bi bi-eye me-1 text-primary"></i><?= number_format((int) $ch['total_views']) ?></td>
+                        <td class="text-center small text-nowrap" title="<?= htmlspecialchars($chDiskTip, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php if ($chDiskBytes > 0): ?>
+                                <span class="fw-semibold"><i class="bi bi-hdd me-1 text-secondary"></i><?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($chDiskBytes), ENT_QUOTES, 'UTF-8') ?></span>
+                                <div class="text-muted" style="font-size: 0.7rem;"><?= number_format($chDiskFiles) ?> <?= $chDiskFiles === 1 ? 'archivo' : 'archivos' ?></div>
+                            <?php else: ?>
+                                <span class="text-muted">0 B</span>
+                            <?php endif; ?>
+                        </td>
                         <td class="text-end">
                             <form action="<?= htmlspecialchars($baseUrl . '/switch-church-scope', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-inline">
                                 <?= \App\Core\Csrf::field() ?>
@@ -198,6 +282,14 @@ ob_start();
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!empty($personalSummary)): ?>
+                    <?php
+                    $psDiskBytes = (int) ($personalSummary['disk_bytes'] ?? 0);
+                    $psDiskFiles = (int) ($personalSummary['disk_files'] ?? 0);
+                    $psDiskTip   = 'Audios: ' . \App\Services\HostingStatusService::formatBytes((int) ($personalSummary['disk_audios_bytes'] ?? 0))
+                        . ' (' . number_format((int) ($personalSummary['disk_audios_files'] ?? 0)) . ') · Fondos/Salvapantallas: '
+                        . \App\Services\HostingStatusService::formatBytes((int) ($personalSummary['disk_media_bytes'] ?? 0))
+                        . ' (' . number_format((int) ($personalSummary['disk_media_files'] ?? 0)) . ')';
+                    ?>
                     <tr>
                         <td class="fw-semibold">
                             <i class="bi bi-person-fill me-1 text-success"></i>Espacios Personales
@@ -207,6 +299,14 @@ ob_start();
                         <td class="text-center small text-muted"><?= number_format((int) ($personalSummary['total_authors'] ?? 0)) ?></td>
                         <td class="text-center small text-muted"><?= number_format((int) ($personalSummary['total_users'] ?? 0)) ?></td>
                         <td class="text-center small"><i class="bi bi-eye me-1 text-primary"></i><?= number_format((int) ($personalSummary['total_views'] ?? 0)) ?></td>
+                        <td class="text-center small text-nowrap" title="<?= htmlspecialchars($psDiskTip, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php if ($psDiskBytes > 0): ?>
+                                <span class="fw-semibold"><i class="bi bi-hdd me-1 text-secondary"></i><?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($psDiskBytes), ENT_QUOTES, 'UTF-8') ?></span>
+                                <div class="text-muted" style="font-size: 0.7rem;"><?= number_format($psDiskFiles) ?> <?= $psDiskFiles === 1 ? 'archivo' : 'archivos' ?></div>
+                            <?php else: ?>
+                                <span class="text-muted">0 B</span>
+                            <?php endif; ?>
+                        </td>
                         <td class="text-end">
                             <form action="<?= htmlspecialchars($baseUrl . '/switch-church-scope', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-inline">
                                 <?= \App\Core\Csrf::field() ?>

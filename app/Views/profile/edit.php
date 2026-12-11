@@ -139,8 +139,6 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
                     <td class="text-nowrap small">
                         <?php if ($lastLogin['relative'] !== ''): ?>
                             <span class="text-muted"
-                                  data-bs-toggle="tooltip"
-                                  data-bs-placement="top"
                                   title="<?= htmlspecialchars($lastLogin['exact'], ENT_QUOTES, 'UTF-8') ?>"
                                   style="cursor: help; text-decoration: underline dotted;">
                                 <?= htmlspecialchars($lastLogin['relative'], ENT_QUOTES, 'UTF-8') ?>
@@ -599,14 +597,6 @@ if (empty($myProfiles)) {
             refreshProfileCardsMeta();
         });
     }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
-            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-                new bootstrap.Tooltip(el);
-            });
-        }
-    });
 })();
 </script>
 

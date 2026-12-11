@@ -10,6 +10,7 @@ use App\Core\SimplePdf;
 use App\Core\TextFormat;
 use App\Repositories\ChurchRepository;
 use App\Repositories\UserProfileRepository;
+use App\Services\SongAudioService;
 use App\Services\SongService;
 use RuntimeException;
 
@@ -187,6 +188,7 @@ final class SongController extends Controller
         $churches       = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
         $activeChurchId = Auth::activeChurchId();
         $catalogs       = $service->getFormCatalogs(null, $activeChurchId);
+        $audioUsage     = SongAudioService::getScopeUsage($activeChurchId, $activeChurchId === null ? Auth::personalOwnerId() : null);
 
         $this->view('songs/form', [
             'title'               => 'Nueva Canción',
@@ -202,6 +204,7 @@ final class SongController extends Controller
             'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
             'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
             'projectorConfig'     => $service->getProjectorConfig(),
+            'audioUsage'          => $audioUsage,
             'isSuperAdmin'        => $isSuperAdmin,
             'churches'            => $churches,
             'activeChurchId'      => $activeChurchId,
@@ -216,7 +219,7 @@ final class SongController extends Controller
 
         try {
             $service = new SongService();
-            $service->createSong($_POST, Auth::id());
+            $service->createSong($_POST, Auth::id(), $_FILES['audio_file'] ?? null);
             $isDraft = (($_POST['save_mode'] ?? '') === 'draft');
 
             $_SESSION['flash_success'] = $isDraft
@@ -237,9 +240,12 @@ final class SongController extends Controller
         try {
             $service      = new SongService();
             $song         = $service->getSongForEdit($songId);
-            $songChurchId = (int) ($song['id_iglesia'] ?? 0);
-            $catalogs     = $service->getFormCatalogs($songId, $songChurchId > 0 ? $songChurchId : null);
-            $isFavorite   = $service->isFavorite((int) Auth::id(), $songId);
+            $songChurchId    = (int) ($song['id_iglesia'] ?? 0);
+            $resolvedChurch  = $songChurchId > 0 ? $songChurchId : null;
+            $personalOwnerId = $resolvedChurch === null ? (int) ($song['usuario_cre'] ?? Auth::personalOwnerId() ?? 0) : null;
+            $catalogs        = $service->getFormCatalogs($songId, $resolvedChurch);
+            $audioUsage      = SongAudioService::getScopeUsage($resolvedChurch, $personalOwnerId);
+            $isFavorite      = $service->isFavorite((int) Auth::id(), $songId);
 
             $this->view('songs/form', [
                 'title'               => 'Editar Canción',
@@ -255,6 +261,7 @@ final class SongController extends Controller
                 'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
                 'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
                 'projectorConfig'     => $service->getProjectorConfig(),
+                'audioUsage'          => $audioUsage,
                 'isSuperAdmin'        => Auth::isSuperAdmin(),
                 'churches'            => [],
                 'activeChurchId'      => $songChurchId > 0 ? $songChurchId : Auth::activeChurchId(),
@@ -278,7 +285,7 @@ final class SongController extends Controller
             $wasDraft = (int) ($existing['borrador'] ?? 0) === 1;
             $stayDraft = $wasDraft && (($_POST['save_mode'] ?? '') === 'draft');
 
-            $service->updateSong($songId, $_POST, Auth::id());
+            $service->updateSong($songId, $_POST, Auth::id(), $_FILES['audio_file'] ?? null);
 
             if ($wasDraft && !$stayDraft) {
                 $_SESSION['flash_success'] = 'Canción publicada correctamente en el himnario.';

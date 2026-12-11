@@ -165,7 +165,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
     </div>
 <?php endif; ?>
 
-<form id="songForm" action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST">
+<form id="songForm" action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" method="POST" enctype="multipart/form-data">
     <?= \App\Core\Csrf::field() ?>
     <div class="row g-4">
         <!-- Fila superior completa: Identificación de la Canción -->
@@ -411,7 +411,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             <label for="pagina" class="form-label small fw-semibold">
                                 Página
                                 <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                   data-bs-toggle="tooltip" data-bs-placement="top"
                                    title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
                             </label>
                             <input type="number" class="form-control non-negative-int" id="pagina" name="pagina"
@@ -422,7 +421,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             <label for="numero" class="form-label small fw-semibold">
                                 N° Himnario
                                 <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                   data-bs-toggle="tooltip" data-bs-placement="top"
                                    title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
                             </label>
                             <input type="number" class="form-control non-negative-int" id="numero" name="numero"
@@ -436,6 +434,100 @@ $draftOwnerLabel = $draftOwnerName !== ''
                         </div>
                     </div>
 
+                    <div class="row g-3 mt-1">
+                        <div class="col-12">
+                            <label for="video_url" class="form-label small fw-semibold">
+                                <i class="bi bi-play-btn me-1 text-primary"></i>Video (URL o ruta local)
+                                <span class="text-muted fw-normal">(opcional)</span>
+                            </label>
+                            <input type="text" class="form-control" id="video_url" name="video_url" maxlength="500"
+                                   placeholder="https://www.youtube.com/watch?v=... o enlace/ruta de video (.mp4, .webm)"
+                                   value="<?= htmlspecialchars((string) ($song['video_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="form-text small">
+                                Solo se guarda el enlace o ruta (no se sube el archivo al servidor). Compatible con YouTube, Vimeo, enlaces directos (.mp4/.webm) o ruta local del equipo.
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php
+                    $existingAudioPath = trim((string) ($song['audio_path'] ?? ''));
+                    $existingAudioUrl  = \App\Services\SongAudioService::resolvePublicUrl($existingAudioPath, $baseUrl);
+                    $existingAudioSize = (int) ($song['audio_size'] ?? 0);
+                    $audioUsageInfo    = is_array($audioUsage ?? null) ? $audioUsage : null;
+                    ?>
+                    <div class="row g-3 mt-1">
+                        <div class="col-12">
+                            <label for="audio_file" class="form-label small fw-semibold">
+                                <i class="bi bi-volume-up me-1 text-primary"></i>Audio de referencia / pista
+                                <span class="text-muted fw-normal">(opcional)</span>
+                            </label>
+                            <?php if ($existingAudioUrl !== ''): ?>
+                                <div class="border rounded-3 p-2 px-3 mb-2 bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <div class="hm-audio-player flex-grow-1" data-hm-audio-player style="max-width: 520px;">
+                                        <audio class="hm-audio-native" preload="metadata" src="<?= htmlspecialchars($existingAudioUrl, ENT_QUOTES, 'UTF-8') ?>"></audio>
+                                        <button type="button" class="hm-audio-play-btn" tabindex="-1" aria-label="Reproducir audio" title="Reproducir">
+                                            <i class="bi bi-play-fill" aria-hidden="true"></i>
+                                        </button>
+                                        <span class="hm-audio-time hm-audio-time-current">0:00</span>
+                                        <div class="hm-audio-track" role="slider" aria-label="Progreso del audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                            <div class="hm-audio-track-rail">
+                                                <div class="hm-audio-track-buffer"></div>
+                                                <div class="hm-audio-track-fill"></div>
+                                            </div>
+                                            <div class="hm-audio-track-thumb"></div>
+                                            <div class="hm-audio-track-tooltip" aria-hidden="true">0:00</div>
+                                        </div>
+                                        <span class="hm-audio-time hm-audio-time-duration">0:00</span>
+                                        <div class="hm-audio-vol-wrap">
+                                            <button type="button" class="hm-audio-vol-btn" tabindex="-1" aria-label="Silenciar" title="Silenciar">
+                                                <i class="bi bi-volume-up-fill" aria-hidden="true"></i>
+                                            </button>
+                                            <div class="hm-audio-vol-popover">
+                                                <div class="hm-audio-vol-track" aria-label="Volumen">
+                                                    <div class="hm-audio-vol-rail">
+                                                        <div class="hm-audio-vol-fill"></div>
+                                                    </div>
+                                                    <div class="hm-audio-vol-thumb"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <?php if ($existingAudioSize > 0): ?>
+                                            <span class="hm-audio-size d-none d-sm-inline">
+                                                <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes($existingAudioSize), ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="form-check form-switch mb-0 flex-shrink-0">
+                                        <input class="form-check-input" type="checkbox" id="remove_audio" name="remove_audio" value="1">
+                                        <label class="form-check-label small text-danger fw-medium" for="remove_audio">Quitar audio actual</label>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                            <input type="file" class="form-control form-control-sm" id="audio_file" name="audio_file"
+                                   accept=".mp3,.m4a,.ogg,.wav,.webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm">
+                            <?php
+                            $formAudioMaxBytes = $audioUsageInfo !== null
+                                ? (int) ($audioUsageInfo['max_file_bytes'] ?? \App\Services\SongAudioService::MAX_FILE_BYTES)
+                                : \App\Services\SongAudioService::getMaxFileBytes(
+                                    !empty($activeChurchId) ? (int) $activeChurchId : null,
+                                    empty($activeChurchId) ? (\App\Core\Auth::personalOwnerId() ?? 0) : null
+                                );
+                            ?>
+                            <div class="form-text small d-flex flex-wrap justify-content-between gap-2">
+                                <span>
+                                    Formatos livianos: MP3, M4A, OGG, WAV o WEBM · Máx. <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes($formAudioMaxBytes), ENT_QUOTES, 'UTF-8') ?> por canción.
+                                    <?= $existingAudioUrl !== '' ? 'Subir uno nuevo reemplaza el actual.' : '' ?>
+                                </span>
+                                <?php if ($audioUsageInfo !== null): ?>
+                                    <span class="text-muted">
+                                        Cuota: <strong><?= htmlspecialchars(\App\Services\SongAudioService::formatBytes((int) $audioUsageInfo['bytes']), ENT_QUOTES, 'UTF-8') ?></strong> / <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes((int) $audioUsageInfo['max_bytes']), ENT_QUOTES, 'UTF-8') ?>
+                                        (<?= (int) $audioUsageInfo['files'] ?> / <?= (int) $audioUsageInfo['max_files'] ?> audios)
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+
                     <?php if ($canToggleVisible): ?>
                         <div class="row g-3 mt-1">
                             <div class="col-md-4">
@@ -444,7 +536,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Visible para todos</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               data-bs-toggle="tooltip" data-bs-placement="top"
                                                title="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."
                                                aria-label="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."></i>
                                         </span>
@@ -461,7 +552,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Permitir edición a Editores</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               data-bs-toggle="tooltip" data-bs-placement="top"
                                                title="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."
                                                aria-label="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."></i>
                                         </span>
@@ -478,7 +568,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Permitir eliminación a Editores</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               data-bs-toggle="tooltip" data-bs-placement="top"
                                                title="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."
                                                aria-label="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."></i>
                                         </span>
@@ -4001,14 +4090,6 @@ $draftOwnerLabel = $draftOwnerName !== ''
     });
 
     renderTagChips();
-
-    document.addEventListener('DOMContentLoaded', () => {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
-            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-                new bootstrap.Tooltip(el);
-            });
-        }
-    });
 })();
 </script>
 

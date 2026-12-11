@@ -1,13 +1,37 @@
-# Credenciales locales
+# Credenciales y configuración local
 /config/database.php
+.env
+.env.*
+!.env.example
 
-# Logs diarios y archivos temporales
-/storage/logs/*.log
-/storage/cache/*
+# Archivos subidos por iglesias y usuarios (audios, fondos y salvapantallas)
+/public/assets/uploads/audios/*
+/public/assets/uploads/fondos/*
+/public/assets/uploads/salvapantallas/*
+!/public/assets/uploads/audios/.gitkeep
+!/public/assets/uploads/fondos/.gitkeep
+!/public/assets/uploads/salvapantallas/.gitkeep
+
+# Logs diarios, caché y temporales
+/storage/logs/*
 !/storage/logs/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/keyboard_shortcuts.json
+*.log
+*.tmp
+*.bak
+
+# Dependencias locales (si se instalan)
+/vendor/
+/node_modules/
 
 # Sistema operativo y editores
 .DS_Store
+Thumbs.db
+Desktop.ini
 .vscode/
 .idea/
 *.swp
+*.swo
+*~

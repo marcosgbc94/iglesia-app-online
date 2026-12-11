@@ -37,10 +37,121 @@ final class SongRepository
             if ($hasVisible === false) {
                 $db->exec('ALTER TABLE `cancion` ADD COLUMN `visible` TINYINT(1) NOT NULL DEFAULT 1 AFTER `borrador`');
             }
+            $hasVideoUrl = $db->query("SHOW COLUMNS FROM cancion LIKE 'video_url'")->fetch();
+            if ($hasVideoUrl === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `video_url` VARCHAR(500) DEFAULT NULL AFTER `obs`');
+            }
+            $hasAudioPath = $db->query("SHOW COLUMNS FROM cancion LIKE 'audio_path'")->fetch();
+            if ($hasAudioPath === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `audio_path` VARCHAR(255) DEFAULT NULL AFTER `video_url`');
+            }
+            $hasAudioSize = $db->query("SHOW COLUMNS FROM cancion LIKE 'audio_size'")->fetch();
+            if ($hasAudioSize === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `audio_size` INT UNSIGNED DEFAULT NULL AFTER `audio_path`');
+            }
+            $hasAudioSha = $db->query("SHOW COLUMNS FROM cancion LIKE 'audio_sha256'")->fetch();
+            if ($hasAudioSha === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `audio_sha256` CHAR(64) DEFAULT NULL AFTER `audio_size`');
+            }
         } catch (Throwable) {
         }
 
         self::$statusColumnsEnsured = true;
+    }
+
+    public function updateAudioMetadata(
+        int $songId,
+        ?string $audioPath,
+        ?int $audioSize,
+        ?string $audioSha256,
+        int $userId
+    ): void {
+        $stmt = $this->db->prepare(
+            'UPDATE cancion
+             SET audio_path   = :audio_path,
+                 audio_size   = :audio_size,
+                 audio_sha256 = :audio_sha256,
+                 version      = version + 1,
+                 fecha_mod    = NOW(),
+                 usuario_mod  = :usuario_mod
+             WHERE id = :id AND vigencia = 1'
+        );
+        $stmt->execute([
+            'audio_path'   => ($audioPath !== null && $audioPath !== '') ? $audioPath : null,
+            'audio_size'   => ($audioSize !== null && $audioSize > 0) ? $audioSize : null,
+            'audio_sha256' => ($audioSha256 !== null && $audioSha256 !== '') ? $audioSha256 : null,
+            'usuario_mod'  => $userId,
+            'id'           => $songId,
+        ]);
+    }
+
+    public function findByIdAnyScope(int $songId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT c.*,
+                    ig.nombre AS iglesia_nombre,
+                    u_cre.usuario AS creado_por_usuario
+             FROM cancion c
+             LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
+             LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
+             WHERE c.id = :id AND c.vigencia = 1
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => $songId]);
+        $row = $stmt->fetch();
+        return $row !== false ? $row : null;
+    }
+
+    /**
+     * Lista canciones vigentes que tienen audio asociado según ámbito.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listSongsWithAudio(
+        ?int $churchId = null,
+        ?int $personalOwnerId = null,
+        bool $allPersonal = false,
+        bool $allScopes = false
+    ): array {
+        $where  = "c.vigencia = 1 AND c.audio_path IS NOT NULL AND c.audio_path != ''";
+        $params = [];
+
+        if ($allScopes) {
+            // Sin filtro de ámbito (Super Admin vista Global)
+        } elseif ($allPersonal) {
+            $where .= ' AND c.id_iglesia IS NULL';
+        } elseif ($personalOwnerId !== null && $personalOwnerId > 0) {
+            $where .= ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null && $churchId > 0) {
+            $where .= ' AND c.id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        } else {
+            return [];
+        }
+
+        $sql = "SELECT c.id,
+                       c.id_iglesia,
+                       ig.nombre AS iglesia_nombre,
+                       c.codigo,
+                       c.titulo,
+                       c.borrador,
+                       c.usuario_cre,
+                       u_cre.usuario AS creado_por_usuario,
+                       c.audio_path,
+                       c.audio_size,
+                       c.audio_sha256,
+                       c.fecha_cre,
+                       c.fecha_mod
+                FROM cancion c
+                LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
+                LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
+                WHERE {$where}
+                ORDER BY COALESCE(c.audio_size, 0) DESC, c.titulo ASC";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
     private function ensureMixColumns(): void
@@ -514,11 +625,11 @@ final class SongRepository
         try {
             $sql = 'INSERT INTO cancion (
                         uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
-                        obs, contenido, version, fecha_cre, usuario_cre,
+                        obs, video_url, contenido, version, fecha_cre, usuario_cre,
                         activo, vigencia, editable, eliminable, borrador, visible
                     ) VALUES (
                         :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
-                        :obs, :contenido, 1, CURDATE(), :usuario_cre,
+                        :obs, :video_url, :contenido, 1, CURDATE(), :usuario_cre,
                         1, 1, :editable, :eliminable, :borrador, :visible
                     )';
 
@@ -534,6 +645,7 @@ final class SongRepository
                 'pagina'          => $data['pagina'],
                 'numero'          => $data['numero'],
                 'obs'             => $data['obs'],
+                'video_url'       => $data['video_url'] ?? null,
                 'contenido'       => $data['contenido'],
                 'usuario_cre'     => $userId,
                 'editable'        => $data['editable'],
@@ -570,6 +682,7 @@ final class SongRepository
                         pagina          = :pagina,
                         numero          = :numero,
                         obs             = :obs,
+                        video_url       = :video_url,
                         contenido       = :contenido,
                         version         = version + 1,
                         fecha_mod       = CURDATE(),
@@ -590,6 +703,7 @@ final class SongRepository
                 'pagina'          => $data['pagina'],
                 'numero'          => $data['numero'],
                 'obs'             => $data['obs'],
+                'video_url'       => $data['video_url'] ?? null,
                 'contenido'       => $data['contenido'],
                 'usuario_mod'     => $userId,
                 'editable'        => $data['editable'],
@@ -1039,11 +1153,11 @@ final class SongRepository
         try {
             $sql = 'INSERT INTO cancion (
                         uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
-                        obs, contenido, version, vistas, fecha_cre, usuario_cre,
+                        obs, video_url, contenido, version, vistas, fecha_cre, usuario_cre,
                         activo, vigencia, editable, eliminable, borrador, visible
                     ) VALUES (
                         :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
-                        :obs, :contenido, 1, 0, CURDATE(), :usuario_cre,
+                        :obs, :video_url, :contenido, 1, 0, CURDATE(), :usuario_cre,
                         1, 1, :editable, :eliminable, :borrador, :visible
                     )';
 
@@ -1059,6 +1173,7 @@ final class SongRepository
                 'pagina'          => isset($song['pagina']) && $song['pagina'] !== '' ? (int) $song['pagina'] : null,
                 'numero'          => isset($song['numero']) && $song['numero'] !== '' ? (int) $song['numero'] : null,
                 'obs'             => isset($song['obs']) && trim((string) $song['obs']) !== '' ? (string) $song['obs'] : null,
+                'video_url'       => isset($song['video_url']) && trim((string) $song['video_url']) !== '' ? trim((string) $song['video_url']) : null,
                 'contenido'       => (string) ($song['contenido'] ?? ''),
                 'usuario_cre'     => $userId,
                 'editable'        => (int) ($song['editable'] ?? 1),

@@ -218,6 +218,7 @@ $router->post('/configuraciones/update/{id}', 'SettingsController@update');
 $router->post('/configuraciones/upload-salvapantallas', 'SettingsController@uploadScreensaver');
 $router->post('/configuraciones/media/upload-global', 'SettingsController@uploadGlobalMedia');
 $router->post('/configuraciones/media/delete-any', 'SettingsController@deleteAnyMedia');
+$router->post('/configuraciones/audio/delete', 'SettingsController@deleteSongAudio');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
 $router->post('/configuraciones/atajos/save', 'SettingsController@saveKeyboardShortcuts');
 $router->post('/configuraciones/atajos/reset', 'SettingsController@resetKeyboardShortcuts');
@@ -225,6 +226,7 @@ $router->post('/configuraciones/biblias/create', 'SettingsController@createBible
 $router->post('/configuraciones/biblias/update/{id}', 'SettingsController@updateBible');
 $router->post('/configuraciones/biblias/toggle/{id}', 'SettingsController@toggleBible');
 $router->post('/configuraciones/biblias/delete/{id}', 'SettingsController@deleteBible');
+$router->post('/configuraciones/hosting-cuota', 'SettingsController@updateHostingQuota');
 
 $router->post('/media/backgrounds/upload', 'MediaController@uploadBackground');
 $router->post('/media/backgrounds/delete', 'MediaController@deleteBackground');
@@ -242,6 +244,9 @@ $router->get('/api/v1/auth/me', 'ApiSyncController@me');
 $router->get('/api/v1/sync/pull', 'ApiSyncController@pull');
 $router->post('/api/v1/sync/push', 'ApiSyncController@push');
 $router->get('/api/v1/bibles/{code}', 'ApiSyncController@downloadBible');
+$router->get('/api/v1/songs/{uuid}/audio', 'ApiSyncController@downloadSongAudio');
+$router->post('/api/v1/songs/{uuid}/audio', 'ApiSyncController@uploadSongAudio');
+$router->post('/api/v1/songs/{uuid}/audio/delete', 'ApiSyncController@deleteSongAudio');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

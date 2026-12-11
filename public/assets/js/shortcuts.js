@@ -193,19 +193,6 @@
         };
     }
 
-    function buildTooltipHtml(label, actionName) {
-        const safeLabel = escapeHtml(label || '');
-        const cfg = getAction(actionName);
-        if (!cfg || !cfg.enabled || !cfg.key) {
-            return safeLabel;
-        }
-        const combo = escapeHtml(formatCombo(cfg.key, cfg.shift));
-        if (!safeLabel) {
-            return `<kbd class="hm-kbd-tip">${combo}</kbd>`;
-        }
-        return `<span class="hm-tip-wrap"><span>${safeLabel}</span><kbd class="hm-kbd-tip">${combo}</kbd></span>`;
-    }
-
     function buildPlainTitle(label, actionName) {
         const cfg = getAction(actionName);
         if (!cfg || !cfg.enabled || !cfg.key) {
@@ -229,47 +216,27 @@
             }
         }
 
-        const hasBootstrapTooltip = typeof window.bootstrap !== 'undefined' && typeof window.bootstrap.Tooltip === 'function';
-        if (hasBootstrapTooltip) {
-            const htmlContent = buildTooltipHtml(baseLabel, actionName);
-            const placement = el.getAttribute('data-shortcut-placement') || el.getAttribute('data-bs-placement') || 'auto';
-
-            // Clear native title so browser never shows a duplicate tooltip
-            el.removeAttribute('title');
-            if (!el.hasAttribute('data-bs-toggle')) {
-                el.setAttribute('data-bs-toggle', 'tooltip');
-            }
-            el.setAttribute('data-bs-html', 'true');
-            el.setAttribute('data-bs-placement', placement);
-            el.setAttribute('data-bs-custom-class', 'hm-shortcut-tooltip');
-            el.setAttribute('data-bs-title', htmlContent);
-
+        if (typeof window.bootstrap !== 'undefined' && typeof window.bootstrap.Tooltip === 'function') {
             const existing = window.bootstrap.Tooltip.getInstance(el);
             if (existing) {
-                if (typeof existing.setContent === 'function') {
-                    existing.setContent({ '.tooltip-inner': htmlContent });
-                } else {
-                    existing.dispose();
-                    new window.bootstrap.Tooltip(el, {
-                        html: true,
-                        trigger: 'hover focus',
-                        placement: placement,
-                        customClass: 'hm-shortcut-tooltip',
-                        title: htmlContent
-                    });
-                }
-            } else {
-                new window.bootstrap.Tooltip(el, {
-                    html: true,
-                    trigger: 'hover focus',
-                    placement: placement,
-                    customClass: 'hm-shortcut-tooltip',
-                    title: htmlContent
-                });
+                existing.dispose();
             }
+        }
+
+        if (el.getAttribute('data-bs-toggle') === 'tooltip') {
+            el.removeAttribute('data-bs-toggle');
+        }
+        el.removeAttribute('data-bs-html');
+        el.removeAttribute('data-bs-placement');
+        el.removeAttribute('data-bs-custom-class');
+        el.removeAttribute('data-bs-title');
+        el.removeAttribute('data-bs-original-title');
+
+        const plainTitle = buildPlainTitle(baseLabel, actionName);
+        if (plainTitle) {
+            el.setAttribute('title', plainTitle);
         } else {
-            // Standalone fallback (e.g. if Bootstrap JS is not loaded)
-            el.setAttribute('title', buildPlainTitle(baseLabel, actionName));
+            el.removeAttribute('title');
         }
 
         // Update any visible shortcut badge inside this element
@@ -314,17 +281,20 @@
         elements.forEach(applyTooltipToElement);
         applyBadges(container);
 
-        // Enhance keyboard guide button tooltip if present
+        // Set plain native title on keyboard guide button if present
         const guideBtn = document.getElementById('btnOpenShortcutsGuide');
-        if (guideBtn && typeof window.bootstrap !== 'undefined' && typeof window.bootstrap.Tooltip === 'function' && !window.bootstrap.Tooltip.getInstance(guideBtn)) {
-            guideBtn.removeAttribute('title');
-            new window.bootstrap.Tooltip(guideBtn, {
-                html: true,
-                trigger: 'hover focus',
-                placement: 'bottom',
-                customClass: 'hm-shortcut-tooltip',
-                title: '<span class="hm-tip-wrap"><span>Atajos de teclado</span><kbd class="hm-kbd-tip">?</kbd></span>'
-            });
+        if (guideBtn) {
+            if (typeof window.bootstrap !== 'undefined' && typeof window.bootstrap.Tooltip === 'function') {
+                const existingGuideTip = window.bootstrap.Tooltip.getInstance(guideBtn);
+                if (existingGuideTip) {
+                    existingGuideTip.dispose();
+                }
+            }
+            if (guideBtn.getAttribute('data-bs-toggle') === 'tooltip') {
+                guideBtn.removeAttribute('data-bs-toggle');
+            }
+            guideBtn.removeAttribute('data-bs-title');
+            guideBtn.setAttribute('title', 'Atajos de teclado (?)');
         }
     }
 
@@ -444,6 +414,14 @@
         const modalEl = document.getElementById('hmShortcutsGuideModal');
         if (modalEl) {
             modalEl.addEventListener('show.bs.modal', renderGuideModal);
+        }
+
+        const guideBtn = document.getElementById('btnOpenShortcutsGuide');
+        if (guideBtn && guideBtn.getAttribute('data-bs-toggle') !== 'modal') {
+            guideBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                openGuideModal();
+            });
         }
 
         document.addEventListener('keydown', function (e) {

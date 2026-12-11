@@ -42,12 +42,285 @@
   </group>
 </datatypes>
 
-<table x="758" y="453" name="rol">
+<!-- Columna 1: Biblia, Idiomas y Atajos -->
+<table x="80" y="60" name="biblia">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="codigo" null="0" autoincrement="0">
+<datatype>VARCHAR(32)</datatype>
+</row>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(128)</datatype>
+</row>
+<row name="id_idioma" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="idioma" row="id" />
+</row>
+<row name="archivo" null="0" autoincrement="0">
+<datatype>VARCHAR(128)</datatype>
+</row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_biblia_uuid">
+<part>uuid</part>
+</key>
+<key type="UNIQUE" name="uk_biblia_codigo">
+<part>codigo</part>
+</key>
+</table>
+
+<table x="80" y="420" name="biblia_favorito">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_usuario" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="usuario" row="id" />
+</row>
+<row name="biblia_codigo" null="0" autoincrement="0">
+<datatype>VARCHAR(32)</datatype>
+</row>
+<row name="libro_index" null="0" autoincrement="0">
+<datatype>SMALLINT</datatype>
+</row>
+<row name="libro_nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(80)</datatype>
+</row>
+<row name="capitulo_index" null="0" autoincrement="0">
+<datatype>SMALLINT</datatype>
+</row>
+<row name="capitulo" null="0" autoincrement="0">
+<datatype>SMALLINT</datatype>
+</row>
+<row name="versiculo_index" null="0" autoincrement="0">
+<datatype>SMALLINT</datatype>
+</row>
+<row name="versiculo" null="0" autoincrement="0">
+<datatype>SMALLINT</datatype>
+</row>
+<row name="extracto" null="1" autoincrement="0">
+<datatype>VARCHAR(255)</datatype>
+<default>NULL</default></row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_biblia_favorito_uuid">
+<part>uuid</part>
+</key>
+<key type="UNIQUE" name="uk_biblia_fav_usuario_verso">
+<part>id_usuario</part>
+<part>biblia_codigo</part>
+<part>libro_index</part>
+<part>capitulo_index</part>
+<part>versiculo_index</part>
+</key>
+</table>
+
+<table x="80" y="920" name="idioma">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(64)</datatype>
+</row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_idioma_uuid">
+<part>uuid</part>
+</key>
+</table>
+
+<table x="80" y="1220" name="atajo_teclado">
+<row name="accion" null="0" autoincrement="0">
+<datatype>VARCHAR(80)</datatype>
+</row>
+<row name="tecla" null="0" autoincrement="0">
+<datatype>VARCHAR(32)</datatype>
+</row>
+<row name="requiere_shift" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'false'</default></row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="fecha_mod" null="0" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+</row>
+<key type="PRIMARY" name="">
+<part>accion</part>
+</key>
+</table>
+
+<!-- Columna 2: Seguridad, Multi-tenant y Parámetros -->
+<table x="420" y="60" name="rol">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
 <row name="nombre" null="0" autoincrement="0">
 <datatype>VARCHAR(32)</datatype>
+</row>
+<row name="ambito" null="0" autoincrement="0">
+<datatype>VARCHAR(16)</datatype>
+<default>'IGLESIA'</default></row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+</table>
+
+<table x="420" y="280" name="iglesia">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(160)</datatype>
+</row>
+<row name="direccion" null="1" autoincrement="0">
+<datatype>VARCHAR(200)</datatype>
+<default>NULL</default></row>
+<row name="pastor" null="1" autoincrement="0">
+<datatype>VARCHAR(160)</datatype>
+<default>NULL</default></row>
+<row name="obs" null="1" autoincrement="0">
+<datatype>VARCHAR(200)</datatype>
+<default>NULL</default></row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_iglesia_uuid">
+<part>uuid</part>
+</key>
+</table>
+
+<table x="420" y="660" name="usuario_perfil">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="id_usuario" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="usuario" row="id" />
+</row>
+<row name="id_rol" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="rol" row="id" />
+</row>
+<row name="id_iglesia" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="iglesia" row="id" />
+</row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="activo" null="0" autoincrement="0">
 <datatype>BOOLEAN</datatype>
@@ -60,19 +333,75 @@
 </key>
 </table>
 
-<table x="1062" y="453" name="usuario">
+<table x="420" y="1020" name="parametro">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
-<row name="id_rol" null="0" autoincrement="0">
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_iglesia" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
-<relation table="rol" row="id" />
+<default>NULL</default><relation table="iglesia" row="id" />
+</row>
+<row name="clave" null="0" autoincrement="0">
+<datatype>VARCHAR(64)</datatype>
+</row>
+<row name="valor" null="0" autoincrement="0">
+<datatype>VARCHAR(255)</datatype>
+</row>
+<row name="descripcion" null="1" autoincrement="0">
+<datatype>VARCHAR(200)</datatype>
+<default>NULL</default></row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_parametro_uuid">
+<part>uuid</part>
+</key>
+<key type="UNIQUE" name="uk_parametro_iglesia_clave">
+<part>id_iglesia</part>
+<part>clave</part>
+</key>
+</table>
+
+<!-- Columna 3: Usuarios, Favoritos y Mix -->
+<table x="760" y="60" name="usuario">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_rol" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="rol" row="id" />
 </row>
 <row name="usuario" null="0" autoincrement="0">
 <datatype>VARCHAR(32)</datatype>
 </row>
 <row name="clave" null="0" autoincrement="0">
-<datatype>TEXT(255)</datatype>
+<datatype>TEXT</datatype>
 </row>
 <row name="nombres" null="1" autoincrement="0">
 <datatype>VARCHAR(128)</datatype>
@@ -92,15 +421,18 @@
 <row name="cambios" null="0" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>0</default></row>
+<row name="ultimo_ingreso" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -115,24 +447,32 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
+<key type="UNIQUE" name="uk_usuario_uuid">
+<part>uuid</part>
+</key>
 </table>
 
-<table x="1708" y="313" name="tipo_cancion">
+<table x="760" y="640" name="cancion_favorito">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
-<row name="nombre" null="0" autoincrement="0">
-<datatype>VARCHAR(64)</datatype>
+<row name="id_usuario" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="usuario" row="id" />
+</row>
+<row name="id_cancion" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="cancion" row="id" />
 </row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -147,27 +487,45 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
+<key type="UNIQUE" name="uk_favorito_usuario_cancion">
+<part>id_usuario</part>
+<part>id_cancion</part>
+</key>
 </table>
 
-<table x="1950" y="313" name="tono">
+<table x="760" y="980" name="cancion_mix">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
-<row name="nombre" null="0" autoincrement="0">
-<datatype>VARCHAR(16)</datatype>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_cancion_mix" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="cancion" row="id" />
 </row>
+<row name="id_cancion" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="cancion" row="id" />
+</row>
+<row name="titulo_custom" null="1" autoincrement="0">
+<datatype>VARCHAR(200)</datatype>
+<default>NULL</default></row>
+<row name="contenido_custom" null="1" autoincrement="0">
+<datatype>TEXT</datatype>
+<default>NULL</default></row>
 <row name="orden" null="0" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>0</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -182,11 +540,22 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
+<key type="UNIQUE" name="uk_cancion_mix_uuid">
+<part>uuid</part>
+</key>
 </table>
 
-<table x="1443" y="324" name="cancion">
+<!-- Columna 4: Núcleo de Canciones y Tablas Intermedias -->
+<table x="1120" y="60" name="cancion">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_iglesia" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="iglesia" row="id" />
 </row>
 <row name="id_tipo_cancion" null="0" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -195,6 +564,10 @@
 <row name="id_tono" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="tono" row="id" />
+</row>
+<row name="id_idioma" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="idioma" row="id" />
 </row>
 <row name="codigo" null="0" autoincrement="0">
 <datatype>VARCHAR(5)</datatype>
@@ -211,6 +584,18 @@
 <row name="obs" null="1" autoincrement="0">
 <datatype>VARCHAR(200)</datatype>
 <default>NULL</default></row>
+<row name="video_url" null="1" autoincrement="0">
+<datatype>VARCHAR(500)</datatype>
+<default>NULL</default></row>
+<row name="audio_path" null="1" autoincrement="0">
+<datatype>VARCHAR(255)</datatype>
+<default>NULL</default></row>
+<row name="audio_size" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default></row>
+<row name="audio_sha256" null="1" autoincrement="0">
+<datatype>CHAR(64)</datatype>
+<default>NULL</default></row>
 <row name="contenido" null="0" autoincrement="0">
 <datatype>TEXT</datatype>
 </row>
@@ -221,14 +606,14 @@
 <datatype>INTEGER</datatype>
 <default>0</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -255,44 +640,16 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
-</table>
-
-<table x="1963" y="478" name="autor">
-<row name="id" null="0" autoincrement="1">
-<datatype>INTEGER</datatype>
-</row>
-<row name="nombre" null="0" autoincrement="0">
-<datatype>VARCHAR(200)</datatype>
-</row>
-<row name="obs" null="1" autoincrement="0">
-<datatype>VARCHAR(200)</datatype>
-<default>NULL</default></row>
-<row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
-<default>NULL</default></row>
-<row name="usuario_cre" null="1" autoincrement="0">
-<datatype>INTEGER</datatype>
-<default>NULL</default><relation table="usuario" row="id" />
-</row>
-<row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
-<default>NULL</default></row>
-<row name="usuario_mod" null="1" autoincrement="0">
-<datatype>INTEGER</datatype>
-<default>NULL</default><relation table="usuario" row="id" />
-</row>
-<row name="activo" null="0" autoincrement="0">
-<datatype>BOOLEAN</datatype>
-<default>'true'</default></row>
-<row name="vigencia" null="0" autoincrement="0">
-<datatype>BOOLEAN</datatype>
-<default>'true'</default></row>
-<key type="PRIMARY" name="">
-<part>id</part>
+<key type="UNIQUE" name="uk_cancion_uuid">
+<part>uuid</part>
+</key>
+<key type="UNIQUE" name="uk_cancion_iglesia_codigo">
+<part>id_iglesia</part>
+<part>codigo</part>
 </key>
 </table>
 
-<table x="1699" y="480" name="autor_cancion">
+<table x="1120" y="920" name="autor_cancion">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
@@ -305,14 +662,14 @@
 <relation table="autor" row="id" />
 </row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -329,30 +686,101 @@
 </key>
 </table>
 
-<table x="1081" y="118" name="cancion_mix">
+<table x="1120" y="1240" name="cancion_tag">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
-</row>
-<row name="id_cancion_mix" null="0" autoincrement="0">
-<datatype>INTEGER</datatype>
-<relation table="cancion" row="id" />
 </row>
 <row name="id_cancion" null="0" autoincrement="0">
 <datatype>INTEGER</datatype>
 <relation table="cancion" row="id" />
 </row>
+<row name="id_tag" null="0" autoincrement="0">
+<datatype>INTEGER</datatype>
+<relation table="tag" row="id" />
+</row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+</table>
+
+<!-- Columna 5: Catálogos de Canciones -->
+<table x="1480" y="60" name="tipo_cancion">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(64)</datatype>
+</row>
+<row name="fecha_cre" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_cre" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="fecha_mod" null="1" autoincrement="0">
+<datatype>TIMESTAMP</datatype>
+<default>NULL</default></row>
+<row name="usuario_mod" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="usuario" row="id" />
+</row>
+<row name="activo" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<row name="vigencia" null="0" autoincrement="0">
+<datatype>BOOLEAN</datatype>
+<default>'true'</default></row>
+<key type="PRIMARY" name="">
+<part>id</part>
+</key>
+<key type="UNIQUE" name="uk_tipo_cancion_uuid">
+<part>uuid</part>
+</key>
+</table>
+
+<table x="1480" y="380" name="tono">
+<row name="id" null="0" autoincrement="1">
+<datatype>INTEGER</datatype>
+</row>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(16)</datatype>
+</row>
 <row name="orden" null="0" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>0</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -367,30 +795,37 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
+<key type="UNIQUE" name="uk_tono_nombre">
+<part>nombre</part>
+</key>
 </table>
 
-<table x="758" y="118" name="parametro">
+<table x="1480" y="720" name="autor">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
-<row name="clave" null="0" autoincrement="0">
-<datatype>VARCHAR(64)</datatype>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_iglesia" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="iglesia" row="id" />
 </row>
-<row name="valor" null="0" autoincrement="0">
-<datatype>VARCHAR(255)</datatype>
+<row name="nombre" null="0" autoincrement="0">
+<datatype>VARCHAR(200)</datatype>
 </row>
-<row name="descripcion" null="1" autoincrement="0">
+<row name="obs" null="1" autoincrement="0">
 <datatype>VARCHAR(200)</datatype>
 <default>NULL</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -405,30 +840,37 @@
 <key type="PRIMARY" name="">
 <part>id</part>
 </key>
+<key type="UNIQUE" name="uk_autor_uuid">
+<part>uuid</part>
+</key>
 </table>
 
-<table x="500" y="300" name="biblia">
+<table x="1480" y="1100" name="tag">
 <row name="id" null="0" autoincrement="1">
 <datatype>INTEGER</datatype>
 </row>
-<row name="codigo" null="0" autoincrement="0">
-<datatype>VARCHAR(32)</datatype>
+<row name="uuid" null="1" autoincrement="0">
+<datatype>CHAR(36)</datatype>
+<default>NULL</default></row>
+<row name="id_iglesia" null="1" autoincrement="0">
+<datatype>INTEGER</datatype>
+<default>NULL</default><relation table="iglesia" row="id" />
 </row>
 <row name="nombre" null="0" autoincrement="0">
-<datatype>VARCHAR(128)</datatype>
+<datatype>VARCHAR(64)</datatype>
 </row>
-<row name="archivo" null="0" autoincrement="0">
-<datatype>VARCHAR(128)</datatype>
-</row>
+<row name="color" null="0" autoincrement="0">
+<datatype>VARCHAR(20)</datatype>
+<default>'primary'</default></row>
 <row name="fecha_cre" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_cre" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
 <default>NULL</default><relation table="usuario" row="id" />
 </row>
 <row name="fecha_mod" null="1" autoincrement="0">
-<datatype>DATE</datatype>
+<datatype>TIMESTAMP</datatype>
 <default>NULL</default></row>
 <row name="usuario_mod" null="1" autoincrement="0">
 <datatype>INTEGER</datatype>
@@ -442,6 +884,9 @@
 <default>'true'</default></row>
 <key type="PRIMARY" name="">
 <part>id</part>
+</key>
+<key type="UNIQUE" name="uk_tag_uuid">
+<part>uuid</part>
 </key>
 </table>
 </sql>

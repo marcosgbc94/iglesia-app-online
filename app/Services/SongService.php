@@ -193,16 +193,28 @@ final class SongService
         return $song;
     }
 
-    public function createSong(array $input, int $userId): int
+    public function createSong(array $input, int $userId, ?array $audioFile = null): int
     {
-        $churchId = Auth::resolveChurchIdForWrite((int) ($input['id_iglesia'] ?? 0));
-        $clean    = $this->validateAndNormalize($input, null, $churchId);
+        $churchId        = Auth::resolveChurchIdForWrite((int) ($input['id_iglesia'] ?? 0));
+        $personalOwnerId = $churchId === null ? Auth::personalOwnerId() : null;
+        $clean           = $this->validateAndNormalize($input, null, $churchId);
+
+        $hasAudio = is_array($audioFile) && ((int) ($audioFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+        if ($hasAudio) {
+            SongAudioService::validateUpload($audioFile, $churchId, $personalOwnerId, null, Auth::isSuperAdmin());
+        }
 
         $clean['data']['id_iglesia'] = $churchId;
         $clean['data']['borrador']   = (($input['save_mode'] ?? '') === 'draft') ? 1 : 0;
         $clean['data']['visible']    = isset($input['visible']) ? 1 : 0;
 
         $songId = $this->repo->create($clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
+
+        if ($hasAudio) {
+            $audioMeta = SongAudioService::uploadForSong($audioFile, $songId, $churchId, $personalOwnerId, null, Auth::isSuperAdmin());
+            $this->repo->updateAudioMetadata($songId, $audioMeta['audio_path'], $audioMeta['audio_size'], $audioMeta['audio_sha256'], $userId);
+        }
+
         (new UserRepository())->incrementChanges($userId);
 
         Logger::info($clean['data']['borrador'] === 1 ? 'Borrador de canción creado' : 'Canción creada', [
@@ -211,19 +223,29 @@ final class SongService
             'codigo'     => $clean['data']['codigo'],
             'borrador'   => $clean['data']['borrador'],
             'visible'    => $clean['data']['visible'],
+            'tiene_audio' => $hasAudio,
             'usuario_id' => $userId,
         ]);
 
         return $songId;
     }
 
-    public function updateSong(int $songId, array $input, int $userId): void
+    public function updateSong(int $songId, array $input, int $userId, ?array $audioFile = null): void
     {
-        $existing = $this->getSongForEdit($songId);
-        $churchId = $existing['id_iglesia'] !== null ? (int) $existing['id_iglesia'] : Auth::resolveChurchIdForWrite();
-        $clean    = $this->validateAndNormalize($input, $existing, $churchId);
-        $isAdmin  = Auth::hasRole(['Administrador']);
-        $isOwner  = (int) ($existing['usuario_cre'] ?? 0) === $userId;
+        $existing        = $this->getSongForEdit($songId);
+        $churchId        = $existing['id_iglesia'] !== null ? (int) $existing['id_iglesia'] : Auth::resolveChurchIdForWrite();
+        $personalOwnerId = $churchId === null ? (int) ($existing['usuario_cre'] ?? Auth::personalOwnerId() ?? $userId) : null;
+        $clean           = $this->validateAndNormalize($input, $existing, $churchId);
+        $isAdmin         = Auth::hasRole(['Administrador']);
+        $isOwner         = (int) ($existing['usuario_cre'] ?? 0) === $userId;
+
+        $hasAudio    = is_array($audioFile) && ((int) ($audioFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+        $removeAudio = !empty($input['remove_audio']);
+        $prevAudio   = trim((string) ($existing['audio_path'] ?? '')) ?: null;
+
+        if ($hasAudio) {
+            SongAudioService::validateUpload($audioFile, $churchId, $personalOwnerId, $prevAudio, Auth::isSuperAdmin());
+        }
 
         if ($isAdmin || $isOwner) {
             $clean['data']['visible'] = isset($input['visible']) ? 1 : 0;
@@ -237,6 +259,15 @@ final class SongService
         $clean['data']['borrador'] = ($wasDraft && (($input['save_mode'] ?? '') === 'draft')) ? 1 : 0;
 
         $this->repo->update($songId, $clean['data'], $clean['author_ids'], $clean['mix_song_ids'], $userId, $clean['tag_ids']);
+
+        if ($hasAudio) {
+            $audioMeta = SongAudioService::uploadForSong($audioFile, $songId, $churchId, $personalOwnerId, $prevAudio, Auth::isSuperAdmin());
+            $this->repo->updateAudioMetadata($songId, $audioMeta['audio_path'], $audioMeta['audio_size'], $audioMeta['audio_sha256'], $userId);
+        } elseif ($removeAudio && $prevAudio !== null) {
+            SongAudioService::deleteFile($prevAudio);
+            $this->repo->updateAudioMetadata($songId, null, null, null, $userId);
+        }
+
         (new UserRepository())->incrementChanges($userId);
 
         Logger::info('Canción actualizada', [
@@ -366,6 +397,8 @@ final class SongService
             $pagina = (int) $input['pagina'];
         }
 
+        $videoUrl = self::normalizeVideoUrl((string) ($input['video_url'] ?? ''));
+
         return [
             'data' => [
                 'id_tipo_cancion' => $tipoId,
@@ -376,6 +409,7 @@ final class SongService
                 'pagina'          => $pagina,
                 'numero'          => $numero,
                 'obs'             => trim((string) ($input['obs'] ?? '')) ?: null,
+                'video_url'       => $videoUrl,
                 'contenido'       => $contenido,
                 'editable'        => isset($input['editable']) ? 1 : 0,
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
@@ -386,6 +420,30 @@ final class SongService
             'tag_ids'      => is_array($input['tags'] ?? null) ? $input['tags'] : [],
             'mix_song_ids' => $mixItems,
         ];
+    }
+
+    public static function normalizeVideoUrl(?string $raw, bool $strict = true): ?string
+    {
+        $val = trim((string) ($raw ?? ''));
+        if ($val === '') {
+            return null;
+        }
+
+        if (preg_match('/^\s*(javascript|data|vbscript)\s*:/i', $val)) {
+            if ($strict) {
+                throw new RuntimeException('El enlace o ruta de video contiene un protocolo no permitido.');
+            }
+            return null;
+        }
+
+        if (mb_strlen($val, 'UTF-8') > 500) {
+            if ($strict) {
+                throw new RuntimeException('El enlace o ruta de video no puede superar los 500 caracteres.');
+            }
+            $val = mb_substr($val, 0, 500, 'UTF-8');
+        }
+
+        return $val;
     }
 
     private function parseMixItemsFromInput(array $input, ?int $churchId = null): array

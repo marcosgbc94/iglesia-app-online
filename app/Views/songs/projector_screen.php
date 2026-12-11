@@ -128,6 +128,28 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             object-fit: cover;
             display: block;
         }
+        .hm-external-video-layer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #000000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 12;
+        }
+        .hm-external-video-layer iframe,
+        .hm-external-video-layer video {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            display: block;
+            background-color: #000000;
+        }
+        .hm-external-video-layer video {
+            object-fit: contain;
+        }
         .hm-external-fs-btn {
             position: fixed;
             bottom: 1.25rem;
@@ -216,6 +238,11 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         <div id="externalLyrics" class="stage-lyrics"></div>
     </div>
 
+    <div id="externalVideoLayer" class="hm-external-video-layer d-none">
+        <iframe id="externalVideoIframe" class="d-none" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        <video id="externalVideoEl" class="d-none" controls playsinline autoplay></video>
+    </div>
+
     <button type="button" id="btnExternalFullscreen" class="hm-circle-btn hm-circle-btn-primary hm-external-fs-btn"
             title="Pantalla completa (o doble clic)" data-shortcut-action="projector.fullscreen" data-shortcut-label="Pantalla completa (o doble clic)" aria-label="Pantalla completa">
         <i class="bi bi-arrows-fullscreen" id="iconExternalFs"></i>
@@ -236,6 +263,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     const EXT_BIBLE_FONT_KEY = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
     const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
     const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
+    const EXT_VIDEO_STATE_KEY = 'himnario_projector_video_state';
     const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
     const CLOSE_CMD_KEY       = 'himnario_projector_close_cmd';
     const DEFAULT_TITLE       = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
@@ -306,6 +334,9 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     const slideCounterEl = document.getElementById('externalSlideCounter');
     const viewport       = document.getElementById('externalViewport');
     const lyricsEl       = document.getElementById('externalLyrics');
+    const videoLayer     = document.getElementById('externalVideoLayer');
+    const videoIframe    = document.getElementById('externalVideoIframe');
+    const videoEl        = document.getElementById('externalVideoEl');
     const fsBtn       = document.getElementById('btnExternalFullscreen');
     const fsIcon      = document.getElementById('iconExternalFs');
 
@@ -783,14 +814,228 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         viewport.scrollTo({ top: target, behavior: 'smooth' });
     }
 
+    let isVideoActive = false;
+    let activeVideoMode = '';
+    let activeVideoProvider = '';
+    let activeVideoBlobUrl = '';
+    let lastVideoStamp = '';
+    let lastBroadcastPaused = null;
+    let iframeHandshakeTimer = null;
+
+    function broadcastExternalVideoState(paused) {
+        const next = Boolean(paused);
+        if (lastBroadcastPaused === next) return;
+        lastBroadcastPaused = next;
+        try {
+            channel?.postMessage({
+                type: 'EXTERNAL_VIDEO_STATE',
+                paused: next,
+                timestamp: Date.now(),
+            });
+        } catch {}
+    }
+
+    function subscribeIframePlayerEvents() {
+        if (!isVideoActive || activeVideoMode !== 'iframe' || !videoIframe?.contentWindow) return;
+        try {
+            if (activeVideoProvider === 'youtube') {
+                videoIframe.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+                videoIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
+            } else if (activeVideoProvider === 'vimeo') {
+                videoIframe.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'play' }), '*');
+                videoIframe.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'pause' }), '*');
+                videoIframe.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+            }
+        } catch {}
+    }
+
+    function handleIframePlayerMessage(event) {
+        if (!isVideoActive || activeVideoMode !== 'iframe' || !videoIframe || event.source !== videoIframe.contentWindow) return;
+        let data = event.data;
+        if (typeof data === 'string') {
+            try { data = JSON.parse(data); } catch { return; }
+        }
+        if (!data || typeof data !== 'object') return;
+
+        const origin = String(event.origin || '').toLowerCase();
+        if (activeVideoProvider === 'youtube' && (origin.includes('youtube.com') || origin.includes('youtube-nocookie.com'))) {
+            let state = null;
+            if (data.event === 'infoDelivery' && data.info && typeof data.info.playerState === 'number') {
+                state = data.info.playerState;
+            } else if (data.event === 'onStateChange' && typeof data.info === 'number') {
+                state = data.info;
+            }
+            if (state === 1) broadcastExternalVideoState(false);
+            else if (state === 2 || state === 0) broadcastExternalVideoState(true);
+        } else if (activeVideoProvider === 'vimeo' && origin.includes('vimeo.com')) {
+            if (data.event === 'play') broadcastExternalVideoState(false);
+            else if (data.event === 'pause' || data.event === 'finish') broadcastExternalVideoState(true);
+        }
+    }
+
+    videoIframe?.addEventListener('load', () => {
+        if (!isVideoActive || activeVideoMode !== 'iframe') return;
+        subscribeIframePlayerEvents();
+        clearTimeout(iframeHandshakeTimer);
+        iframeHandshakeTimer = setTimeout(subscribeIframePlayerEvents, 600);
+    });
+
+    function controlExternalVideo(action) {
+        if (!isVideoActive) return;
+        if (activeVideoMode === 'video' && videoEl) {
+            if (action === 'pause') {
+                try { videoEl.pause(); } catch {}
+            } else if (action === 'play') {
+                videoEl.play().catch(() => {});
+            } else if (action === 'toggle_play') {
+                if (videoEl.paused) { videoEl.play().catch(() => {}); } else { try { videoEl.pause(); } catch {} }
+            }
+            return;
+        }
+        if (activeVideoMode === 'iframe' && videoIframe && videoIframe.contentWindow) {
+            try {
+                if (activeVideoProvider === 'youtube') {
+                    const fn = action === 'pause' ? 'pauseVideo' : 'playVideo';
+                    videoIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: fn, args: '' }), '*');
+                } else if (activeVideoProvider === 'vimeo') {
+                    const method = action === 'pause' ? 'pause' : 'play';
+                    videoIframe.contentWindow.postMessage(JSON.stringify({ method }), '*');
+                }
+            } catch {}
+        }
+    }
+
+    videoEl?.addEventListener('play', () => {
+        if (isVideoActive && activeVideoMode === 'video') broadcastExternalVideoState(false);
+    });
+    videoEl?.addEventListener('pause', () => {
+        if (isVideoActive && activeVideoMode === 'video') broadcastExternalVideoState(true);
+    });
+
+    function stopExternalVideo(restoreState = false) {
+        isVideoActive = false;
+        activeVideoMode = '';
+        activeVideoProvider = '';
+        lastVideoStamp = '';
+        lastBroadcastPaused = null;
+        clearTimeout(iframeHandshakeTimer);
+        lastRenderedStamp = '';
+        if (videoLayer) {
+            videoLayer.classList.add('d-none');
+            videoLayer.style.display = 'none';
+        }
+        if (videoEl) {
+            try { videoEl.pause(); } catch {}
+            videoEl.removeAttribute('src');
+            try { videoEl.load(); } catch {}
+            videoEl.classList.add('d-none');
+        }
+        if (activeVideoBlobUrl) {
+            try { URL.revokeObjectURL(activeVideoBlobUrl); } catch {}
+            activeVideoBlobUrl = '';
+        }
+        if (videoIframe) {
+            videoIframe.src = 'about:blank';
+            videoIframe.classList.add('d-none');
+        }
+        if (restoreState) {
+            lastRawStorage = '__INIT__';
+            syncFromStorage(true, true);
+        }
+    }
+
+    function playExternalVideo(payload) {
+        if (!payload || !videoLayer) return;
+        const mode = payload.mode === 'iframe' ? 'iframe' : (payload.mode === 'video' ? 'video' : '');
+        if (!mode) return;
+
+        const stamp = `${mode}|${payload.embedUrl || payload.src || ''}|${payload.file ? payload.file.name + ':' + payload.file.size : ''}|${payload.timestamp || ''}`;
+        if (isVideoActive && stamp === lastVideoStamp) return;
+
+        stopExternalVideo(false);
+        isVideoActive = true;
+        activeVideoMode = mode;
+        activeVideoProvider = payload.provider || (mode === 'video' ? 'video' : ((payload.embedUrl || '').includes('vimeo.com') ? 'vimeo' : 'youtube'));
+        lastVideoStamp = stamp;
+
+        if (screensaver) {
+            screensaver.classList.add('d-none');
+            screensaver.style.display = 'none';
+        }
+        if (viewport) {
+            viewport.classList.add('d-none');
+            viewport.style.display = 'none';
+        }
+        if (slideCounterEl) {
+            slideCounterEl.classList.add('d-none');
+            slideCounterEl.textContent = '';
+        }
+
+        videoLayer.classList.remove('d-none');
+        videoLayer.style.display = 'flex';
+
+        if (mode === 'iframe' && videoIframe && (payload.embedUrl || payload.src)) {
+            videoIframe.src = payload.embedUrl || payload.src;
+            videoIframe.classList.remove('d-none');
+        } else if (mode === 'video' && videoEl) {
+            let videoSrc = '';
+            if (payload.file instanceof Blob) {
+                activeVideoBlobUrl = URL.createObjectURL(payload.file);
+                videoSrc = activeVideoBlobUrl;
+            } else if (payload.src) {
+                videoSrc = payload.src;
+            }
+            if (videoSrc) {
+                videoEl.src = videoSrc;
+                videoEl.classList.remove('d-none');
+                videoEl.play().catch(() => {});
+            } else {
+                stopExternalVideo(true);
+                return;
+            }
+        } else {
+            stopExternalVideo(true);
+            return;
+        }
+
+        const videoTitle = (payload.title || '').trim();
+        document.title = `🎬 Proyectando video · ${videoTitle || DEFAULT_TITLE}`;
+    }
+
+    function syncVideoFromStorage() {
+        try {
+            const raw = localStorage.getItem(EXT_VIDEO_STATE_KEY);
+            if (!raw) {
+                if (isVideoActive && !activeVideoBlobUrl) {
+                    stopExternalVideo(true);
+                }
+                return;
+            }
+            const data = JSON.parse(raw);
+            if (data && data.active && (data.mode === 'iframe' || data.mode === 'video') && (data.embedUrl || data.src)) {
+                playExternalVideo(data);
+            } else if (isVideoActive && !activeVideoBlobUrl) {
+                stopExternalVideo(true);
+            }
+        } catch {}
+    }
+
     function handleMessage(msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'SLIDE_STATE') {
+            if (isVideoActive) stopExternalVideo(false);
             renderState(msg);
             try { lastRawStorage = localStorage.getItem(LIVE_STATE_KEY); } catch {}
         } else if (msg.type === 'CLEAR_SCREEN') {
+            if (isVideoActive) stopExternalVideo(false);
             renderScreensaver();
             lastRawStorage = null;
+        } else if (msg.type === 'EXTERNAL_VIDEO_PLAY') {
+            playExternalVideo(msg);
+        } else if (msg.type === 'EXTERNAL_VIDEO_STOP') {
+            stopExternalVideo(true);
+        } else if (msg.type === 'EXTERNAL_VIDEO_CONTROL') {
+            controlExternalVideo(msg.action);
         } else if (msg.type === 'EXTERNAL_FONT_SIZE') {
             if (!msg.source || msg.source === currentSource) {
                 baseFontSize = getExternalFontSize(currentSource);
@@ -819,6 +1064,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     let lastRawStorage = '__INIT__';
     function syncFromStorage(allowScreensaverFallback = false, force = false) {
+        if (isVideoActive) return;
         try {
             const raw = localStorage.getItem(LIVE_STATE_KEY);
             if (!force && raw === lastRawStorage) return;
@@ -849,9 +1095,12 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         markProjectorOpen();
     }
 
-    // 2. Comunicación directa ventana-a-ventana (postMessage)
+    // 2. Comunicación directa ventana-a-ventana (postMessage) + eventos de YouTube/Vimeo
     window.addEventListener('message', (event) => {
-        if (event.origin !== window.location.origin) return;
+        if (event.origin !== window.location.origin) {
+            handleIframePlayerMessage(event);
+            return;
+        }
         handleMessage(event.data);
     });
 
@@ -878,6 +1127,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     function resyncOnWake() {
         closedHandled = false;
         markProjectorOpen();
+        if (isVideoActive) return;
         syncFromStorage(true, true);
         try { channel?.postMessage({ type: 'REQUEST_STATE' }); } catch {}
     }
@@ -892,6 +1142,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         closedHandled = true;
         clearInterval(heartbeatId);
         clearInterval(pollId);
+        if (activeVideoBlobUrl) {
+            try { URL.revokeObjectURL(activeVideoBlobUrl); } catch {}
+            activeVideoBlobUrl = '';
+        }
         try { wakeLockSentinel?.release(); } catch {}
         markProjectorClosed();
     }
@@ -903,6 +1157,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         if (event.key === CLOSE_CMD_KEY && event.newValue) {
             handleProjectorClose();
             try { window.close(); } catch {}
+            return;
+        }
+        if (event.key === EXT_VIDEO_STATE_KEY) {
+            syncVideoFromStorage();
             return;
         }
         if (event.key === EXT_BG_MEDIA_KEY) {
@@ -945,6 +1203,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             return;
         }
         if (event.key !== LIVE_STATE_KEY) return;
+        if (isVideoActive) stopExternalVideo(false);
         const raw = event.newValue;
         lastRawStorage = raw;
         if (!raw) {
@@ -962,6 +1221,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     });
 
     syncFromStorage(true);
+    syncVideoFromStorage();
 
     function toggleFullscreen() {
         requestScreenWakeLock();

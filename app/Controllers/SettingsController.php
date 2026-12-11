@@ -9,12 +9,15 @@ use App\Core\Controller;
 use App\Core\Logger;
 use App\Repositories\LanguageRepository;
 use App\Repositories\ParameterRepository;
+use App\Repositories\SongRepository;
 use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use App\Services\BibleService;
 use App\Services\ChurchService;
+use App\Services\HostingStatusService;
 use App\Services\KeyboardShortcutService;
 use App\Services\ProjectorMediaService;
+use App\Services\SongAudioService;
 use App\Services\SongImportService;
 use RuntimeException;
 use Throwable;
@@ -96,6 +99,72 @@ final class SettingsController extends Controller
             : null;
 
         $langRepo = $isSuperAdmin ? new LanguageRepository() : null;
+        $songRepo = new SongRepository();
+
+        $audioUsage            = null;
+        $audioScopeMode        = 'church';
+        $selectedAudioChurchId = $activeChurchId;
+        $selectedAudioScope    = $isSuperPersonalScope ? 'personal' : 'church';
+
+        if ($isSuperAdmin && !$isSuperPersonalScope && $activeChurchId === null) {
+            $rawAudioScope = trim((string) ($_GET['audio_church_id'] ?? ''));
+            if ($rawAudioScope === 'all') {
+                $selectedAudioScope    = 'all';
+                $selectedAudioChurchId = null;
+                $audioScopeMode        = 'global';
+                $audioSongs            = $songRepo->listSongsWithAudio(null, null, false, true);
+            } elseif ($rawAudioScope === 'personal') {
+                $selectedAudioScope    = 'personal';
+                $selectedAudioChurchId = null;
+                $audioScopeMode        = 'all_personal';
+                $audioSongs            = $songRepo->listSongsWithAudio(null, null, true, false);
+            } elseif (!empty($churches)) {
+                $requestedAudioChurchId = (int) $rawAudioScope;
+                $validChurchIds         = array_map(static fn(array $c): int => (int) ($c['id'] ?? 0), $churches);
+
+                if ($requestedAudioChurchId > 0 && in_array($requestedAudioChurchId, $validChurchIds, true)) {
+                    $selectedAudioChurchId = $requestedAudioChurchId;
+                } else {
+                    foreach ($churches as $ch) {
+                        if ((int) ($ch['activo'] ?? 0) === 1) {
+                            $selectedAudioChurchId = (int) $ch['id'];
+                            break;
+                        }
+                    }
+                    if ($selectedAudioChurchId === null) {
+                        $selectedAudioChurchId = (int) ($churches[0]['id'] ?? 0) ?: null;
+                    }
+                }
+
+                if ($selectedAudioChurchId !== null && $selectedAudioChurchId > 0) {
+                    $selectedAudioScope = 'church';
+                    $audioScopeMode     = 'church';
+                    $audioSongs         = $songRepo->listSongsWithAudio($selectedAudioChurchId, null, false, false);
+                    $audioUsage         = SongAudioService::getScopeUsage($selectedAudioChurchId, null);
+                } else {
+                    $selectedAudioScope = 'personal';
+                    $audioScopeMode     = 'all_personal';
+                    $audioSongs         = $songRepo->listSongsWithAudio(null, null, true, false);
+                }
+            } else {
+                $selectedAudioScope    = 'personal';
+                $selectedAudioChurchId = null;
+                $audioScopeMode        = 'all_personal';
+                $audioSongs            = $songRepo->listSongsWithAudio(null, null, true, false);
+            }
+        } elseif ($isSuperPersonalScope) {
+            $audioScopeMode = 'all_personal';
+            $audioSongs     = $songRepo->listSongsWithAudio(null, null, true, false);
+        } elseif ($activeChurchId !== null && $activeChurchId > 0) {
+            $audioScopeMode = 'church';
+            $audioSongs     = $songRepo->listSongsWithAudio($activeChurchId, null, false, false);
+            $audioUsage     = SongAudioService::getScopeUsage($activeChurchId, null);
+        } else {
+            $personalOwnerId = Auth::personalOwnerId();
+            $audioScopeMode  = 'personal';
+            $audioSongs      = $songRepo->listSongsWithAudio(null, $personalOwnerId, false, false);
+            $audioUsage      = SongAudioService::getScopeUsage(null, $personalOwnerId);
+        }
 
         $this->view('settings/index', [
             'title'                 => 'Configuraciones',
@@ -105,9 +174,14 @@ final class SettingsController extends Controller
             'activeChurchId'        => $activeChurchId,
             'selectedParamChurchId' => $selectedParamChurchId,
             'selectedParamScope'    => $selectedParamScope,
+            'selectedAudioChurchId' => $selectedAudioChurchId,
+            'selectedAudioScope'    => $selectedAudioScope,
             'parameters'            => $parameters,
             'screensaverOptions'    => $screensaverOptions,
             'allMediaForSuperAdmin' => $allMediaForSuperAdmin,
+            'audioSongs'            => $audioSongs,
+            'audioUsage'            => $audioUsage,
+            'audioScopeMode'        => $audioScopeMode,
             'users'                 => $users,
             'bibles'                => $bibleService->listBibles(),
             'adminBibles'           => $isSuperAdmin ? $bibleService->listBiblesForAdmin() : [],
@@ -116,6 +190,7 @@ final class SettingsController extends Controller
             'church'                 => $activeChurchId !== null ? $churchService->getChurch($activeChurchId) : null,
             'churches'               => $churches,
             'keyboardShortcutGroups' => $isSuperAdmin ? KeyboardShortcutService::getGrouped() : [],
+            'hostingStatus'          => $isSuperAdmin ? HostingStatusService::collect() : null,
             'success'                => $this->pullFlash('flash_success'),
             'error'                  => $this->pullFlash('flash_error'),
         ]);
@@ -157,6 +232,11 @@ final class SettingsController extends Controller
         $clave = (string) $param['clave'];
         $valor = trim((string) ($_POST['valor'] ?? ''));
 
+        if (in_array($clave, ParameterRepository::SUPER_ADMIN_ONLY_KEYS, true) && !Auth::isSuperAdmin()) {
+            $_SESSION['flash_error'] = 'Solo el Super Administrador puede modificar los parámetros de límites y cuotas de archivos.';
+            $this->redirect($redirectUrl);
+        }
+
         if ($valor === '') {
             $_SESSION['flash_error'] = "El valor del parámetro '{$clave}' no puede estar vacío.";
             $this->redirect($redirectUrl);
@@ -183,6 +263,36 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El máximo de lecturas de Biblia consecutivas debe estar entre 1 y 50.';
                 $this->redirect($redirectUrl);
             }
+        } elseif ($clave === 'AUDIO_MAX_MB') {
+            if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 100) {
+                $_SESSION['flash_error'] = 'El tamaño máximo por archivo de audio debe estar entre 1 y 100 MB.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'AUDIO_CUOTA_MB') {
+            if (!ctype_digit($valor) || (int) $valor < 5 || (int) $valor > 5000) {
+                $_SESSION['flash_error'] = 'La cuota total de audios debe estar entre 5 y 5000 MB.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'AUDIO_CUOTA_ARCHIVOS') {
+            if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 1000) {
+                $_SESSION['flash_error'] = 'La cantidad máxima de archivos de audio debe estar entre 1 y 1000.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'MEDIA_IMAGEN_MAX_MB') {
+            if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 50) {
+                $_SESSION['flash_error'] = 'El tamaño máximo para imágenes de fondo y salvapantallas debe estar entre 1 y 50 MB.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'MEDIA_VIDEO_MAX_MB') {
+            if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 200) {
+                $_SESSION['flash_error'] = 'El tamaño máximo para videos de fondo y salvapantallas debe estar entre 1 y 200 MB.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'HOSTING_CUOTA_MB') {
+            if (!ctype_digit($valor) || (int) $valor < 0 || (int) $valor > 10485760) {
+                $_SESSION['flash_error'] = 'La capacidad del hosting debe ser un número entero entre 0 (automático) y 10485760 MB (10 TB).';
+                $this->redirect($redirectUrl);
+            }
         } elseif ($clave === 'PROYECTOR_SALVAPANTALLAS') {
             $valor = trim(str_replace('\\', '/', $valor));
             if (!ProjectorMediaService::isValidScreensaverValue($valor)) {
@@ -191,10 +301,11 @@ final class SettingsController extends Controller
             }
         }
 
-        $applyAll = Auth::isSuperAdmin()
+        $isGlobalInfraParam = ($clave === 'HOSTING_CUOTA_MB');
+        $applyAll = $isGlobalInfraParam || (Auth::isSuperAdmin()
             && $scopeChurchId === null
             && !$isSuperPersonalScope
-            && (string) ($_POST['apply_all'] ?? '') === '1';
+            && (string) ($_POST['apply_all'] ?? '') === '1');
 
         try {
             if ($applyAll) {
@@ -236,6 +347,43 @@ final class SettingsController extends Controller
         }
 
         $this->redirect($redirectUrl);
+    }
+
+    public function updateHostingQuota(): void
+    {
+        Auth::requireSuperAdmin();
+
+        $valor = trim((string) ($_POST['hosting_cuota_mb'] ?? ''));
+        if ($valor === '' || !ctype_digit($valor) || (int) $valor < 0 || (int) $valor > 10485760) {
+            $_SESSION['flash_error'] = 'La capacidad del hosting debe ser un número entero entre 0 (automático) y 10485760 MB (10 TB).';
+            $this->redirect('/configuraciones#hmHostingStatusCard');
+        }
+
+        try {
+            $repo = new ParameterRepository();
+            $desc = ParameterRepository::DEFAULTS['HOSTING_CUOTA_MB'][1] ?? 'Capacidad total del hosting en MB';
+            $repo->updateValueForAllChurches('HOSTING_CUOTA_MB', $valor, (int) Auth::id(), $desc);
+            (new UserRepository())->incrementChanges((int) Auth::id());
+
+            Logger::info('Super Admin actualizó cuota de hosting', [
+                'clave'    => 'HOSTING_CUOTA_MB',
+                'valor_mb' => (int) $valor,
+                'admin_id' => Auth::id(),
+            ]);
+
+            $_SESSION['flash_success'] = (int) $valor === 0
+                ? 'Cuota del hosting configurada en modo automático (detección del servidor).'
+                : sprintf(
+                    'Capacidad del hosting actualizada a %s MB (%s).',
+                    number_format((int) $valor),
+                    HostingStatusService::formatBytes((float) $valor * 1024 * 1024)
+                );
+        } catch (Throwable $e) {
+            Logger::error('Error al actualizar cuota de hosting', ['error' => $e->getMessage()]);
+            $_SESSION['flash_error'] = 'No se pudo actualizar la cuota del hosting.';
+        }
+
+        $this->redirect('/configuraciones#hmHostingStatusCard');
     }
 
     public function uploadScreensaver(): void
@@ -406,6 +554,90 @@ final class SettingsController extends Controller
         }
 
         $this->redirect('/configuraciones');
+    }
+
+    public function deleteSongAudio(): void
+    {
+        Auth::requireRole(['Administrador']);
+
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $activeChurchId = Auth::activeChurchId();
+        $isPersonalView = Auth::isSuperPersonalScope();
+        $redirectUrl    = '/configuraciones#hmSongAudiosCard';
+
+        if ($isSuperAdmin && $activeChurchId === null && !$isPersonalView) {
+            $rawReturnAudio = trim((string) ($_POST['audio_church_id'] ?? ''));
+            $rawReturnParam = trim((string) ($_POST['param_church_id'] ?? ''));
+            $qs             = [];
+            if ($rawReturnParam === 'personal' || (ctype_digit($rawReturnParam) && (int) $rawReturnParam > 0)) {
+                $qs['param_church_id'] = $rawReturnParam;
+            }
+            if (in_array($rawReturnAudio, ['personal', 'all'], true) || (ctype_digit($rawReturnAudio) && (int) $rawReturnAudio > 0)) {
+                $qs['audio_church_id'] = $rawReturnAudio;
+            }
+            if (!empty($qs)) {
+                $redirectUrl = '/configuraciones?' . http_build_query($qs) . '#hmSongAudiosCard';
+            }
+        }
+
+        $songId = (int) ($_POST['song_id'] ?? 0);
+        if ($songId <= 0) {
+            $_SESSION['flash_error'] = 'Canción inválida.';
+            $this->redirect($redirectUrl);
+        }
+
+        $songRepo = new SongRepository();
+        $song     = $songRepo->findByIdAnyScope($songId);
+        if ($song === null || empty($song['audio_path'])) {
+            $_SESSION['flash_error'] = 'No se encontró un audio asociado a esa canción.';
+            $this->redirect($redirectUrl);
+        }
+
+        $songChurchId = $song['id_iglesia'] !== null ? (int) $song['id_iglesia'] : null;
+
+        if ($isSuperAdmin) {
+            if ($activeChurchId !== null && $activeChurchId > 0 && $songChurchId !== $activeChurchId) {
+                $_SESSION['flash_error'] = 'En vista por iglesia solo puedes eliminar audios de la iglesia actual.';
+                $this->redirect($redirectUrl);
+            }
+            if ($isPersonalView && $songChurchId !== null) {
+                $_SESSION['flash_error'] = 'En vista personal solo puedes eliminar audios de espacios personales.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($activeChurchId !== null && $activeChurchId > 0) {
+            if ($songChurchId !== $activeChurchId) {
+                $_SESSION['flash_error'] = 'No tienes permiso para eliminar este audio.';
+                $this->redirect($redirectUrl);
+            }
+        } else {
+            if ($songChurchId !== null || (int) ($song['usuario_cre'] ?? 0) !== (int) Auth::id()) {
+                $_SESSION['flash_error'] = 'No tienes permiso para eliminar este audio.';
+                $this->redirect($redirectUrl);
+            }
+        }
+
+        try {
+            SongAudioService::deleteFile((string) $song['audio_path']);
+            $songRepo->updateAudioMetadata($songId, null, null, null, (int) Auth::id());
+            (new UserRepository())->incrementChanges((int) Auth::id());
+
+            Logger::info('Audio de canción eliminado desde Configuración', [
+                'id_cancion' => $songId,
+                'codigo'     => $song['codigo'] ?? '',
+                'audio_path' => $song['audio_path'],
+                'admin_id'   => Auth::id(),
+            ]);
+
+            $_SESSION['flash_success'] = 'Audio eliminado correctamente.';
+        } catch (Throwable $e) {
+            Logger::error('Error al eliminar audio desde Configuración', [
+                'id_cancion' => $songId,
+                'error'      => $e->getMessage(),
+            ]);
+            $_SESSION['flash_error'] = 'No se pudo eliminar el audio.';
+        }
+
+        $this->redirect($redirectUrl);
     }
 
     public function importJs(): void

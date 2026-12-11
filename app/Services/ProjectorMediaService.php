@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Repositories\ParameterRepository;
 use RuntimeException;
+use Throwable;
 
 final class ProjectorMediaService
 {
@@ -37,6 +39,28 @@ final class ProjectorMediaService
     public static function publicDir(): string
     {
         return dirname(__DIR__, 2) . '/public';
+    }
+
+    public static function getMaxImageBytes(?int $churchId = null, bool $isPersonalScope = false): int
+    {
+        $defaultMb = (int) round(self::MAX_IMAGE_BYTES / (1024 * 1024));
+        try {
+            $mb = (new ParameterRepository())->getIntForScope('MEDIA_IMAGEN_MAX_MB', $defaultMb, $churchId, $isPersonalScope);
+            return max(1, min(50, $mb)) * 1024 * 1024;
+        } catch (Throwable) {
+            return self::MAX_IMAGE_BYTES;
+        }
+    }
+
+    public static function getMaxVideoBytes(?int $churchId = null, bool $isPersonalScope = false): int
+    {
+        $defaultMb = (int) round(self::MAX_VIDEO_BYTES / (1024 * 1024));
+        try {
+            $mb = (new ParameterRepository())->getIntForScope('MEDIA_VIDEO_MAX_MB', $defaultMb, $churchId, $isPersonalScope);
+            return max(1, min(200, $mb)) * 1024 * 1024;
+        } catch (Throwable) {
+            return self::MAX_VIDEO_BYTES;
+        }
     }
 
     public static function resolveScopeKey(?int $churchId, ?int $personalUserId): string
@@ -198,7 +222,10 @@ HTACCESS;
             throw new RuntimeException('El archivo está vacío.');
         }
 
-        $maxSize = $isVideo ? self::MAX_VIDEO_BYTES : self::MAX_IMAGE_BYTES;
+        $isPersonalScope = ($churchId === null || $churchId <= 0);
+        $maxImageBytes   = self::getMaxImageBytes($churchId, $isPersonalScope);
+        $maxVideoBytes   = self::getMaxVideoBytes($churchId, $isPersonalScope);
+        $maxSize         = $isVideo ? $maxVideoBytes : $maxImageBytes;
         if ($size > $maxSize) {
             $maxMb = (int) round($maxSize / (1024 * 1024));
             $label = $isVideo ? 'videos' : 'imágenes';
@@ -235,8 +262,9 @@ HTACCESS;
 
         // Control de cuota por iglesia / usuario (1 archivo propio por sección; sin tope para Super Admin)
         if (!$unlimited) {
-            $maxFiles = $category === self::CATEGORY_SCREENSAVERS ? self::MAX_FILES_SCREENSAVERS : self::MAX_FILES_BACKGROUNDS;
-            $maxTotal = $category === self::CATEGORY_SCREENSAVERS ? self::MAX_BYTES_SCREENSAVERS : self::MAX_BYTES_BACKGROUNDS;
+            $maxFiles  = $category === self::CATEGORY_SCREENSAVERS ? self::MAX_FILES_SCREENSAVERS : self::MAX_FILES_BACKGROUNDS;
+            $baseTotal = $category === self::CATEGORY_SCREENSAVERS ? self::MAX_BYTES_SCREENSAVERS : self::MAX_BYTES_BACKGROUNDS;
+            $maxTotal  = max($baseTotal, $maxVideoBytes, $maxImageBytes);
             [$existingCount, $existingBytes] = self::measureDirectoryUsage($targetDir);
 
             if ($existingCount >= $maxFiles) {
@@ -337,7 +365,7 @@ HTACCESS;
         if ($size <= 0) {
             throw new RuntimeException('El archivo está vacío.');
         }
-        $maxSize = $isVideo ? self::MAX_VIDEO_BYTES : self::MAX_IMAGE_BYTES;
+        $maxSize = $isVideo ? self::getMaxVideoBytes(null, false) : self::getMaxImageBytes(null, false);
         if ($size > $maxSize) {
             $maxMb = (int) round($maxSize / (1024 * 1024));
             $label = $isVideo ? 'videos' : 'imágenes';

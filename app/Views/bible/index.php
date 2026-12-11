@@ -127,11 +127,11 @@ ob_start();
             </div>
         </div>
 
-        <div class="btn-group btn-group-sm" role="group" aria-label="Modo de visualización">
-            <button type="button" id="btnBibleModeSimple" class="btn btn-outline-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (lectura continua del capítulo)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Vista simple (lectura continua del capítulo)" aria-label="Vista simple">
+        <div class="hm-mode-switch" role="group" aria-label="Modo de visualización">
+            <button type="button" id="btnBibleModeSimple" class="hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (lectura continua del capítulo)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Vista simple (lectura continua del capítulo)" aria-label="Vista simple">
                 <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
             </button>
-            <button type="button" id="btnBibleModePresentation" class="btn btn-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (visor de diapositivas)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Modo presentación (visor de diapositivas)" aria-label="Modo presentación">
+            <button type="button" id="btnBibleModePresentation" class="hm-mode-btn active d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (visor de diapositivas)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Modo presentación (visor de diapositivas)" aria-label="Modo presentación">
                 <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
             </button>
         </div>
@@ -1997,13 +1997,11 @@ ob_start();
         bibleProjectorSection?.classList.toggle('d-none', isSimple);
 
         if (btnBibleModeSimple) {
-            btnBibleModeSimple.classList.toggle('btn-dark', isSimple);
-            btnBibleModeSimple.classList.toggle('btn-outline-dark', !isSimple);
+            btnBibleModeSimple.classList.toggle('active', isSimple);
             btnBibleModeSimple.setAttribute('aria-pressed', isSimple ? 'true' : 'false');
         }
         if (btnBibleModePres) {
-            btnBibleModePres.classList.toggle('btn-dark', !isSimple);
-            btnBibleModePres.classList.toggle('btn-outline-dark', isSimple);
+            btnBibleModePres.classList.toggle('active', !isSimple);
             btnBibleModePres.setAttribute('aria-pressed', !isSimple ? 'true' : 'false');
         }
 

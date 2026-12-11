@@ -145,6 +145,31 @@ final class BackupService
         $stmt->execute($churchParams);
         $totalSongs = (int) $stmt->fetchColumn();
 
+        $songsWithAudio = 0;
+        $songsWithVideo = 0;
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT COUNT(*) FROM cancion
+                 WHERE activo = 1 AND vigencia = 1 AND borrador = 0
+                   AND audio_path IS NOT NULL AND TRIM(audio_path) != ''{$churchAnd}"
+            );
+            $stmt->execute($churchParams);
+            $songsWithAudio = (int) $stmt->fetchColumn();
+
+            $stmt = $this->db->prepare(
+                "SELECT COUNT(*) FROM cancion
+                 WHERE activo = 1 AND vigencia = 1 AND borrador = 0
+                   AND video_url IS NOT NULL AND TRIM(video_url) != ''{$churchAnd}"
+            );
+            $stmt->execute($churchParams);
+            $songsWithVideo = (int) $stmt->fetchColumn();
+        } catch (Throwable) {
+            $songsWithAudio = 0;
+            $songsWithVideo = 0;
+        }
+
+        $diskUsage = HostingStatusService::measureStorageForContext($churchId, $personalOwnerId, $onlyAllPersonal);
+
         $stmt = $this->db->prepare(
             "SELECT COUNT(*) FROM autor WHERE activo = 1 AND vigencia = 1{$churchAnd}"
         );
@@ -295,19 +320,37 @@ final class BackupService
                      WHERE ig.vigencia = 1
                      ORDER BY total_songs DESC, ig.nombre ASC'
                 )->fetchAll();
+                foreach ($byChurch as &$chRow) {
+                    $chStorage = HostingStatusService::measureScopeStorage('iglesia_' . (int) $chRow['id']);
+                    $chRow['disk_bytes']        = $chStorage['bytes'];
+                    $chRow['disk_files']        = $chStorage['files'];
+                    $chRow['disk_audios_bytes'] = $chStorage['audios_bytes'];
+                    $chRow['disk_audios_files'] = $chStorage['audios_files'];
+                    $chRow['disk_media_bytes']  = $chStorage['backgrounds_bytes'] + $chStorage['screensavers_bytes'];
+                    $chRow['disk_media_files']  = $chStorage['backgrounds_files'] + $chStorage['screensavers_files'];
+                }
+                unset($chRow);
+
                 $totalChurches = count(array_filter($byChurch, static fn(array $r): bool => (int) ($r['activo'] ?? 0) === 1));
 
+                $personalStorage = HostingStatusService::measureAllPersonalStorage();
                 $personalSummary = [
-                    'total_songs'   => (int) $this->db->query('SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
-                    'total_views'   => (int) $this->db->query('SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
-                    'total_authors' => (int) $this->db->query('SELECT COUNT(*) FROM autor WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1')->fetchColumn(),
-                    'total_users'   => (int) $this->db->query(
+                    'total_songs'       => (int) $this->db->query('SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
+                    'total_views'       => (int) $this->db->query('SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
+                    'total_authors'     => (int) $this->db->query('SELECT COUNT(*) FROM autor WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1')->fetchColumn(),
+                    'total_users'       => (int) $this->db->query(
                         "SELECT COUNT(DISTINCT up.id_usuario)
                          FROM usuario_perfil up
                          INNER JOIN usuario u ON u.id = up.id_usuario AND u.activo = 1 AND u.vigencia = 1
                          INNER JOIN rol r ON r.id = up.id_rol AND r.vigencia = 1 AND r.ambito = 'PERSONAL'
                          WHERE up.activo = 1 AND up.vigencia = 1"
                     )->fetchColumn(),
+                    'disk_bytes'        => $personalStorage['bytes'],
+                    'disk_files'        => $personalStorage['files'],
+                    'disk_audios_bytes' => $personalStorage['audios_bytes'],
+                    'disk_audios_files' => $personalStorage['audios_files'],
+                    'disk_media_bytes'  => $personalStorage['backgrounds_bytes'] + $personalStorage['screensavers_bytes'],
+                    'disk_media_files'  => $personalStorage['backgrounds_files'] + $personalStorage['screensavers_files'],
                 ];
             } catch (Throwable) {
                 $byChurch = [];
@@ -316,6 +359,9 @@ final class BackupService
 
         return [
             'total_songs'      => $totalSongs,
+            'songs_with_audio' => $songsWithAudio,
+            'songs_with_video' => $songsWithVideo,
+            'disk_usage'       => $diskUsage,
             'total_authors'    => $totalAuthors,
             'total_users'      => $totalUsers,
             'total_tags'       => $totalTags,

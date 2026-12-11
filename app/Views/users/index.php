@@ -44,8 +44,6 @@ ob_start();
                         <td class="text-nowrap small">
                             <?php if ($lastLogin['relative'] !== ''): ?>
                                 <span class="text-muted"
-                                      data-bs-toggle="tooltip"
-                                      data-bs-placement="top"
                                       title="<?= htmlspecialchars($lastLogin['exact'], ENT_QUOTES, 'UTF-8') ?>"
                                       style="cursor: help; text-decoration: underline dotted;">
                                     <?= htmlspecialchars($lastLogin['relative'], ENT_QUOTES, 'UTF-8') ?>
@@ -75,15 +73,6 @@ ob_start();
     </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-            new bootstrap.Tooltip(el);
-        });
-    }
-});
-</script>
 
 <?php
 $content = ob_get_clean();

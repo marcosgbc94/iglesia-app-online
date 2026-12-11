@@ -29,7 +29,13 @@ $formattedSlides = array_map(static function (array $s) use ($formatSongTitle): 
     return $s;
 }, $slides ?? []);
 
-$isNoteType = in_array(mb_strtolower(trim((string) ($song['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+$isNoteType    = in_array(mb_strtolower(trim((string) ($song['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+$songVideoUrl  = trim((string) ($song['video_url'] ?? ''));
+$hasSongVideo  = $songVideoUrl !== '';
+$songAudioPath = trim((string) ($song['audio_path'] ?? ''));
+$songAudioUrl  = \App\Services\SongAudioService::resolvePublicUrl($songAudioPath, $baseUrl);
+$songAudioSize = (int) ($song['audio_size'] ?? 0);
+$hasSongAudio  = $songAudioUrl !== '';
 
 $songMeta = [
     'codigo'      => (string) ($song['codigo'] ?? ''),
@@ -41,6 +47,7 @@ $songMeta = [
     'autores'     => (string) ($formattedSlides[0]['autores'] ?? ''),
     'es_mix'      => (bool) ($isMix ?? false),
     'es_nota'     => $isNoteType,
+    'video_url'   => $songVideoUrl,
 ];
 
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -251,15 +258,60 @@ if (!empty($song['numero'])) {
     </div>
 <?php endif; ?>
 
-<!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil) -->
-<div class="d-flex justify-content-end mb-3">
-    <div class="btn-group btn-group-sm" role="group" aria-label="Modo de visualización">
-        <button type="button" id="btnModeSimple" class="btn btn-outline-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (texto completo)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Vista simple (texto completo)" aria-label="Vista simple">
-            <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
-        </button>
-        <button type="button" id="btnModePresentation" class="btn btn-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (diapositivas)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Modo presentación (diapositivas)" aria-label="Modo presentación">
-            <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
-        </button>
+<!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil y pantallas angostas) -->
+<div class="hm-slides-toolbar d-flex flex-nowrap justify-content-between align-items-center gap-2 mb-3">
+    <?php if ($hasSongAudio): ?>
+        <div class="hm-audio-player flex-grow-1 min-w-0" data-hm-audio-player style="max-width: 560px;">
+            <audio id="songAudioPlayer" class="hm-audio-native" preload="metadata" src="<?= htmlspecialchars($songAudioUrl, ENT_QUOTES, 'UTF-8') ?>"></audio>
+            <button type="button" class="hm-audio-play-btn" tabindex="-1" aria-label="Reproducir audio" title="Reproducir audio" data-shortcut-action="slides.audio_toggle" data-shortcut-label="Reproducir audio">
+                <i class="bi bi-play-fill" aria-hidden="true"></i>
+            </button>
+            <span class="hm-audio-time hm-audio-time-current">0:00</span>
+            <div class="hm-audio-track" role="slider" aria-label="Progreso del audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="hm-audio-track-rail">
+                    <div class="hm-audio-track-buffer"></div>
+                    <div class="hm-audio-track-fill"></div>
+                </div>
+                <div class="hm-audio-track-thumb"></div>
+                <div class="hm-audio-track-tooltip" aria-hidden="true">0:00</div>
+            </div>
+            <span class="hm-audio-time hm-audio-time-duration">0:00</span>
+            <div class="hm-audio-vol-wrap">
+                <button type="button" class="hm-audio-vol-btn" tabindex="-1" aria-label="Silenciar" title="Silenciar">
+                    <i class="bi bi-volume-up-fill" aria-hidden="true"></i>
+                </button>
+                <div class="hm-audio-vol-popover">
+                    <div class="hm-audio-vol-track" aria-label="Volumen">
+                        <div class="hm-audio-vol-rail">
+                            <div class="hm-audio-vol-fill"></div>
+                        </div>
+                        <div class="hm-audio-vol-thumb"></div>
+                    </div>
+                </div>
+            </div>
+            <?php if ($songAudioSize > 0): ?>
+                <span class="hm-audio-size d-none d-lg-inline">
+                    <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes($songAudioSize), ENT_QUOTES, 'UTF-8') ?>
+                </span>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
+        <div></div>
+    <?php endif; ?>
+    <div class="d-flex align-items-center gap-1 gap-md-2 ms-auto flex-shrink-0">
+        <?php if ($hasSongVideo): ?>
+            <button type="button" id="btnOpenSongVideo" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1" title="Ver o proyectar video de la canción" aria-label="Ver o proyectar video de la canción">
+                <i class="bi bi-play-btn"></i><span class="d-none d-md-inline">Video</span>
+            </button>
+        <?php endif; ?>
+        <div class="hm-mode-switch" role="group" aria-label="Modo de visualización">
+            <button type="button" id="btnModeSimple" class="hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (texto completo)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Vista simple (texto completo)" aria-label="Vista simple">
+                <i class="bi bi-file-text"></i><span class="d-none d-md-inline ms-1">Simple</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
+            </button>
+            <button type="button" id="btnModePresentation" class="hm-mode-btn active d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (diapositivas)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Modo presentación (diapositivas)" aria-label="Modo presentación">
+                <i class="bi bi-easel"></i><span class="d-none d-md-inline ms-1">Presentación</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -407,6 +459,11 @@ if ($simpleAuthors !== '') {
                 </div>
 
                 <div class="hm-stage-pill-group hm-stage-actions">
+                    <?php if ($hasSongVideo): ?>
+                        <button type="button" id="btnStageSongVideo" class="hm-circle-btn hm-circle-btn-sm" title="Ver o proyectar video de la canción" aria-label="Video de la canción">
+                            <i class="bi bi-play-btn"></i>
+                        </button>
+                    <?php endif; ?>
                     <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" data-shortcut-action="slides.copy" data-shortcut-label="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
                         <i class="bi bi-clipboard"></i>
                     </button>
@@ -671,6 +728,24 @@ $modifierLabel = $modifierName !== ''
                                         <div class="text-dark"><?= htmlspecialchars((string) $song['obs'], ENT_QUOTES, 'UTF-8') ?></div>
                                     </div>
                                 <?php endif; ?>
+                                <?php if ($hasSongVideo): ?>
+                                    <div class="list-group-item">
+                                        <div class="text-muted mb-1">Video</div>
+                                        <?php if (preg_match('#^https?://#i', $songVideoUrl)): ?>
+                                            <a href="<?= htmlspecialchars($songVideoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="text-break"><?= htmlspecialchars($songVideoUrl, ENT_QUOTES, 'UTF-8') ?></a>
+                                        <?php else: ?>
+                                            <code class="text-break"><?= htmlspecialchars($songVideoUrl, ENT_QUOTES, 'UTF-8') ?></code>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ($hasSongAudio): ?>
+                                    <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                        <span class="text-muted">Audio</span>
+                                        <a href="<?= htmlspecialchars($songAudioUrl, ENT_QUOTES, 'UTF-8') ?>" download class="text-decoration-none fw-semibold">
+                                            <i class="bi bi-download me-1"></i>Descargar<?= $songAudioSize > 0 ? ' (' . htmlspecialchars(\App\Services\SongAudioService::formatBytes($songAudioSize), ENT_QUOTES, 'UTF-8') . ')' : '' ?>
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -805,12 +880,83 @@ $modifierLabel = $modifierName !== ''
 </div>
 <?php endif; ?>
 
+<?php if ($hasSongVideo): ?>
+<div class="modal fade" id="songVideoModal" tabindex="-1" aria-labelledby="songVideoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title h6 fw-bold d-flex align-items-center flex-wrap gap-1" id="songVideoModalLabel">
+                    <span><i class="bi bi-play-btn me-2 text-primary"></i>Video · <?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                    <span id="songVideoProjectedBadge" class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle ms-2 d-none"><i class="bi bi-broadcast me-1"></i>Proyectando</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="songVideoProjectedPanel" class="text-center py-4 px-3 border rounded bg-body-tertiary d-none">
+                    <i id="songVideoProjectedIcon" class="bi bi-broadcast display-6 text-success d-block mb-2"></i>
+                    <div id="songVideoProjectedTitle" class="fw-semibold mb-1">Video proyectándose en la pantalla externa</div>
+                    <div class="small text-muted">La vista previa local se detuvo para evitar doble audio. Controla la reproducción con los botones inferiores.</div>
+                </div>
+                <div id="songVideoPlayerWrap" class="hm-video-player-wrap d-none">
+                    <iframe id="songVideoIframe" class="d-none" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    <video id="songVideoEl" class="d-none" controls playsinline></video>
+                </div>
+                <div id="songVideoLocalBox" class="hm-video-local-box d-none">
+                    <div class="small text-muted mb-2">
+                        <i class="bi bi-hdd me-1 text-primary"></i>Video referenciado en equipo local (no se sube al hosting):
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        <code id="songVideoLocalPathText" class="text-break flex-grow-1"></code>
+                        <button type="button" id="btnCopyVideoPath" class="btn btn-outline-secondary btn-sm flex-shrink-0" title="Copiar ruta del archivo">
+                            <i class="bi bi-clipboard me-1"></i>Copiar ruta
+                        </button>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span class="small text-muted">Para reproducirlo o proyectarlo desde el navegador, selecciona el archivo local:</span>
+                        <label class="btn btn-outline-primary btn-sm mb-0" for="songVideoLocalFileInput">
+                            <i class="bi bi-folder2-open me-1"></i>Seleccionar archivo local...
+                        </label>
+                        <input type="file" id="songVideoLocalFileInput" class="d-none" accept="video/*">
+                    </div>
+                </div>
+                <div id="songVideoUnsupportedBox" class="alert alert-light border small mb-0 d-none">
+                    <i class="bi bi-link-45deg me-1 text-primary"></i>Este enlace externo no admite vista incrustada directa. Puedes abrirlo en una pestaña nueva con el botón inferior.
+                </div>
+            </div>
+            <div class="modal-footer py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <a id="btnOpenVideoExternalLink" href="#" class="btn btn-outline-secondary btn-sm d-none" target="_blank" rel="noopener">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
+                    </a>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" id="btnFocusVideoExternal" class="btn btn-outline-secondary btn-sm d-none" title="Traer al frente o abrir pantalla externa">
+                        <i class="bi bi-display me-1"></i>Pantalla externa
+                    </button>
+                    <button type="button" id="btnTogglePlayVideoExternal" class="btn btn-outline-primary btn-sm d-none">
+                        <i class="bi bi-pause-fill me-1"></i><span>Pausar</span>
+                    </button>
+                    <button type="button" id="btnStopVideoExternal" class="btn btn-outline-danger btn-sm d-none">
+                        <i class="bi bi-stop-circle me-1"></i>Detener en proyector
+                    </button>
+                    <button type="button" id="btnProjectVideoExternal" class="btn btn-primary btn-sm d-none">
+                        <i class="bi bi-display me-1"></i>Proyectar en pantalla externa
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 (() => {
     const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
     const STORAGE_KEY        = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
+    const EXT_VIDEO_STATE_KEY = 'himnario_projector_video_state';
     const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     let lastSavedListUid     = '';
@@ -1076,6 +1222,9 @@ $modifierLabel = $modifierName !== ''
     function broadcastLiveState() {
         const item = stageSlides[currentIndex];
         if (!item) return;
+        if (typeof clearProjectedVideoStateOnly === 'function') {
+            clearProjectedVideoStateOnly();
+        }
 
         const uidPrefix = `song:${SONG_ID}`;
         if (lastSavedListUid !== uidPrefix) {
@@ -1462,6 +1611,7 @@ $modifierLabel = $modifierName !== ''
         syncChannel.onmessage = (event) => {
             if (!event.data) return;
             if (event.data.type === 'REQUEST_STATE') {
+                if (isVideoProjected) return;
                 let shouldAnswer = document.visibilityState === 'visible';
                 if (!shouldAnswer) {
                     try {
@@ -1474,6 +1624,9 @@ $modifierLabel = $modifierName !== ''
                 handleIncomingLiveState(event.data);
             } else if (event.data.type === 'CLEAR_SCREEN') {
                 syncLiveHighlight(null);
+            } else if (event.data.type === 'EXTERNAL_VIDEO_STATE' && isVideoProjected) {
+                isVideoPaused = Boolean(event.data.paused);
+                updateProjectedVideoUi();
             } else if (event.data.type === 'PROJECTOR_STATUS') {
                 try {
                     const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || '{}');
@@ -1689,6 +1842,12 @@ $modifierLabel = $modifierName !== ''
         } else if (match('slides.loop') && isPresentation) {
             e.preventDefault();
             document.getElementById('btnAutoplayLoop')?.click();
+        } else if (match('slides.audio_toggle')) {
+            const audioPlayBtn = document.getElementById('songAudioPlayer')?.closest('[data-hm-audio-player]')?.querySelector('.hm-audio-play-btn');
+            if (audioPlayBtn) {
+                e.preventDefault();
+                audioPlayBtn.click();
+            }
         } else if (match('slides.copy')) {
             e.preventDefault();
             document.getElementById('btnCopyCurrentSlide')?.click();
@@ -1870,6 +2029,9 @@ $modifierLabel = $modifierName !== ''
     });
 
     function clearExternalScreenIfThisSongLive() {
+        if (typeof stopProjectedVideo === 'function' && isVideoProjected) {
+            stopProjectedVideo(false);
+        }
         let isThisSongLive = false;
         try {
             const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
@@ -2333,13 +2495,11 @@ $modifierLabel = $modifierName !== ''
         projectorViewSection?.classList.toggle('d-none', isSimple);
 
         if (btnModeSimple) {
-            btnModeSimple.classList.toggle('btn-dark', isSimple);
-            btnModeSimple.classList.toggle('btn-outline-dark', !isSimple);
+            btnModeSimple.classList.toggle('active', isSimple);
             btnModeSimple.setAttribute('aria-pressed', isSimple ? 'true' : 'false');
         }
         if (btnModePresentation) {
-            btnModePresentation.classList.toggle('btn-dark', !isSimple);
-            btnModePresentation.classList.toggle('btn-outline-dark', isSimple);
+            btnModePresentation.classList.toggle('active', !isSimple);
             btnModePresentation.setAttribute('aria-pressed', !isSimple ? 'true' : 'false');
         }
 
@@ -2394,13 +2554,405 @@ $modifierLabel = $modifierName !== ''
         applySimpleFontSize();
     });
 
+    // --- Reproducción y proyección de video asociado a la canción ---
+    let isVideoProjected = false;
+    let isVideoPaused = false;
+    let selectedLocalVideoFile = null;
+    let localVideoPreviewUrl = '';
+    const songVideoModalEl = document.getElementById('songVideoModal');
+    const songVideoProjectedPanel = document.getElementById('songVideoProjectedPanel');
+    const songVideoProjectedIcon = document.getElementById('songVideoProjectedIcon');
+    const songVideoProjectedTitle = document.getElementById('songVideoProjectedTitle');
+    const songVideoPlayerWrap = document.getElementById('songVideoPlayerWrap');
+    const songVideoIframe = document.getElementById('songVideoIframe');
+    const songVideoEl = document.getElementById('songVideoEl');
+    const songVideoLocalBox = document.getElementById('songVideoLocalBox');
+    const songVideoLocalPathText = document.getElementById('songVideoLocalPathText');
+    const songVideoLocalFileInput = document.getElementById('songVideoLocalFileInput');
+    const btnCopyVideoPath = document.getElementById('btnCopyVideoPath');
+    const songVideoUnsupportedBox = document.getElementById('songVideoUnsupportedBox');
+    const btnOpenVideoExternalLink = document.getElementById('btnOpenVideoExternalLink');
+    const btnProjectVideoExternal = document.getElementById('btnProjectVideoExternal');
+    const btnFocusVideoExternal = document.getElementById('btnFocusVideoExternal');
+    const btnTogglePlayVideoExternal = document.getElementById('btnTogglePlayVideoExternal');
+    const btnStopVideoExternal = document.getElementById('btnStopVideoExternal');
+    const songVideoProjectedBadge = document.getElementById('songVideoProjectedBadge');
+    const btnOpenSongVideo = document.getElementById('btnOpenSongVideo');
+    const btnStageSongVideo = document.getElementById('btnStageSongVideo');
+
+    function parseVideoSource(rawUrl) {
+        const raw = String(rawUrl || '').trim();
+        if (!raw) return null;
+        if (/^https?:\/\//i.test(raw)) {
+            let ytId = '';
+            try {
+                const u = new URL(raw);
+                const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+                if (host === 'youtu.be') {
+                    ytId = u.pathname.replace(/^\//, '').split('/')[0];
+                } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+                    if (u.pathname === '/watch') {
+                        ytId = u.searchParams.get('v') || '';
+                    } else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/') || u.pathname.startsWith('/live/')) {
+                        ytId = u.pathname.split('/')[2] || '';
+                    }
+                }
+                if (ytId && /^[A-Za-z0-9_-]{6,20}$/.test(ytId)) {
+                    const originParam = /^https?:\/\//i.test(window.location.origin)
+                        ? `&origin=${encodeURIComponent(window.location.origin)}`
+                        : '';
+                    return {
+                        kind: 'youtube',
+                        mode: 'iframe',
+                        embedUrl: `https://www.youtube.com/embed/${ytId}?rel=0&autoplay=1&enablejsapi=1${originParam}`,
+                        previewEmbedUrl: `https://www.youtube.com/embed/${ytId}?rel=0`,
+                        openUrl: raw,
+                    };
+                }
+                if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+                    const m = u.pathname.match(/\/(?:video\/)?(\d+)/);
+                    if (m && m[1]) {
+                        return {
+                            kind: 'vimeo',
+                            mode: 'iframe',
+                            embedUrl: `https://player.vimeo.com/video/${m[1]}?autoplay=1&api=1`,
+                            previewEmbedUrl: `https://player.vimeo.com/video/${m[1]}`,
+                            openUrl: raw,
+                        };
+                    }
+                }
+                if (/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(u.pathname + u.search)) {
+                    return {
+                        kind: 'direct',
+                        mode: 'video',
+                        src: raw,
+                        openUrl: raw,
+                    };
+                }
+            } catch {}
+            return {
+                kind: 'external',
+                mode: null,
+                openUrl: raw,
+            };
+        }
+        return {
+            kind: 'local',
+            mode: 'video',
+            localPath: raw,
+        };
+    }
+
+    const parsedSongVideo = parseVideoSource(songMeta.video_url || '');
+
+    function updateProjectedVideoUi() {
+        if (songVideoProjectedBadge) {
+            songVideoProjectedBadge.className = isVideoPaused
+                ? 'badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-2' + (!isVideoProjected ? ' d-none' : '')
+                : 'badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle ms-2' + (!isVideoProjected ? ' d-none' : '');
+            songVideoProjectedBadge.innerHTML = isVideoPaused
+                ? '<i class="bi bi-pause-circle me-1"></i>En pausa'
+                : '<i class="bi bi-broadcast me-1"></i>Proyectando';
+        }
+        if (songVideoProjectedPanel) {
+            songVideoProjectedPanel.classList.toggle('d-none', !isVideoProjected);
+            if (songVideoProjectedIcon) {
+                songVideoProjectedIcon.className = isVideoPaused
+                    ? 'bi bi-pause-circle display-6 text-warning d-block mb-2'
+                    : 'bi bi-broadcast display-6 text-success d-block mb-2';
+            }
+            if (songVideoProjectedTitle) {
+                songVideoProjectedTitle.textContent = isVideoPaused
+                    ? 'Video en pausa en la pantalla externa'
+                    : 'Video proyectándose en la pantalla externa';
+            }
+        }
+        if (isVideoProjected) {
+            stopLocalVideoPreview();
+            songVideoPlayerWrap?.classList.add('d-none');
+            songVideoLocalBox?.classList.add('d-none');
+            songVideoUnsupportedBox?.classList.add('d-none');
+        }
+        btnFocusVideoExternal?.classList.toggle('d-none', !isVideoProjected);
+        if (btnTogglePlayVideoExternal) {
+            btnTogglePlayVideoExternal.classList.toggle('d-none', !isVideoProjected);
+            btnTogglePlayVideoExternal.innerHTML = isVideoPaused
+                ? '<i class="bi bi-play-fill me-1"></i><span>Reanudar</span>'
+                : '<i class="bi bi-pause-fill me-1"></i><span>Pausar</span>';
+        }
+        btnStopVideoExternal?.classList.toggle('d-none', !isVideoProjected);
+        const canProject = !isVideoProjected && Boolean(
+            parsedSongVideo && (
+                parsedSongVideo.mode === 'iframe'
+                || (parsedSongVideo.kind === 'direct' && parsedSongVideo.src)
+                || (parsedSongVideo.kind === 'local' && selectedLocalVideoFile)
+            )
+        );
+        btnProjectVideoExternal?.classList.toggle('d-none', !canProject);
+        if (btnOpenSongVideo) {
+            btnOpenSongVideo.classList.toggle('btn-primary', isVideoProjected);
+            btnOpenSongVideo.classList.toggle('btn-outline-primary', !isVideoProjected);
+        }
+        if (btnStageSongVideo) {
+            btnStageSongVideo.classList.toggle('hm-circle-btn-active', isVideoProjected);
+        }
+    }
+
+    function clearProjectedVideoStateOnly() {
+        if (!isVideoProjected) return;
+        isVideoProjected = false;
+        isVideoPaused = false;
+        try { localStorage.removeItem(EXT_VIDEO_STATE_KEY); } catch {}
+        updateProjectedVideoUi();
+    }
+
+    function stopProjectedVideo(notifyProjector = true) {
+        isVideoProjected = false;
+        isVideoPaused = false;
+        try { localStorage.removeItem(EXT_VIDEO_STATE_KEY); } catch {}
+        if (notifyProjector) {
+            const stopMsg = { type: 'EXTERNAL_VIDEO_STOP', timestamp: Date.now() };
+            try { syncChannel?.postMessage(stopMsg); } catch {}
+            try {
+                if (externalWindow && !externalWindow.closed) {
+                    if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                        externalWindow.hmReceiveProjectorMessage(stopMsg);
+                    } else {
+                        externalWindow.postMessage(stopMsg, window.location.origin);
+                    }
+                }
+            } catch {}
+        }
+        if (songVideoModalEl?.classList.contains('show')) {
+            renderSongVideoModalContent();
+        } else {
+            updateProjectedVideoUi();
+        }
+    }
+
+    function toggleProjectedVideoPlay() {
+        if (!isVideoProjected) return;
+        isVideoPaused = !isVideoPaused;
+        const ctrlMsg = {
+            type: 'EXTERNAL_VIDEO_CONTROL',
+            action: isVideoPaused ? 'pause' : 'play',
+            timestamp: Date.now(),
+        };
+        try { syncChannel?.postMessage(ctrlMsg); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(ctrlMsg);
+                } else {
+                    externalWindow.postMessage(ctrlMsg, window.location.origin);
+                }
+            }
+        } catch {}
+        updateProjectedVideoUi();
+    }
+
+    function stopLocalVideoPreview() {
+        if (songVideoEl) {
+            try { songVideoEl.pause(); } catch {}
+            songVideoEl.removeAttribute('src');
+            try { songVideoEl.load(); } catch {}
+            songVideoEl.classList.add('d-none');
+        }
+        if (songVideoIframe) {
+            songVideoIframe.src = 'about:blank';
+            songVideoIframe.classList.add('d-none');
+        }
+    }
+
+    function renderSongVideoModalContent() {
+        if (!parsedSongVideo) return;
+        stopLocalVideoPreview();
+        songVideoPlayerWrap?.classList.add('d-none');
+        songVideoLocalBox?.classList.add('d-none');
+        songVideoUnsupportedBox?.classList.add('d-none');
+        btnOpenVideoExternalLink?.classList.add('d-none');
+
+        if (parsedSongVideo.openUrl && btnOpenVideoExternalLink) {
+            btnOpenVideoExternalLink.href = parsedSongVideo.openUrl;
+            btnOpenVideoExternalLink.classList.remove('d-none');
+        }
+
+        if (isVideoProjected) {
+            updateProjectedVideoUi();
+            return;
+        }
+
+        if (parsedSongVideo.mode === 'iframe' && songVideoIframe) {
+            songVideoIframe.src = parsedSongVideo.previewEmbedUrl || parsedSongVideo.embedUrl;
+            songVideoIframe.classList.remove('d-none');
+            songVideoPlayerWrap?.classList.remove('d-none');
+        } else if (parsedSongVideo.kind === 'direct' && songVideoEl) {
+            songVideoEl.src = parsedSongVideo.src;
+            songVideoEl.classList.remove('d-none');
+            songVideoPlayerWrap?.classList.remove('d-none');
+        } else if (parsedSongVideo.kind === 'local') {
+            if (songVideoLocalPathText) songVideoLocalPathText.textContent = parsedSongVideo.localPath;
+            songVideoLocalBox?.classList.remove('d-none');
+            if (selectedLocalVideoFile && localVideoPreviewUrl && songVideoEl) {
+                songVideoEl.src = localVideoPreviewUrl;
+                songVideoEl.classList.remove('d-none');
+                songVideoPlayerWrap?.classList.remove('d-none');
+            }
+        } else {
+            songVideoUnsupportedBox?.classList.remove('d-none');
+        }
+
+        updateProjectedVideoUi();
+    }
+
+    function sendExternalVideoPayload(payload) {
+        if (payload.mode === 'iframe' || (payload.mode === 'video' && payload.src)) {
+            try {
+                localStorage.setItem(EXT_VIDEO_STATE_KEY, JSON.stringify({
+                    active: true,
+                    mode: payload.mode,
+                    provider: payload.provider || '',
+                    embedUrl: payload.embedUrl || '',
+                    src: payload.src || '',
+                    title: payload.title || songMeta.titulo,
+                    timestamp: payload.timestamp,
+                }));
+            } catch {}
+        } else {
+            try { localStorage.removeItem(EXT_VIDEO_STATE_KEY); } catch {}
+        }
+        try { syncChannel?.postMessage(payload); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(payload);
+                } else {
+                    externalWindow.postMessage(payload, window.location.origin);
+                }
+            }
+        } catch {}
+    }
+
+    function projectSongVideo() {
+        if (!parsedSongVideo) return;
+        try { document.getElementById('songAudioPlayer')?.pause(); } catch {}
+        const payload = {
+            type: 'EXTERNAL_VIDEO_PLAY',
+            timestamp: Date.now(),
+            title: songMeta.titulo,
+            mode: parsedSongVideo.mode,
+            provider: parsedSongVideo.kind,
+        };
+        if (parsedSongVideo.mode === 'iframe') {
+            payload.embedUrl = parsedSongVideo.embedUrl;
+        } else if (parsedSongVideo.kind === 'direct') {
+            payload.src = parsedSongVideo.src;
+        } else if (parsedSongVideo.kind === 'local') {
+            if (!selectedLocalVideoFile) {
+                window.hmToast?.('Selecciona primero el archivo de video local.', 'warning');
+                return;
+            }
+            payload.file = selectedLocalVideoFile;
+        } else {
+            return;
+        }
+
+        // Detiene la vista previa local para evitar doble audio
+        stopLocalVideoPreview();
+
+        if (!externalWindow || externalWindow.closed) {
+            if (!isExternalProjectorOpen()) {
+                externalWindow = window.open(
+                    PROJECTOR_URL,
+                    'himnario_proyector_externo',
+                    'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+                );
+                if (!externalWindow) {
+                    window.hmToast?.('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.', 'warning');
+                    return;
+                }
+                setTimeout(() => sendExternalVideoPayload(payload), 450);
+                setTimeout(() => sendExternalVideoPayload(payload), 1000);
+            }
+        }
+
+        sendExternalVideoPayload(payload);
+        isVideoProjected = true;
+        isVideoPaused = false;
+        updateProjectedVideoUi();
+    }
+
+    function openSongVideoModal() {
+        if (!songVideoModalEl || !parsedSongVideo) return;
+        renderSongVideoModalContent();
+        bootstrap.Modal.getOrCreateInstance(songVideoModalEl).show();
+    }
+
+    function focusExternalVideoWindow() {
+        if (externalWindow && !externalWindow.closed) {
+            externalWindow.focus();
+            return;
+        }
+        if (isExternalProjectorOpen()) {
+            const win = window.open('', 'himnario_proyector_externo');
+            if (win && !win.closed) {
+                externalWindow = win;
+                externalWindow.focus();
+                return;
+            }
+        }
+        projectSongVideo();
+    }
+
+    btnOpenSongVideo?.addEventListener('click', openSongVideoModal);
+    btnStageSongVideo?.addEventListener('click', openSongVideoModal);
+    btnProjectVideoExternal?.addEventListener('click', projectSongVideo);
+    btnFocusVideoExternal?.addEventListener('click', focusExternalVideoWindow);
+    btnTogglePlayVideoExternal?.addEventListener('click', toggleProjectedVideoPlay);
+    btnStopVideoExternal?.addEventListener('click', () => stopProjectedVideo(true));
+
+    btnCopyVideoPath?.addEventListener('click', async () => {
+        if (!parsedSongVideo?.localPath) return;
+        const ok = await copyToClipboard(parsedSongVideo.localPath);
+        if (!ok) return;
+        const orig = btnCopyVideoPath.innerHTML;
+        btnCopyVideoPath.innerHTML = '<i class="bi bi-check2 me-1 text-success"></i>¡Copiada!';
+        setTimeout(() => { btnCopyVideoPath.innerHTML = orig; }, 1600);
+    });
+
+    songVideoLocalFileInput?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+        if (!file) return;
+        if (localVideoPreviewUrl) {
+            try { URL.revokeObjectURL(localVideoPreviewUrl); } catch {}
+        }
+        selectedLocalVideoFile = file;
+        localVideoPreviewUrl = URL.createObjectURL(file);
+        if (songVideoEl) {
+            songVideoEl.src = localVideoPreviewUrl;
+            songVideoEl.classList.remove('d-none');
+            songVideoPlayerWrap?.classList.remove('d-none');
+        }
+        updateProjectedVideoUi();
+    });
+
+    songVideoModalEl?.addEventListener('hidden.bs.modal', () => {
+        stopLocalVideoPreview();
+    });
+
     window.addEventListener('beforeunload', () => {
         stopAutoplay();
         clearExternalScreenIfThisSongLive();
+        if (localVideoPreviewUrl) {
+            try { URL.revokeObjectURL(localVideoPreviewUrl); } catch {}
+        }
     });
     window.addEventListener('pagehide', () => {
         stopAutoplay();
         clearExternalScreenIfThisSongLive();
+        if (localVideoPreviewUrl) {
+            try { URL.revokeObjectURL(localVideoPreviewUrl); } catch {}
+        }
     });
 
     applySimpleFontSize();

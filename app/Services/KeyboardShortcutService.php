@@ -115,6 +115,16 @@ final class KeyboardShortcutService
                 'default_shift' => false,
                 'default_enabled' => true,
             ],
+            'slides.audio_toggle' => [
+                'scope' => 'slides',
+                'scope_label' => 'Visor de canciones',
+                'scope_icon' => 'bi-easel2',
+                'label' => 'Reproducir / Pausar audio',
+                'description' => 'Inicia o pausa el audio de referencia de la canción.',
+                'default_key' => 'R',
+                'default_shift' => false,
+                'default_enabled' => true,
+            ],
             'slides.copy' => [
                 'scope' => 'slides',
                 'scope_label' => 'Visor de canciones',

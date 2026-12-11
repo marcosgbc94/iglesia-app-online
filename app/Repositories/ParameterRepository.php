@@ -12,15 +12,35 @@ use Throwable;
 final class ParameterRepository
 {
     public const DEFAULTS = [
-        'MAX_CARACTERES_LINEA'    => ['45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)'],
+        'MAX_CARACTERES_LINEA'       => ['45', 'Máximo de caracteres permitidos por línea en cada diapositiva (0 = sin límite)'],
         'PROYECTOR_BG_COLOR'         => ['#0f172a', 'Color de fondo por defecto del proyector de diapositivas (hexadecimal)'],
         'PROYECTOR_TEXT_COLOR'       => ['#f8fafc', 'Color de texto por defecto del proyector de diapositivas (hexadecimal)'],
         'PROYECTOR_TEXT_TITLE_COLOR' => ['#fbbf24', 'Color de títulos y secciones por defecto del proyector de diapositivas (hexadecimal)'],
         'HIMNARIO_FONT_SIZE'         => ['68', 'Tamaño base de letra (px) en el visor local del Himnario'],
-        'BIBLIA_FONT_SIZE'        => ['52', 'Tamaño base de letra (px) en el visor local de Biblia'],
-        'BIBLIA_MAX_LECTURAS'     => ['10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'],
-        'PROYECTOR_FONT_SIZE'     => ['68', 'Tamaño base de letra (px) en el proyector (visor externo)'],
-        'PROYECTOR_SALVAPANTALLAS'=> ['salvapantallas.svg', 'Imagen o video corto para el salvapantallas del proyector externo (public/assets/img/ o subido)'],
+        'BIBLIA_FONT_SIZE'           => ['52', 'Tamaño base de letra (px) en el visor local de Biblia'],
+        'BIBLIA_MAX_LECTURAS'        => ['10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'],
+        'PROYECTOR_FONT_SIZE'        => ['68', 'Tamaño base de letra (px) en el proyector (visor externo)'],
+        'PROYECTOR_SALVAPANTALLAS'   => ['salvapantallas.svg', 'Imagen o video corto para el salvapantallas del proyector externo (public/assets/img/ o subido)'],
+        'AUDIO_MAX_MB'               => ['10', 'Tamaño máximo en MB permitido por archivo de audio en canciones'],
+        'AUDIO_CUOTA_MB'             => ['150', 'Espacio máximo total en MB para audios de canciones'],
+        'AUDIO_CUOTA_ARCHIVOS'       => ['40', 'Cantidad máxima de archivos de audio permitidos'],
+        'MEDIA_IMAGEN_MAX_MB'        => ['5', 'Tamaño máximo en MB para imágenes de fondo y salvapantallas'],
+        'MEDIA_VIDEO_MAX_MB'         => ['15', 'Tamaño máximo en MB para videos de fondo y salvapantallas'],
+        'HOSTING_CUOTA_MB'           => ['0', 'Capacidad total del hosting en MB (0 = detectar automáticamente del servidor; configura tu plan si el servidor no entrega la cuota real)'],
+    ];
+
+    public const PERSONAL_DEFAULTS_OVERRIDE = [
+        'AUDIO_CUOTA_MB'       => '50',
+        'AUDIO_CUOTA_ARCHIVOS' => '15',
+    ];
+
+    public const SUPER_ADMIN_ONLY_KEYS = [
+        'AUDIO_MAX_MB',
+        'AUDIO_CUOTA_MB',
+        'AUDIO_CUOTA_ARCHIVOS',
+        'MEDIA_IMAGEN_MAX_MB',
+        'MEDIA_VIDEO_MAX_MB',
+        'HOSTING_CUOTA_MB',
     ];
 
     private static bool $nullableChecked = false;
@@ -346,6 +366,38 @@ final class ParameterRepository
         return max(0, (int) trim($raw));
     }
 
+    public function getIntForScope(string $key, int $default, ?int $churchId, bool $isPersonalScope = false): int
+    {
+        try {
+            if ($isPersonalScope) {
+                $stmt = $this->db->prepare(
+                    'SELECT valor FROM parametro WHERE id_iglesia IS NULL AND clave = :clave AND activo = 1 AND vigencia = 1 LIMIT 1'
+                );
+                $stmt->execute(['clave' => $key]);
+                $raw = $stmt->fetchColumn();
+            } elseif ($churchId !== null && $churchId > 0) {
+                $stmt = $this->db->prepare(
+                    'SELECT valor FROM parametro WHERE id_iglesia = :church_id AND clave = :clave AND activo = 1 AND vigencia = 1 LIMIT 1'
+                );
+                $stmt->execute(['church_id' => $churchId, 'clave' => $key]);
+                $raw = $stmt->fetchColumn();
+            } else {
+                $stmt = $this->db->prepare(
+                    'SELECT valor FROM parametro WHERE clave = :clave AND activo = 1 AND vigencia = 1 ORDER BY id ASC LIMIT 1'
+                );
+                $stmt->execute(['clave' => $key]);
+                $raw = $stmt->fetchColumn();
+            }
+
+            if ($raw === false || !is_numeric(trim((string) $raw))) {
+                return $default;
+            }
+            return max(0, (int) trim((string) $raw));
+        } catch (Throwable) {
+            return $default;
+        }
+    }
+
     public function ensureDefault(string $key, string $defaultValue, string $description, ?int $churchId = null): void
     {
         $cid = $this->resolveReadChurchId($churchId);
@@ -400,10 +452,11 @@ final class ParameterRepository
             foreach (self::DEFAULTS as $key => [$val, $desc]) {
                 $checkStmt->execute(['clave' => $key]);
                 if ($checkStmt->fetchColumn() === false) {
+                    $personalVal = self::PERSONAL_DEFAULTS_OVERRIDE[$key] ?? $val;
                     $insertStmt->execute([
                         'uuid'        => \App\Core\Uuid::v4(),
                         'clave'       => $key,
-                        'valor'       => $val,
+                        'valor'       => $personalVal,
                         'descripcion' => $desc,
                     ]);
                 }

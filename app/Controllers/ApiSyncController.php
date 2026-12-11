@@ -9,9 +9,12 @@ use App\Core\Controller;
 use App\Core\Database;
 use App\Core\Logger;
 use App\Core\Uuid;
+use App\Repositories\SongRepository;
 use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use App\Services\ProjectorMediaService;
+use App\Services\SongAudioService;
+use App\Services\SongService;
 use PDO;
 use Throwable;
 
@@ -126,6 +129,7 @@ final class ApiSyncController extends Controller
         $isPersonal    = strtoupper((string) ($activeProfile['rol_ambito'] ?? '')) === 'PERSONAL';
         $targetChurch  = $isPersonal ? null : (int) ($activeProfile['id_iglesia'] ?? 0);
         $db            = Database::getConnection();
+        SongRepository::ensureStatusColumns($db);
         $serverTime    = date('Y-m-d H:i:s');
 
         // 1. Catálogos globales: tipo_cancion, tono, biblia
@@ -167,7 +171,7 @@ final class ApiSyncController extends Controller
         $songs = $this->fetchScopedRows(
             $db,
             'cancion',
-            'id, uuid, id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero, obs, contenido, version, vistas, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia, editable, eliminable, borrador, visible',
+            'id, uuid, id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero, obs, video_url, audio_path, audio_size, audio_sha256, contenido, version, vistas, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia, editable, eliminable, borrador, visible',
             $isPersonal,
             $targetChurch,
             $userId,
@@ -280,6 +284,7 @@ final class ApiSyncController extends Controller
             'parameters'      => $parameters,
             'bible_favorites' => $bibleFavorites,
             'media'           => $media,
+            'audio_quota'     => SongAudioService::getScopeUsage($targetChurch, $isPersonal ? $userId : null),
         ]);
     }
 
@@ -309,6 +314,7 @@ final class ApiSyncController extends Controller
 
         $targetChurch = $isPersonal ? null : (int) ($activeProfile['id_iglesia'] ?? 0);
         $db           = Database::getConnection();
+        SongRepository::ensureStatusColumns($db);
         $applied      = ['authors' => 0, 'tags' => 0, 'songs' => 0, 'bible_favorites' => 0];
         $conflicts    = [];
 
@@ -406,7 +412,7 @@ final class ApiSyncController extends Controller
                     $st = $db->prepare(
                         'UPDATE cancion
                          SET id_tipo_cancion = :tipo, id_tono = :tono, titulo = :titulo, pagina = :pagina, numero = :numero,
-                             obs = :obs, contenido = :contenido, borrador = :borrador, visible = :visible,
+                             obs = :obs, video_url = :video_url, contenido = :contenido, borrador = :borrador, visible = :visible,
                              vigencia = :vigencia, activo = :activo, version = version + 1, fecha_mod = NOW(), usuario_mod = :umod
                          WHERE id = :id'
                     );
@@ -417,6 +423,7 @@ final class ApiSyncController extends Controller
                         'pagina'    => isset($item['pagina']) && $item['pagina'] !== '' ? (int) $item['pagina'] : null,
                         'numero'    => isset($item['numero']) && $item['numero'] !== '' ? (int) $item['numero'] : null,
                         'obs'       => isset($item['obs']) ? mb_substr((string) $item['obs'], 0, 200, 'UTF-8') : null,
+                        'video_url' => array_key_exists('video_url', $item) ? SongService::normalizeVideoUrl((string) ($item['video_url'] ?? ''), false) : ($existing['video_url'] ?? null),
                         'contenido' => (string) ($item['contenido'] ?? ''),
                         'borrador'  => !empty($item['borrador']) ? 1 : 0,
                         'visible'   => isset($item['visible']) ? (int) (bool) $item['visible'] : 1,
@@ -431,8 +438,8 @@ final class ApiSyncController extends Controller
                         $code = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
                     }
                     $st = $db->prepare(
-                        'INSERT INTO cancion (uuid, id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero, obs, contenido, version, fecha_cre, usuario_cre, fecha_mod, activo, vigencia, editable, eliminable, borrador, visible)
-                         VALUES (:uuid, :cid, :tipo, :tono, :codigo, :titulo, :pagina, :numero, :obs, :contenido, 1, NOW(), :ucre, NOW(), 1, 1, 1, 0, :borrador, :visible)'
+                        'INSERT INTO cancion (uuid, id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero, obs, video_url, contenido, version, fecha_cre, usuario_cre, fecha_mod, activo, vigencia, editable, eliminable, borrador, visible)
+                         VALUES (:uuid, :cid, :tipo, :tono, :codigo, :titulo, :pagina, :numero, :obs, :video_url, :contenido, 1, NOW(), :ucre, NOW(), 1, 1, 1, 0, :borrador, :visible)'
                     );
                     $st->execute([
                         'uuid'      => $uuid,
@@ -444,6 +451,7 @@ final class ApiSyncController extends Controller
                         'pagina'    => isset($item['pagina']) && $item['pagina'] !== '' ? (int) $item['pagina'] : null,
                         'numero'    => isset($item['numero']) && $item['numero'] !== '' ? (int) $item['numero'] : null,
                         'obs'       => isset($item['obs']) ? mb_substr((string) $item['obs'], 0, 200, 'UTF-8') : null,
+                        'video_url' => SongService::normalizeVideoUrl((string) ($item['video_url'] ?? ''), false),
                         'contenido' => (string) ($item['contenido'] ?? ''),
                         'ucre'      => $userId,
                         'borrador'  => !empty($item['borrador']) ? 1 : 0,
@@ -540,6 +548,200 @@ final class ApiSyncController extends Controller
         header('Cache-Control: private, max-age=86400');
         readfile($file);
         exit;
+    }
+
+    /**
+     * GET /api/v1/songs/{uuid}/audio
+     * Descarga el archivo de audio asociado a una canción para uso offline.
+     */
+    public function downloadSongAudio(string $uuid): void
+    {
+        [$user, $profiles] = $this->authenticate();
+        $userId   = (int) $user['id'];
+        $cleanUid = strtolower(trim($uuid));
+        if (!Uuid::isValid($cleanUid)) {
+            $this->json(['ok' => false, 'error' => 'UUID de canción inválido.'], 422);
+        }
+
+        $db = Database::getConnection();
+        SongRepository::ensureStatusColumns($db);
+        $song = $this->findByUuid($db, 'cancion', $cleanUid);
+        if ($song === null || (int) ($song['vigencia'] ?? 0) !== 1) {
+            $this->json(['ok' => false, 'error' => 'Canción no encontrada.'], 404);
+        }
+
+        $profile = $this->resolveProfileForSong($profiles, $song, $userId, false);
+        if ($profile === null) {
+            $this->json(['ok' => false, 'error' => 'Sin permiso para acceder al audio de esta canción.'], 403);
+        }
+
+        $relPath  = trim((string) ($song['audio_path'] ?? ''));
+        $diskPath = SongAudioService::resolveDiskPath($relPath);
+        if ($diskPath === null || !is_file($diskPath)) {
+            $this->json(['ok' => false, 'error' => 'La canción no tiene audio disponible.'], 404);
+        }
+
+        $sha256 = trim((string) ($song['audio_sha256'] ?? ''));
+        if ($sha256 === '') {
+            $sha256 = (string) (@hash_file('sha256', $diskPath) ?: '');
+        }
+
+        $ifNoneMatch = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''), " \"\t");
+        if ($sha256 !== '' && $ifNoneMatch !== '' && hash_equals($sha256, $ifNoneMatch)) {
+            http_response_code(304);
+            exit;
+        }
+
+        $size = (int) (@filesize($diskPath) ?: 0);
+        header('Content-Type: ' . SongAudioService::mimeTypeForPath($relPath));
+        if ($size > 0) {
+            header('Content-Length: ' . $size);
+        }
+        if ($sha256 !== '') {
+            header('ETag: "' . $sha256 . '"');
+            header('X-Audio-Sha256: ' . $sha256);
+        }
+        header('Cache-Control: private, max-age=86400');
+        readfile($diskPath);
+        exit;
+    }
+
+    /**
+     * POST /api/v1/songs/{uuid}/audio (multipart/form-data: campo audio_file o file)
+     * Sube o reemplaza el audio de una canción desde un cliente externo/offline.
+     */
+    public function uploadSongAudio(string $uuid): void
+    {
+        [$user, $profiles] = $this->authenticate();
+        $userId   = (int) $user['id'];
+        $cleanUid = strtolower(trim($uuid));
+        if (!Uuid::isValid($cleanUid)) {
+            $this->json(['ok' => false, 'error' => 'UUID de canción inválido.'], 422);
+        }
+
+        $db = Database::getConnection();
+        SongRepository::ensureStatusColumns($db);
+        $song = $this->findByUuid($db, 'cancion', $cleanUid);
+        if ($song === null || (int) ($song['vigencia'] ?? 0) !== 1) {
+            $this->json(['ok' => false, 'error' => 'Canción no encontrada.'], 404);
+        }
+
+        $profile = $this->resolveProfileForSong($profiles, $song, $userId, true);
+        if ($profile === null) {
+            $this->json(['ok' => false, 'error' => 'No tienes permisos de escritura sobre esta canción.'], 403);
+        }
+
+        $file = $_FILES['audio_file'] ?? $_FILES['file'] ?? [];
+        if (!is_array($file) || empty($file)) {
+            $this->json(['ok' => false, 'error' => 'Debes adjuntar el archivo en el campo audio_file.'], 422);
+        }
+
+        $songId          = (int) $song['id'];
+        $churchId        = $song['id_iglesia'] !== null ? (int) $song['id_iglesia'] : null;
+        $personalOwnerId = $churchId === null ? (int) ($song['usuario_cre'] ?? $userId) : null;
+        $prevPath        = trim((string) ($song['audio_path'] ?? '')) ?: null;
+        $isSuper         = strtoupper((string) ($profile['rol_ambito'] ?? '')) === 'GLOBAL';
+
+        try {
+            $meta = SongAudioService::uploadForSong($file, $songId, $churchId, $personalOwnerId, $prevPath, $isSuper);
+            (new SongRepository())->updateAudioMetadata($songId, $meta['audio_path'], $meta['audio_size'], $meta['audio_sha256'], $userId);
+            (new UserRepository())->incrementChanges($userId);
+
+            Logger::info('API v1 audio subido para canción', [
+                'id_cancion' => $songId,
+                'uuid'       => $cleanUid,
+                'audio_size' => $meta['audio_size'],
+                'usuario_id' => $userId,
+            ]);
+
+            $this->json([
+                'ok'           => true,
+                'uuid'         => $cleanUid,
+                'audio_path'   => $meta['audio_path'],
+                'audio_size'   => $meta['audio_size'],
+                'audio_sha256' => $meta['audio_sha256'],
+                'quota'        => SongAudioService::getScopeUsage($churchId, $personalOwnerId),
+            ]);
+        } catch (\RuntimeException $e) {
+            $this->json(['ok' => false, 'error' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * POST /api/v1/songs/{uuid}/audio/delete
+     * Elimina el audio asociado a una canción.
+     */
+    public function deleteSongAudio(string $uuid): void
+    {
+        [$user, $profiles] = $this->authenticate();
+        $userId   = (int) $user['id'];
+        $cleanUid = strtolower(trim($uuid));
+        if (!Uuid::isValid($cleanUid)) {
+            $this->json(['ok' => false, 'error' => 'UUID de canción inválido.'], 422);
+        }
+
+        $db = Database::getConnection();
+        SongRepository::ensureStatusColumns($db);
+        $song = $this->findByUuid($db, 'cancion', $cleanUid);
+        if ($song === null || (int) ($song['vigencia'] ?? 0) !== 1) {
+            $this->json(['ok' => false, 'error' => 'Canción no encontrada.'], 404);
+        }
+
+        $profile = $this->resolveProfileForSong($profiles, $song, $userId, true);
+        if ($profile === null) {
+            $this->json(['ok' => false, 'error' => 'No tienes permisos de escritura sobre esta canción.'], 403);
+        }
+
+        $songId          = (int) $song['id'];
+        $churchId        = $song['id_iglesia'] !== null ? (int) $song['id_iglesia'] : null;
+        $personalOwnerId = $churchId === null ? (int) ($song['usuario_cre'] ?? $userId) : null;
+
+        if (!empty($song['audio_path'])) {
+            SongAudioService::deleteFile((string) $song['audio_path']);
+            (new SongRepository())->updateAudioMetadata($songId, null, null, null, $userId);
+            (new UserRepository())->incrementChanges($userId);
+
+            Logger::info('API v1 audio eliminado de canción', [
+                'id_cancion' => $songId,
+                'uuid'       => $cleanUid,
+                'usuario_id' => $userId,
+            ]);
+        }
+
+        $this->json([
+            'ok'    => true,
+            'uuid'  => $cleanUid,
+            'quota' => SongAudioService::getScopeUsage($churchId, $personalOwnerId),
+        ]);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $profiles
+     * @param array<string, mixed> $song
+     * @return array<string, mixed>|null
+     */
+    private function resolveProfileForSong(array $profiles, array $song, int $userId, bool $requireWrite): ?array
+    {
+        $isPersonalSong = $song['id_iglesia'] === null;
+        $songChurchId   = $isPersonalSong ? null : (int) $song['id_iglesia'];
+
+        foreach ($profiles as $p) {
+            $ambito   = strtoupper((string) ($p['rol_ambito'] ?? 'IGLESIA'));
+            $roleName = (string) ($p['rol_nombre'] ?? '');
+
+            if ($ambito === 'GLOBAL') {
+                return $p;
+            }
+            if ($isPersonalSong && $ambito === 'PERSONAL' && (int) ($song['usuario_cre'] ?? 0) === $userId) {
+                return $p;
+            }
+            if (!$isPersonalSong && $ambito === 'IGLESIA' && (int) ($p['id_iglesia'] ?? 0) === $songChurchId) {
+                if (!$requireWrite || in_array($roleName, ['Administrador', 'Editor'], true)) {
+                    return $p;
+                }
+            }
+        }
+        return null;
     }
 
     /**
