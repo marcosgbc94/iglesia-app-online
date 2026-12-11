@@ -11,6 +11,7 @@ DROP TABLE IF EXISTS `tono`;
 DROP TABLE IF EXISTS `autor`;
 DROP TABLE IF EXISTS `tipo_cancion`;
 DROP TABLE IF EXISTS `biblia`;
+DROP TABLE IF EXISTS `idioma`;
 DROP TABLE IF EXISTS `parametro`;
 DROP TABLE IF EXISTS `usuario_perfil`;
 DROP TABLE IF EXISTS `iglesia`;
@@ -35,6 +36,7 @@ CREATE TABLE `rol` (
 -- --------------------------------------------------------
 CREATE TABLE `usuario` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_rol` INT DEFAULT NULL,
   `usuario` VARCHAR(32) NOT NULL,
   `clave` TEXT NOT NULL,
@@ -52,6 +54,7 @@ CREATE TABLE `usuario` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_usuario_uuid` (`uuid`),
   KEY `fk_usuario_rol` (`id_rol`),
   KEY `fk_usuario_cre` (`usuario_cre`),
   KEY `fk_usuario_mod` (`usuario_mod`),
@@ -65,6 +68,7 @@ CREATE TABLE `usuario` (
 -- --------------------------------------------------------
 CREATE TABLE `iglesia` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `nombre` VARCHAR(160) NOT NULL,
   `direccion` VARCHAR(200) DEFAULT NULL,
   `pastor` VARCHAR(160) DEFAULT NULL,
@@ -76,6 +80,7 @@ CREATE TABLE `iglesia` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_iglesia_uuid` (`uuid`),
   KEY `fk_iglesia_usuario_cre` (`usuario_cre`),
   KEY `fk_iglesia_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_iglesia_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -114,6 +119,7 @@ CREATE TABLE `usuario_perfil` (
 -- --------------------------------------------------------
 CREATE TABLE `tipo_cancion` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `nombre` VARCHAR(64) NOT NULL,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
@@ -122,6 +128,7 @@ CREATE TABLE `tipo_cancion` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tipo_cancion_uuid` (`uuid`),
   KEY `fk_tipo_cancion_usuario_cre` (`usuario_cre`),
   KEY `fk_tipo_cancion_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_tipo_cancion_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -129,10 +136,33 @@ CREATE TABLE `tipo_cancion` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
+-- 5b. Tabla: idioma (Global)
+-- --------------------------------------------------------
+CREATE TABLE `idioma` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
+  `nombre` VARCHAR(64) NOT NULL,
+  `fecha_cre` DATETIME DEFAULT NULL,
+  `usuario_cre` INT DEFAULT NULL,
+  `fecha_mod` DATETIME DEFAULT NULL,
+  `usuario_mod` INT DEFAULT NULL,
+  `activo` BOOLEAN NOT NULL DEFAULT TRUE,
+  `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_idioma_uuid` (`uuid`),
+  KEY `idx_idioma_nombre` (`nombre`),
+  KEY `fk_idioma_usuario_cre` (`usuario_cre`),
+  KEY `fk_idioma_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_idioma_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_idioma_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
 -- 6. Tabla: autor (Por Iglesia o Espacio Personal cuando id_iglesia IS NULL)
 -- --------------------------------------------------------
 CREATE TABLE `autor` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_iglesia` INT DEFAULT NULL,
   `nombre` VARCHAR(200) NOT NULL,
   `obs` VARCHAR(200) DEFAULT NULL,
@@ -143,6 +173,7 @@ CREATE TABLE `autor` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_autor_uuid` (`uuid`),
   KEY `fk_autor_iglesia` (`id_iglesia`),
   KEY `fk_autor_usuario_cre` (`usuario_cre`),
   KEY `fk_autor_usuario_mod` (`usuario_mod`),
@@ -176,9 +207,11 @@ CREATE TABLE `tono` (
 -- --------------------------------------------------------
 CREATE TABLE `cancion` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_iglesia` INT DEFAULT NULL,
   `id_tipo_cancion` INT NOT NULL,
   `id_tono` INT DEFAULT NULL,
+  `id_idioma` INT DEFAULT NULL,
   `codigo` VARCHAR(5) NOT NULL,
   `titulo` VARCHAR(200) NOT NULL,
   `pagina` INT DEFAULT NULL,
@@ -198,15 +231,18 @@ CREATE TABLE `cancion` (
   `borrador` BOOLEAN NOT NULL DEFAULT FALSE,
   `visible` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cancion_uuid` (`uuid`),
   UNIQUE KEY `uk_cancion_iglesia_codigo` (`id_iglesia`, `codigo`),
   KEY `fk_cancion_iglesia` (`id_iglesia`),
   KEY `fk_cancion_tipo` (`id_tipo_cancion`),
   KEY `fk_cancion_tono` (`id_tono`),
+  KEY `idx_cancion_idioma` (`id_idioma`),
   KEY `fk_cancion_usuario_cre` (`usuario_cre`),
   KEY `fk_cancion_usuario_mod` (`usuario_mod`),
   CONSTRAINT `fk_cancion_iglesia` FOREIGN KEY (`id_iglesia`) REFERENCES `iglesia` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_tipo` FOREIGN KEY (`id_tipo_cancion`) REFERENCES `tipo_cancion` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_tono` FOREIGN KEY (`id_tono`) REFERENCES `tono` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_cancion_idioma` FOREIGN KEY (`id_idioma`) REFERENCES `idioma` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cancion_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -240,6 +276,7 @@ CREATE TABLE `autor_cancion` (
 -- --------------------------------------------------------
 CREATE TABLE `cancion_mix` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_cancion_mix` INT NOT NULL,
   `id_cancion` INT DEFAULT NULL,
   `titulo_custom` VARCHAR(200) DEFAULT NULL,
@@ -252,6 +289,7 @@ CREATE TABLE `cancion_mix` (
   `activo` TINYINT NOT NULL DEFAULT 1,
   `vigencia` TINYINT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cancion_mix_uuid` (`uuid`),
   KEY `fk_mix_cancion_mix` (`id_cancion_mix`),
   KEY `fk_mix_cancion` (`id_cancion`),
   KEY `fk_mix_u_cre` (`usuario_cre`),
@@ -267,6 +305,7 @@ CREATE TABLE `cancion_mix` (
 -- --------------------------------------------------------
 CREATE TABLE `parametro` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_iglesia` INT DEFAULT NULL,
   `clave` VARCHAR(64) NOT NULL,
   `valor` VARCHAR(255) NOT NULL,
@@ -278,6 +317,7 @@ CREATE TABLE `parametro` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_parametro_uuid` (`uuid`),
   UNIQUE KEY `uk_parametro_iglesia_clave` (`id_iglesia`, `clave`),
   KEY `fk_parametro_iglesia` (`id_iglesia`),
   KEY `fk_parametro_usuario_cre` (`usuario_cre`),
@@ -292,8 +332,10 @@ CREATE TABLE `parametro` (
 -- --------------------------------------------------------
 CREATE TABLE `biblia` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `codigo` VARCHAR(32) NOT NULL UNIQUE,
   `nombre` VARCHAR(128) NOT NULL,
+  `id_idioma` INT DEFAULT NULL,
   `archivo` VARCHAR(128) NOT NULL,
   `fecha_cre` DATETIME DEFAULT NULL,
   `usuario_cre` INT DEFAULT NULL,
@@ -302,8 +344,11 @@ CREATE TABLE `biblia` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_biblia_uuid` (`uuid`),
+  KEY `idx_biblia_idioma` (`id_idioma`),
   KEY `fk_biblia_usuario_cre` (`usuario_cre`),
   KEY `fk_biblia_usuario_mod` (`usuario_mod`),
+  CONSTRAINT `fk_biblia_idioma` FOREIGN KEY (`id_idioma`) REFERENCES `idioma` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_biblia_usuario_cre` FOREIGN KEY (`usuario_cre`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_biblia_usuario_mod` FOREIGN KEY (`usuario_mod`) REFERENCES `usuario` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -338,6 +383,7 @@ CREATE TABLE `cancion_favorito` (
 -- --------------------------------------------------------
 CREATE TABLE `tag` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_iglesia` INT DEFAULT NULL,
   `nombre` VARCHAR(64) NOT NULL,
   `color` VARCHAR(20) NOT NULL DEFAULT 'primary',
@@ -348,6 +394,7 @@ CREATE TABLE `tag` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tag_uuid` (`uuid`),
   KEY `fk_tag_iglesia` (`id_iglesia`),
   KEY `fk_tag_usuario_cre` (`usuario_cre`),
   KEY `fk_tag_usuario_mod` (`usuario_mod`),
@@ -385,6 +432,7 @@ CREATE TABLE `cancion_tag` (
 -- --------------------------------------------------------
 CREATE TABLE `biblia_favorito` (
   `id` INT NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) DEFAULT NULL,
   `id_usuario` INT NOT NULL,
   `biblia_codigo` VARCHAR(32) NOT NULL,
   `libro_index` SMALLINT NOT NULL,
@@ -401,6 +449,7 @@ CREATE TABLE `biblia_favorito` (
   `activo` BOOLEAN NOT NULL DEFAULT TRUE,
   `vigencia` BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_biblia_favorito_uuid` (`uuid`),
   UNIQUE KEY `uk_biblia_fav_usuario_verso` (`id_usuario`, `biblia_codigo`, `libro_index`, `capitulo_index`, `versiculo_index`),
   KEY `fk_biblia_fav_usuario` (`id_usuario`),
   KEY `fk_biblia_fav_u_cre` (`usuario_cre`),

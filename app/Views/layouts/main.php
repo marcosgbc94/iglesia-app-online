@@ -86,6 +86,11 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                             <i class="bi bi-tags me-1"></i>Tipos
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link <?= $isNavActive('/languages') ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/languages', ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-translate me-1"></i>Idiomas
+                        </a>
+                    </li>
                 <?php endif; ?>
 
                 <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
@@ -99,9 +104,17 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
             <div class="d-flex flex-nowrap align-items-center justify-content-between justify-content-xl-end gap-2 pt-2 pt-xl-0 mt-2 mt-xl-0 flex-shrink-0">
                 <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+                    <button type="button" id="btnOpenShortcutsGuide"
+                            class="hm-back-btn flex-shrink-0 d-none d-lg-inline-flex"
+                            data-bs-toggle="modal"
+                            data-bs-target="#hmShortcutsGuideModal"
+                            title="Atajos de teclado (?)"
+                            aria-label="Ver atajos de teclado">
+                        <i class="bi bi-keyboard"></i>
+                    </button>
                     <div class="dropdown flex-shrink-0">
                         <button type="button" id="hmThemeDropdownBtn"
-                                class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center hm-theme-btn"
+                                class="hm-back-btn flex-shrink-0"
                                 data-bs-toggle="dropdown" aria-expanded="false"
                                 title="Cambiar tema (Claro / Oscuro / Sistema)" aria-label="Cambiar tema">
                             <i id="hmThemeIcon" class="bi bi-circle-half"></i>
@@ -131,7 +144,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     <?php if (!\App\Core\Auth::isSuperAdmin()): ?>
                         <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>"
                            <?= !$isNavActive('/biblia') ? 'target="himnario_biblia_tab"' : '' ?>
-                           class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= $isNavActive('/biblia') ? 'active' : '' ?>"
+                           class="hm-back-btn flex-shrink-0 <?= $isNavActive('/biblia') ? 'active' : '' ?>"
                            title="Biblia" aria-label="Biblia">
                             <img src="<?= htmlspecialchars($baseUrl . '/bible-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Biblia" width="18" height="18" style="object-fit: contain;">
                         </a>
@@ -145,7 +158,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 
                     <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
                         <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>"
-                           class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 hm-theme-btn <?= ($isNavActive('/configuraciones') || $isNavActive('/users')) ? 'active' : '' ?>"
+                           class="hm-back-btn flex-shrink-0 <?= ($isNavActive('/configuraciones') || $isNavActive('/users')) ? 'active' : '' ?>"
                            title="Configuraciones" aria-label="Configuraciones">
                             <i class="bi bi-gear"></i>
                         </a>
@@ -174,47 +187,70 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                                 <i class="bi <?= $pillIcon ?> flex-shrink-0"></i>
                                 <span class="text-truncate"><?= htmlspecialchars($roleShortLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 250px;">
-                                <li class="px-3 py-2 border-bottom">
-                                    <div class="small fw-semibold text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
-                                    <div class="text-muted text-truncate" style="font-size: 0.75rem;">
-                                        <?= htmlspecialchars($contextLabel, ENT_QUOTES, 'UTF-8') ?>
+                            <?php
+                            $nameParts = preg_split('/\s+/', trim($fullName)) ?: [];
+                            $avatarInitials = '';
+                            foreach (array_slice($nameParts, 0, 2) as $np) {
+                                if ($np !== '') {
+                                    $avatarInitials .= mb_strtoupper(mb_substr($np, 0, 1, 'UTF-8'), 'UTF-8');
+                                }
+                            }
+                            if ($avatarInitials === '') {
+                                $avatarInitials = 'U';
+                            }
+                            ?>
+                            <ul class="dropdown-menu dropdown-menu-end hm-profile-dropdown">
+                                <li class="hm-profile-dd-head">
+                                    <span class="hm-profile-avatar" aria-hidden="true"><?= htmlspecialchars($avatarInitials, ENT_QUOTES, 'UTF-8') ?></span>
+                                    <div class="min-w-0 flex-grow-1">
+                                        <div class="hm-profile-dd-name text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="hm-profile-dd-context text-truncate"><?= htmlspecialchars($contextLabel, ENT_QUOTES, 'UTF-8') ?></div>
                                     </div>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item small py-2" href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>">
-                                        <i class="bi bi-person-gear me-2"></i>Mi Cuenta
+                                    <a class="dropdown-item hm-profile-account-link" href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>">
+                                        <span class="d-inline-flex align-items-center gap-2">
+                                            <i class="bi bi-person-gear text-muted"></i>
+                                            <span>Mi Cuenta</span>
+                                        </span>
+                                        <i class="bi bi-chevron-right hm-profile-account-chevron" aria-hidden="true"></i>
                                     </a>
                                 </li>
-                                <li><hr class="dropdown-divider my-1"></li>
-                                <li class="dropdown-header small py-1">Cambiar perfil</li>
-                                <?php foreach ($userProfilesList as $up): ?>
-                                    <?php
-                                    $upScope    = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA'));
-                                    $upGlobal   = $upScope === 'GLOBAL';
-                                    $upPersonal = $upScope === 'PERSONAL';
-                                    $upCurrent  = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
-                                    $upTitle    = $upGlobal ? 'Sistema Global' : ($upPersonal ? 'Mi Espacio Personal' : (string) ($up['iglesia_nombre'] ?? 'Iglesia'));
-                                    $upIcon     = $upGlobal ? 'bi-shield-lock-fill' : ($upPersonal ? 'bi-person-fill' : 'bi-building');
-                                    ?>
-                                    <li>
+                                <li><hr class="dropdown-divider my-2"></li>
+                                <li class="hm-profile-dd-section">
+                                    <span>Cambiar perfil</span>
+                                    <span class="badge hm-badge-count"><?= count($userProfilesList) ?></span>
+                                </li>
+                                <li class="hm-profile-options-list">
+                                    <?php foreach ($userProfilesList as $up): ?>
+                                        <?php
+                                        $upScope    = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA'));
+                                        $upGlobal   = $upScope === 'GLOBAL';
+                                        $upPersonal = $upScope === 'PERSONAL';
+                                        $upCurrent  = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
+                                        $upTitle    = $upGlobal ? 'Sistema Global' : ($upPersonal ? 'Mi Espacio Personal' : (string) ($up['iglesia_nombre'] ?? 'Iglesia'));
+                                        $upIcon     = $upGlobal ? 'bi-shield-lock-fill' : ($upPersonal ? 'bi-person-fill' : 'bi-buildings');
+                                        $upTone     = $upGlobal ? 'is-global' : ($upPersonal ? 'is-personal' : 'is-church');
+                                        ?>
                                         <form action="<?= htmlspecialchars($baseUrl . '/switch-profile', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0">
                                             <?= \App\Core\Csrf::field() ?>
                                             <input type="hidden" name="profile_id" value="<?= (int) $up['id'] ?>">
                                             <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
-                                            <button type="submit" class="dropdown-item small py-2 d-flex align-items-center justify-content-between gap-2 <?= $upCurrent ? 'active' : '' ?>">
-                                                <span class="min-w-0 text-truncate">
-                                                    <i class="bi <?= $upIcon ?> me-1"></i>
-                                                    <span class="fw-semibold"><?= htmlspecialchars((string) $up['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                                                    <span class="d-block opacity-75 text-truncate" style="font-size: 0.72rem;"><?= htmlspecialchars($upTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                                            <button type="submit" class="dropdown-item hm-profile-option <?= $upCurrent ? 'is-active' : '' ?>">
+                                                <span class="hm-profile-option-icon <?= $upTone ?>" aria-hidden="true">
+                                                    <i class="bi <?= $upIcon ?>"></i>
+                                                </span>
+                                                <span class="hm-profile-option-body min-w-0">
+                                                    <span class="hm-profile-option-role text-truncate"><?= htmlspecialchars((string) $up['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <span class="hm-profile-option-place text-truncate"><?= htmlspecialchars($upTitle, ENT_QUOTES, 'UTF-8') ?></span>
                                                 </span>
                                                 <?php if ($upCurrent): ?>
-                                                    <i class="bi bi-check2 flex-shrink-0"></i>
+                                                    <i class="bi bi-check-circle-fill hm-profile-option-check flex-shrink-0" aria-label="Perfil activo"></i>
                                                 <?php endif; ?>
                                             </button>
                                         </form>
-                                    </li>
-                                <?php endforeach; ?>
+                                    <?php endforeach; ?>
+                                </li>
                             </ul>
                         </div>
                     <?php else: ?>
@@ -263,19 +299,22 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentUri, ENT_QUOTES, 'UTF-8') ?>">
                 <label for="hmSuperChurchScope" class="visually-hidden">Filtrar ámbito</label>
-                <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" style="min-width: 220px;" onchange="this.form.submit()">
-                    <option value="0" <?= $superScopeMode === 'all' ? 'selected' : '' ?>>Todos (Global)</option>
-                    <option value="personal" <?= $superScopeMode === 'personal' ? 'selected' : '' ?>>Espacios Personales</option>
-                    <?php if (!empty($scopeChurches)): ?>
-                        <optgroup label="Iglesias">
-                            <?php foreach ($scopeChurches as $sc): ?>
-                                <option value="<?= (int) $sc['id'] ?>" <?= ($superScopeMode === 'church' && $selectedScopeChurchId === (int) $sc['id']) ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars((string) $sc['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </optgroup>
-                    <?php endif; ?>
-                </select>
+                <div class="hm-church-select" style="min-width: 230px; width: auto;">
+                    <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
+                    <select id="hmSuperChurchScope" name="church_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="0" <?= $superScopeMode === 'all' ? 'selected' : '' ?>>Todos (Global)</option>
+                        <option value="personal" <?= $superScopeMode === 'personal' ? 'selected' : '' ?>>Espacios Personales</option>
+                        <?php if (!empty($scopeChurches)): ?>
+                            <optgroup label="Iglesias">
+                                <?php foreach ($scopeChurches as $sc): ?>
+                                    <option value="<?= (int) $sc['id'] ?>" <?= ($superScopeMode === 'church' && $selectedScopeChurchId === (int) $sc['id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $sc['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                    </select>
+                </div>
             </form>
         </div>
     </div>
@@ -289,7 +328,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
 <?php elseif (\App\Core\Auth::activeChurchName() !== null): ?>
     <div class="container mb-2">
         <div class="d-flex align-items-center gap-1 small text-muted">
-            <i class="bi bi-building text-primary"></i>
+            <i class="bi bi-buildings text-primary"></i>
             <span><?= htmlspecialchars((string) \App\Core\Auth::activeChurchName(), ENT_QUOTES, 'UTF-8') ?></span>
         </div>
     </div>
@@ -460,6 +499,9 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
                         <button type="button" id="hmDockOpenExternal" class="hm-dock-btn hm-dock-btn-live" title="Abrir o enfocar Pantalla Externa" aria-label="Pantalla Externa">
                             <i class="bi bi-display"></i>
                         </button>
+                        <button type="button" id="hmDockCloseExternal" class="hm-dock-btn hm-dock-btn-danger" title="Cerrar Pantalla Externa" aria-label="Cerrar Pantalla Externa">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -510,20 +552,21 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
                     <!-- Pestaña 1: Fondo detrás de las letras -->
                     <div class="tab-pane fade show active" id="hmTabBgPane" role="tabpanel">
                         <div class="hm-media-controls-box mb-3">
-                            <div class="row g-3 align-items-center">
-                                <div class="col-12 col-sm-6">
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <div class="row g-3 align-items-stretch">
+                                <div class="col-12 col-sm-6 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2" style="min-height: 1.75rem;">
                                         <label for="hmBgOverlayRange" class="form-label small fw-semibold mb-0">Opacidad (legibilidad)</label>
                                         <div class="d-flex align-items-center gap-2">
                                             <input type="color" id="hmBgOverlayColor" class="form-control form-control-color form-control-sm"
+                                                   style="width: 2.1rem; height: 1.65rem; padding: 0.15rem;"
                                                    value="#020617" title="Elegir color de la opacidad sobre el fondo" aria-label="Color de opacidad sobre el fondo">
                                             <span id="hmBgOverlayLabel" class="small font-monospace text-muted" style="min-width: 2.3rem; text-align: right;">35%</span>
                                         </div>
                                     </div>
                                     <input type="range" id="hmBgOverlayRange" class="form-range mb-0" min="0" max="80" step="5" value="35">
                                 </div>
-                                <div class="col-12 col-sm-6">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                <div class="col-12 col-sm-6 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2" style="min-height: 1.75rem;">
                                         <label for="hmBgBlurRange" class="form-label small fw-semibold mb-0">Difuminado (blur)</label>
                                         <span id="hmBgBlurLabel" class="small font-monospace text-muted">0px</span>
                                     </div>
@@ -651,7 +694,7 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
                 </div>
             </div>
             <div class="modal-footer border-top-0 pt-0 pb-3 px-4">
-                <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -705,6 +748,7 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
     const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
     const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
     const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
+    const CLOSE_CMD_KEY       = 'himnario_projector_close_cmd';
     const MEDIA_CSRF_TOKEN    = <?= json_encode(\App\Core\Csrf::token()) ?>;
     const IS_CHURCH_CONTEXT   = <?= $mediaChurchId !== null ? 'true' : 'false' ?>;
     const CAN_MANAGE_MEDIA    = <?= $canManageMedia ? 'true' : 'false' ?>;
@@ -758,6 +802,7 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
     const btnClear           = document.getElementById('hmDockClear');
     const linkSource         = document.getElementById('hmDockGoSource');
     const btnExternal        = document.getElementById('hmDockOpenExternal');
+    const btnCloseExternal   = document.getElementById('hmDockCloseExternal');
     const customSlideModalEl = document.getElementById('hmCustomSlideModal');
     const customSlideForm    = document.getElementById('hmCustomSlideForm');
     const customSlideHeading = document.getElementById('hmCustomSlideHeading');
@@ -1482,9 +1527,21 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
     document.getElementById('hmBgMediaModal')?.addEventListener('show.bs.modal', syncBgMediaModalUI);
     syncBgMediaModalUI();
 
+    function closeExternalProjector() {
+        const stamp = Date.now();
+        try { dockChannel?.postMessage({ type: 'CLOSE_PROJECTOR', timestamp: stamp }); } catch {}
+        try { localStorage.setItem(CLOSE_CMD_KEY, String(stamp)); } catch {}
+        if (navExternalWin && !navExternalWin.closed) {
+            try { navExternalWin.close(); } catch {}
+        }
+        navExternalWin = null;
+        markClosedLocally();
+    }
+
     btnNavOpenExternal?.addEventListener('click', () => openOrFocusExternalProjector(true));
     btnClear?.addEventListener('click', clearToScreensaver);
     btnExternal?.addEventListener('click', () => openOrFocusExternalProjector(false));
+    btnCloseExternal?.addEventListener('click', closeExternalProjector);
 
     let pingTimeoutId = null;
 
@@ -1702,10 +1759,47 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
     </div>
 </div>
 
+<!-- Modal global: Guía rápida de atajos de teclado (?) -->
+<div class="modal fade hm-guide-modal" id="hmShortcutsGuideModal" tabindex="-1" aria-labelledby="hmShortcutsGuideModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="hm-modal-title-icon">
+                        <i class="bi bi-keyboard"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title mb-0 fw-bold fs-6" id="hmShortcutsGuideModalLabel">Atajos de teclado</h5>
+                        <div class="text-muted" style="font-size: 0.76rem;">Controles rápidos activos en el sistema</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body pt-2" id="hmShortcutsGuideBody"></div>
+            <div class="modal-footer border-0 pt-1 d-flex justify-content-between align-items-center">
+                <div>
+                    <?php if (\App\Core\Auth::isSuperAdmin()): ?>
+                        <a href="<?= htmlspecialchars($baseUrl . '/configuraciones#hmKeyboardShortcutsCard', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-sliders2 me-1"></i>Configurar atajos
+                        </a>
+                    <?php endif; ?>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Contenedor global de notificaciones Toast -->
 <div id="hmToastContainer" class="toast-container hm-toast-container position-fixed p-3" aria-live="polite" aria-atomic="true"></div>
 
 <script src="<?= htmlspecialchars($baseUrl . '/assets/js/bootstrap.bundle.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php
+$hmShortcutsPayload = \App\Services\KeyboardShortcutService::getClientPayload();
+$hmShortcutsVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/shortcuts.js') ?: '1';
+?>
+<script>window.HM_SHORTCUTS = <?= json_encode($hmShortcutsPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/shortcuts.js?v=' . $hmShortcutsVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (() => {
     const toastContainer = document.getElementById('hmToastContainer');

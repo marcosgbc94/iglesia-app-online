@@ -12,6 +12,11 @@ $bibleDefaultFont = (int) ($config['bible_font_size'] ?? 52);
 $availableBibles  = array_values(array_filter($bibles ?? [], static fn(array $b): bool => !empty($b['available'])));
 $hasSingleBible   = count($availableBibles) === 1;
 $singleBibleCode  = $hasSingleBible ? (string) ($availableBibles[0]['codigo'] ?? '') : '';
+$biblesByLanguage = [];
+foreach (($bibles ?? []) as $bItem) {
+    $langLabel = trim((string) ($bItem['idioma_nombre'] ?? '')) ?: 'Español';
+    $biblesByLanguage[$langLabel][] = $bItem;
+}
 
 $jsonFlags          = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $configJson         = json_encode($config, $jsonFlags);
@@ -29,7 +34,7 @@ ob_start();
                 <i class="bi bi-heart"></i>
                 <span id="bibleFavoritesBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger d-none" style="font-size: 0.6rem;">0</span>
             </button>
-            <button type="button" id="btnOpenBibleSearch" class="hm-back-btn" data-bs-toggle="modal" data-bs-target="#bibleSearchModal" title="Buscar por versículo o título en la Biblia" aria-label="Buscar en la Biblia">
+            <button type="button" id="btnOpenBibleSearch" class="hm-back-btn" data-bs-toggle="modal" data-bs-target="#bibleSearchModal" title="Buscar por versículo o título en la Biblia" data-shortcut-action="bible.search" data-shortcut-label="Buscar por versículo o título en la Biblia" aria-label="Buscar en la Biblia">
                 <i class="bi bi-search"></i>
             </button>
         </div>
@@ -52,13 +57,17 @@ ob_start();
                         <?php if (!$hasSingleBible): ?>
                             <option value="">Seleccione Biblia...</option>
                         <?php endif; ?>
-                        <?php foreach ($bibles as $b): ?>
-                            <option value="<?= htmlspecialchars($b['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                    <?= empty($b['available']) ? 'disabled' : '' ?>
-                                    <?= ($hasSingleBible && ($b['codigo'] ?? '') === $singleBibleCode) ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                <?= empty($b['available']) ? ' (sin archivo JSON)' : '' ?>
-                            </option>
+                        <?php foreach ($biblesByLanguage as $langLabel => $langBibles): ?>
+                            <optgroup label="<?= htmlspecialchars($langLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                <?php foreach ($langBibles as $b): ?>
+                                    <option value="<?= htmlspecialchars($b['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                            <?= empty($b['available']) ? 'disabled' : '' ?>
+                                            <?= ($hasSingleBible && ($b['codigo'] ?? '') === $singleBibleCode) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        <?= empty($b['available']) ? ' (sin archivo JSON)' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -119,11 +128,11 @@ ob_start();
         </div>
 
         <div class="btn-group btn-group-sm" role="group" aria-label="Modo de visualización">
-            <button type="button" id="btnBibleModeSimple" class="btn btn-outline-dark hm-mode-btn" aria-pressed="false" title="Vista simple (lectura continua del capítulo)" aria-label="Vista simple">
-                <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span>
+            <button type="button" id="btnBibleModeSimple" class="btn btn-outline-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (lectura continua del capítulo)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Vista simple (lectura continua del capítulo)" aria-label="Vista simple">
+                <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
             </button>
-            <button type="button" id="btnBibleModePresentation" class="btn btn-dark hm-mode-btn" aria-pressed="true" title="Modo presentación (visor de diapositivas)" aria-label="Modo presentación">
-                <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span>
+            <button type="button" id="btnBibleModePresentation" class="btn btn-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (visor de diapositivas)" data-shortcut-action="bible.toggle_mode" data-shortcut-label="Modo presentación (visor de diapositivas)" aria-label="Modo presentación">
+                <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
             </button>
         </div>
     </div>
@@ -158,15 +167,15 @@ ob_start();
         <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
             <div class="card h-100 d-flex flex-column">
                 <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
-                    <span class="small fw-semibold text-truncate" id="chapterSidebarTitle">
-                        <i class="bi bi-collection me-1 text-primary"></i>Capítulo
-                    </span>
-                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                        <button type="button" id="btnLocateCurrentVerse" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Ir al versículo actual" aria-label="Ir al versículo actual" disabled>
-                            <i class="bi bi-crosshair"></i>
-                        </button>
-                        <span class="badge rounded-pill text-bg-light border text-secondary" id="chapterSlideCount">0</span>
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="small fw-semibold text-truncate" id="chapterSidebarTitle">
+                            <i class="bi bi-collection me-1 text-primary"></i>Capítulo
+                        </span>
+                        <span class="badge hm-badge-count flex-shrink-0" id="chapterSlideCount">0</span>
                     </div>
+                    <button type="button" id="btnLocateCurrentVerse" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round flex-shrink-0" title="Ir al versículo actual" aria-label="Ir al versículo actual" disabled>
+                        <i class="bi bi-crosshair"></i>
+                    </button>
                 </div>
                 <div class="hm-slides-sidebar-wrap">
                     <div class="hm-slides-sidebar p-2" id="chapterSlidesList" role="listbox" aria-label="Versículos del capítulo"></div>
@@ -194,129 +203,158 @@ ob_start();
                     </div>
                 </div>
 
-                <div class="stage-controls d-flex justify-content-between align-items-center gap-2 pt-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" id="btnPrev" class="hm-circle-btn" title="Versículo anterior (Flecha Izquierda)" aria-label="Anterior" disabled>
+                <div class="stage-controls hm-stage-controls pt-2">
+                    <div class="hm-stage-pill-group hm-stage-nav">
+                        <button type="button" id="btnPrev" class="hm-circle-btn" title="Versículo anterior" data-shortcut-action="bible.prev" data-shortcut-label="Versículo anterior" aria-label="Anterior" disabled>
                             <i class="bi bi-chevron-left"></i>
                         </button>
-                        <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar al primer versículo" aria-label="Reiniciar al primer versículo" disabled>
+                        <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar al primer versículo" data-shortcut-action="bible.restart" data-shortcut-label="Reiniciar al primer versículo" aria-label="Reiniciar al primer versículo" disabled>
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
-                        <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente versículo (Flecha Derecha)" aria-label="Siguiente" disabled>
+                        <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente versículo" data-shortcut-action="bible.next" data-shortcut-label="Siguiente versículo" aria-label="Siguiente" disabled>
                             <i class="bi bi-chevron-right"></i>
                         </button>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" id="btnToggleBibleFavorite" class="hm-circle-btn hm-circle-btn-sm" title="Agregar versículo a favoritos" aria-label="Agregar versículo a favoritos" disabled>
+                    <div class="hm-stage-pill-group hm-stage-actions">
+                        <button type="button" id="btnToggleBibleFavorite" class="hm-circle-btn hm-circle-btn-sm" title="Agregar versículo a favoritos" data-shortcut-action="bible.favorite" data-shortcut-label="Agregar versículo a favoritos" aria-label="Agregar versículo a favoritos" disabled>
                             <i class="bi bi-heart"></i>
                         </button>
-                        <button type="button" id="btnCopyBibleSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar versículo actual" aria-label="Copiar versículo actual" disabled>
+                        <button type="button" id="btnCopyBibleSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar versículo actual" data-shortcut-action="bible.copy" data-shortcut-label="Copiar versículo actual" aria-label="Copiar versículo actual" disabled>
                             <i class="bi bi-clipboard"></i>
                         </button>
-                        <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
+                        <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" data-shortcut-action="bible.external" data-shortcut-label="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
                             <i class="bi bi-display"></i>
                         </button>
-                        <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
+                        <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla completa" data-shortcut-action="bible.fullscreen" data-shortcut-label="Pantalla completa" aria-label="Pantalla completa">
                             <i class="bi bi-arrows-fullscreen" id="iconFullscreen"></i>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- Set de controles: colores compartidos, tamaño de Biblia independiente -->
-            <div class="card">
-                <div class="card-body py-2 px-3">
-                    <div class="hm-projector-toolbar d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="bgColorPicker" class="small fw-semibold text-muted mb-0">Fondo</label>
-                            <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
-                                   title="Elegir color de fondo">
-                        </div>
+            <!-- Set de controles de apariencia del visor de Biblia (compacto y desplegable) -->
+            <div class="card hm-viewer-controls-card">
+                <div class="hm-viewer-controls-bar">
+                    <button type="button"
+                            class="hm-viewer-collapse-toggle"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#bibleViewerAppearanceCollapse"
+                            aria-expanded="false"
+                            aria-controls="bibleViewerAppearanceCollapse">
+                        <i class="bi bi-sliders2 text-primary"></i>
+                        <span>Apariencia y ajustes</span>
+                        <i class="bi bi-chevron-down hm-viewer-chevron"></i>
+                    </button>
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <label for="fontSizeSelect" class="small fw-semibold text-muted mb-0 d-none d-sm-inline">Tamaño</label>
+                        <select id="fontSizeSelect" class="form-select form-select-sm hm-viewer-quick-select" title="Elegir tamaño de letra" aria-label="Tamaño de letra">
+                            <?php
+                            $fontSizeOptions = [20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 88, 96, 108, 120, 132, 140];
+                            if (!in_array($bibleDefaultFont, $fontSizeOptions, true)) {
+                                $fontSizeOptions[] = $bibleDefaultFont;
+                                sort($fontSizeOptions);
+                            }
+                            foreach ($fontSizeOptions as $fsOpt):
+                            ?>
+                                <option value="<?= $fsOpt ?>" <?= $fsOpt === $bibleDefaultFont ? 'selected' : '' ?>><?= $fsOpt ?>px</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
 
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="textColorPicker" class="small fw-semibold text-muted mb-0">Texto</label>
-                            <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
-                                   title="Elegir color de texto">
-                        </div>
-
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="accentColorPicker" class="small fw-semibold text-muted mb-0">Títulos</label>
-                            <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
-                                   title="Elegir color de títulos y referencias">
-                        </div>
-
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="fontFamilySelect" class="small fw-semibold text-muted mb-0">Fuente</label>
-                            <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 155px;" title="Elegir fuente de letra del visor">
-                                <option value="system">Sistema</option>
-                                <option value="arial">Arial</option>
-                                <option value="verdana">Verdana</option>
-                                <option value="trebuchet">Trebuchet MS</option>
-                                <option value="elegante">Elegante moderna</option>
-                                <option value="palatino">Palatino</option>
-                                <option value="georgia">Georgia (Serif)</option>
-                                <option value="times">Times New Roman</option>
-                                <option value="manuscrita">Manuscrita</option>
-                                <option value="monospace">Monoespaciada</option>
-                            </select>
-                        </div>
-
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="fontSizeSelect" class="small fw-semibold text-muted mb-0">Tamaño</label>
-                            <select id="fontSizeSelect" class="form-select form-select-sm" style="width: auto;" title="Elegir tamaño de letra">
-                                <?php
-                                $fontSizeOptions = [20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 88, 96, 108, 120, 132, 140];
-                                if (!in_array($bibleDefaultFont, $fontSizeOptions, true)) {
-                                    $fontSizeOptions[] = $bibleDefaultFont;
-                                    sort($fontSizeOptions);
-                                }
-                                foreach ($fontSizeOptions as $fsOpt):
-                                ?>
-                                    <option value="<?= $fsOpt ?>" <?= $fsOpt === $bibleDefaultFont ? 'selected' : '' ?>><?= $fsOpt ?>px</option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-
-                        <div class="d-flex flex-wrap align-items-center gap-3">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="form-check form-switch mb-0">
-                                    <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
-                                    <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                <div class="collapse" id="bibleViewerAppearanceCollapse">
+                    <div class="hm-viewer-controls-body">
+                        <div class="hm-viewer-ctrl-grid">
+                            <!-- Grupo 1: Colores -->
+                            <div class="hm-viewer-ctrl-group">
+                                <div class="hm-viewer-ctrl-label">Colores</div>
+                                <div class="hm-viewer-swatches">
+                                    <label class="hm-viewer-swatch" for="bgColorPicker">
+                                        <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
+                                               value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                               title="Elegir color de fondo">
+                                        <span>Fondo</span>
+                                    </label>
+                                    <label class="hm-viewer-swatch" for="textColorPicker">
+                                        <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
+                                               value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                               title="Elegir color de texto">
+                                        <span>Texto</span>
+                                    </label>
+                                    <label class="hm-viewer-swatch" for="accentColorPicker">
+                                        <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
+                                               value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
+                                               title="Elegir color de títulos y referencias">
+                                        <span>Títulos</span>
+                                    </label>
                                 </div>
-                                <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
-                                       value="#000000"
-                                       title="Elegir color de sombra del texto" aria-label="Color de sombra">
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="form-check form-switch mb-0">
-                                    <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
-                                    <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+
+                            <!-- Grupo 2: Tipografía -->
+                            <div class="hm-viewer-ctrl-group">
+                                <div class="hm-viewer-ctrl-label">Tipografía</div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <select id="fontFamilySelect" class="form-select form-select-sm flex-grow-1" style="min-width: 135px;" title="Elegir fuente de letra del visor" aria-label="Fuente de letra">
+                                        <option value="system">Sistema</option>
+                                        <option value="arial">Arial</option>
+                                        <option value="verdana">Verdana</option>
+                                        <option value="trebuchet">Trebuchet MS</option>
+                                        <option value="elegante">Elegante moderna</option>
+                                        <option value="palatino">Palatino</option>
+                                        <option value="georgia">Georgia (Serif)</option>
+                                        <option value="times">Times New Roman</option>
+                                        <option value="manuscrita">Manuscrita</option>
+                                        <option value="monospace">Monoespaciada</option>
+                                    </select>
+                                    <div class="form-check form-switch mb-0 flex-shrink-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
+                                        <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+                                    </div>
                                 </div>
-                                <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
-                                       value="#000000"
-                                       title="Elegir color del borde de la letra" aria-label="Color de borde">
-                                <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
-                                    <option value="1">1px</option>
-                                    <option value="2" selected>2px</option>
-                                    <option value="3">3px</option>
-                                    <option value="4">4px</option>
-                                    <option value="5">5px</option>
-                                    <option value="6">6px</option>
-                                </select>
                             </div>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
-                                <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+
+                            <!-- Grupo 3: Efectos -->
+                            <div class="hm-viewer-ctrl-group">
+                                <div class="hm-viewer-ctrl-label">Efectos</div>
+                                <div class="d-flex flex-column gap-2">
+                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
+                                            <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                                        </div>
+                                        <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
+                                               value="#000000"
+                                               title="Elegir color de sombra del texto" aria-label="Color de sombra">
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
+                                            <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
+                                                   value="#000000"
+                                                   title="Elegir color del borde de la letra" aria-label="Color de borde">
+                                            <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
+                                                <option value="1">1px</option>
+                                                <option value="2" selected>2px</option>
+                                                <option value="3">3px</option>
+                                                <option value="4">4px</option>
+                                                <option value="5">5px</option>
+                                                <option value="6">6px</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los valores de la base de datos">
-                            <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
-                        </button>
+                        <div class="hm-viewer-ctrl-footer justify-content-end">
+                            <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los valores de la base de datos">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -337,11 +375,15 @@ ob_start();
                     <form id="bibleSearchForm" class="row g-2 mb-3">
                         <div class="col-12 col-sm-4">
                             <select id="bibleSearchSelect" class="form-select form-select-sm" aria-label="Biblia donde buscar">
-                                <?php foreach ($bibles as $b): ?>
-                                    <option value="<?= htmlspecialchars($b['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                            <?= empty($b['available']) ? 'disabled' : '' ?>>
-                                        <?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
+                                <?php foreach ($biblesByLanguage as $langLabel => $langBibles): ?>
+                                    <optgroup label="<?= htmlspecialchars($langLabel, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php foreach ($langBibles as $b): ?>
+                                            <option value="<?= htmlspecialchars($b['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    <?= empty($b['available']) ? 'disabled' : '' ?>>
+                                                <?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -365,7 +407,7 @@ ob_start();
                     </div>
                 </div>
                 <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
                 </div>
             </div>
         </div>
@@ -383,7 +425,7 @@ ob_start();
                 </div>
                 <div class="modal-body">
                     <div class="input-group input-group-sm mb-3">
-                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
                         <input type="search" id="bibleFavoritesFilter" class="form-control" placeholder="Filtrar favoritos por libro, cita o texto..." autocomplete="off">
                     </div>
                     <div id="bibleFavoritesList" class="list-group list-group-flush small border rounded-3"></div>
@@ -395,7 +437,7 @@ ob_start();
                     </div>
                 </div>
                 <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
                 </div>
             </div>
         </div>
@@ -1642,10 +1684,18 @@ ob_start();
         if (!copied) return;
         if (copyBibleTimer) clearTimeout(copyBibleTimer);
         btnCopyBibleSlide.innerHTML = '<i class="bi bi-check2"></i>';
-        btnCopyBibleSlide.title = '¡Versículo copiado!';
+        if (window.hmShortcuts) {
+            window.hmShortcuts.setElementLabel(btnCopyBibleSlide, '¡Versículo copiado!');
+        } else {
+            btnCopyBibleSlide.title = '¡Versículo copiado!';
+        }
         copyBibleTimer = setTimeout(() => {
             btnCopyBibleSlide.innerHTML = '<i class="bi bi-clipboard"></i>';
-            btnCopyBibleSlide.title = 'Copiar versículo actual';
+            if (window.hmShortcuts) {
+                window.hmShortcuts.setElementLabel(btnCopyBibleSlide, 'Copiar versículo actual');
+            } else {
+                btnCopyBibleSlide.title = 'Copiar versículo actual';
+            }
         }, 1600);
     });
 
@@ -1749,28 +1799,58 @@ ob_start();
         requestAnimationFrame(applyVerseFontSize);
     });
 
-    // Teclado: Izquierda/Derecha cambian versículo siempre (Vista Simple y Presentación); Arriba/Abajo mueven scroll en Presentación o en visor externo abierto; F pantalla completa local
+    // Teclado configurable desde Controles por Teclado (sin interferir con atajos nativos de Windows/macOS)
     document.addEventListener('keydown', (e) => {
-        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const shortcuts = window.hmShortcuts;
+        if (shortcuts ? shortcuts.isEditableTarget(e.target) : ['input', 'textarea', 'select'].includes(((e.target && e.target.tagName) || '').toLowerCase())) return;
+        if (document.querySelector('.modal.show')) return;
+
         const isPresentation = currentViewMode === 'presentation';
         const externalOpen   = isExternalProjectorOpen();
+        const match          = (action) => shortcuts && shortcuts.matches(e, action);
 
-        if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || e.key === ' '))) {
+        if (match('bible.next') || ((isPresentation || externalOpen) && e.key === 'PageDown')) {
             e.preventDefault();
             nextSlide();
-        } else if (e.key === 'ArrowLeft' || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
+        } else if (match('bible.prev') || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
             e.preventDefault();
             prevSlide();
-        } else if (e.key === 'ArrowDown' && (isPresentation || isBibleLiveOnExternal())) {
+        } else if (match('bible.restart')) {
+            e.preventDefault();
+            document.getElementById('btnRestart')?.click();
+        } else if (match('bible.scroll_down') && (isPresentation || isBibleLiveOnExternal())) {
             e.preventDefault();
             scrollStageBy(1);
-        } else if (e.key === 'ArrowUp' && (isPresentation || isBibleLiveOnExternal())) {
+        } else if (match('bible.scroll_up') && (isPresentation || isBibleLiveOnExternal())) {
             e.preventDefault();
             scrollStageBy(-1);
-        } else if (e.key.toLowerCase() === 'f' && isPresentation) {
+        } else if (match('bible.favorite')) {
+            e.preventDefault();
+            document.getElementById('btnToggleBibleFavorite')?.click();
+        } else if (match('bible.copy')) {
+            e.preventDefault();
+            document.getElementById('btnCopyBibleSlide')?.click();
+        } else if (match('bible.external')) {
+            e.preventDefault();
+            document.getElementById('btnOpenProjectorStage')?.click();
+        } else if (match('bible.fullscreen') && isPresentation) {
             e.preventDefault();
             document.getElementById('btnFullscreen')?.click();
+        } else if (match('bible.search')) {
+            e.preventDefault();
+            const searchBtn = document.getElementById('btnOpenBibleSearch');
+            if (searchBtn) {
+                searchBtn.click();
+            } else {
+                const modalEl = document.getElementById('bibleSearchModal');
+                if (modalEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            }
+        } else if (match('bible.toggle_mode')) {
+            e.preventDefault();
+            (isPresentation ? document.getElementById('btnBibleModeSimple') : document.getElementById('btnBibleModePresentation'))?.click();
         }
     });
 
@@ -2184,8 +2264,13 @@ ob_start();
         const isFav = isVerseFavorite(inst.bible_code, inst.book_index, inst.chapter_index, inst.currentVerseIndex);
         btnToggleBibleFav.disabled = false;
         btnToggleBibleFav.innerHTML = `<i class="bi ${isFav ? 'bi-heart-fill text-danger' : 'bi-heart'}"></i>`;
-        btnToggleBibleFav.title = isFav ? 'Quitar versículo de favoritos' : 'Agregar versículo a favoritos';
-        btnToggleBibleFav.setAttribute('aria-label', btnToggleBibleFav.title);
+        const favLabel = isFav ? 'Quitar versículo de favoritos' : 'Agregar versículo a favoritos';
+        if (window.hmShortcuts) {
+            window.hmShortcuts.setElementLabel(btnToggleBibleFav, favLabel);
+        } else {
+            btnToggleBibleFav.title = favLabel;
+        }
+        btnToggleBibleFav.setAttribute('aria-label', favLabel);
     }
 
     const bibleFavsPagWrap   = document.getElementById('bibleFavoritesPaginationWrap');

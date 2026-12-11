@@ -21,7 +21,7 @@ ob_start();
     <!-- Formulario rápido de creación -->
     <div class="col-lg-4">
         <form action="<?= htmlspecialchars($baseUrl . '/authors/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-              class="card shadow-sm border-0"
+              class="card"
               data-confirm="¿Registrar este nuevo autor o intérprete?"
               data-confirm-title="Guardar autor"
               data-confirm-ok="Guardar"
@@ -66,17 +66,17 @@ ob_start();
 
     <!-- Tabla de autores -->
     <div class="col-lg-8">
-        <div class="card shadow-sm border-0">
+        <div class="card">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <span>Autores / Intérpretes registrados</span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
+                    <span class="badge hm-badge-count" id="authorCatalogCount"><?= count($authors ?? []) ?></span>
                 </div>
                 <div class="hm-header-filters">
                     <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
                         <form method="GET" action="<?= htmlspecialchars($baseUrl . '/authors', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                            <div class="hm-church-select">
+                                <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
                                 <select name="church_id" class="form-select form-select-sm" aria-label="Filtrar autores por iglesia" onchange="this.form.submit()">
                                     <?php foreach ($churches as $chOpt): ?>
                                         <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
@@ -87,15 +87,18 @@ ob_start();
                             </div>
                         </form>
                     <?php endif; ?>
-                    <div class="input-group input-group-sm hm-filter-search">
-                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" id="authorCatalogSearch" class="form-control" placeholder="Buscar autor o intérprete...">
+                    <div class="hm-pill-search hm-filter-search has-kbd-hint">
+                        <i class="bi bi-search hm-pill-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="authorCatalogSearch" class="form-control form-control-sm" placeholder="Buscar autor o intérprete..." data-shortcut-search="true" data-shortcut-action="songs.focus_search" data-shortcut-label="Buscar autor o intérprete" aria-label="Buscar autor o intérprete">
+                        <button type="button" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-hidden="true" title="Enfocar buscador">
+                            <kbd data-shortcut-badge="songs.focus_search"></kbd>
+                        </button>
                     </div>
                 </div>
             </div>
             <div class="table-responsive hm-table-scroll">
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm" id="authorsCatalogTable">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th>Nombre</th>
                             <th class="text-center d-none d-md-table-cell">Canciones</th>
@@ -115,13 +118,13 @@ ob_start();
                                         <?= htmlspecialchars($a['nombre'], ENT_QUOTES, 'UTF-8') ?>
                                     </td>
                                     <td class="text-center text-nowrap d-none d-md-table-cell">
-                                        <span class="badge bg-light text-dark border"><?= (int) $a['total_canciones'] ?></span>
+                                        <span class="badge hm-badge-count"><?= (int) $a['total_canciones'] ?></span>
                                     </td>
                                     <td class="text-nowrap">
                                         <?php if ((int) $a['activo'] === 1): ?>
-                                            <span class="badge bg-success">Activo</span>
+                                            <span class="badge hm-badge-status hm-badge-active">Activo</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">Inactivo</span>
+                                            <span class="badge hm-badge-status hm-badge-inactive">Inactivo</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
@@ -205,7 +208,7 @@ ob_start();
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
             </div>
         </form>

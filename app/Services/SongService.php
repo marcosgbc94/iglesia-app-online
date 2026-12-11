@@ -9,6 +9,7 @@ use App\Core\Logger;
 use App\Core\TextFormat;
 use App\Repositories\ChurchRepository;
 use App\Repositories\FavoriteRepository;
+use App\Repositories\LanguageRepository;
 use App\Repositories\ParameterRepository;
 use App\Repositories\SongRepository;
 use App\Repositories\UserProfileRepository;
@@ -303,6 +304,16 @@ final class SongService
         $idTono    = ($idTonoRaw !== '' && (int) $idTonoRaw > 0) ? (int) $idTonoRaw : null;
         $contenido = trim((string) ($input['contenido'] ?? ''));
         $tipoId    = (int) ($input['id_tipo_cancion'] ?? 0);
+        $idiomaId  = (int) ($input['id_idioma'] ?? 0);
+        $langRepo  = new LanguageRepository();
+        if ($idiomaId > 0) {
+            if ($langRepo->findById($idiomaId) === null) {
+                throw new RuntimeException('El idioma seleccionado no es válido.');
+            }
+            $resolvedLanguageId = $idiomaId;
+        } else {
+            $resolvedLanguageId = $langRepo->getDefaultId();
+        }
         if ($titulo === '') {
             throw new RuntimeException('El título de la canción es obligatorio.');
         }
@@ -358,6 +369,7 @@ final class SongService
         return [
             'data' => [
                 'id_tipo_cancion' => $tipoId,
+                'id_idioma'       => $resolvedLanguageId,
                 'id_tono'         => $idTono,
                 'codigo'          => $codigo,
                 'titulo'          => $titulo,
@@ -855,12 +867,15 @@ final class SongService
     {
         $targetChurchId  = $churchId ?? Auth::activeChurchId();
         $personalOwnerId = $targetChurchId === null ? Auth::personalOwnerId() : null;
+        $langRepo        = new LanguageRepository();
         return [
             'types'               => $this->repo->getActiveTypes(),
             'authors'             => $this->repo->getActiveAuthors($targetChurchId, $personalOwnerId),
             'tags'                => $this->repo->getActiveTags($targetChurchId, $personalOwnerId),
             'availableSongs'      => $this->repo->getAvailableSongsForMix($excludeSongId, Auth::id(), Auth::hasRole(['Administrador']), $targetChurchId, $personalOwnerId),
             'tones'               => $this->repo->getActiveTones(),
+            'languages'           => $langRepo->findAllActive(),
+            'defaultLanguageId'   => $langRepo->getDefaultId(),
             'nextNumbersByLetter' => $this->repo->getNextNumbersByLetter($targetChurchId, $personalOwnerId),
             'maxCharsPerLine'     => $this->paramRepo->getInt('MAX_CARACTERES_LINEA', self::DEFAULT_MAX_CHARS_PER_LINE, $targetChurchId),
         ];

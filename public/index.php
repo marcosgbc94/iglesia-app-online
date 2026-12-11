@@ -74,6 +74,16 @@ set_exception_handler(static function (Throwable $e) use ($isDevEnv): void {
 
     http_response_code(500);
 
+    $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    if (str_contains($reqPath, '/api/v1/')) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok'    => false,
+            'error' => $isDevEnv ? $e->getMessage() : 'Error interno del servidor.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($isDevEnv) {
         header('Content-Type: text/plain; charset=utf-8');
         echo "Error (modo desarrollo): " . $e->getMessage() . "\n" . $e->getTraceAsString();
@@ -86,10 +96,25 @@ set_exception_handler(static function (Throwable $e) use ($isDevEnv): void {
 
 Csrf::token();
 
-$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$isLogout = str_ends_with($uri, '/logout');
+$uri          = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$isLogout     = str_ends_with($uri, '/logout');
+$isApiV1Route = str_contains($uri, '/api/v1/');
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout) {
+if ($isApiV1Route) {
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if ($origin !== '') {
+        header('Access-Control-Allow-Origin: ' . $origin);
+        header('Vary: Origin');
+    }
+    header('Access-Control-Allow-Headers: Authorization, Content-Type');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout && !$isApiV1Route) {
     $submittedToken = $_POST['_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
 
     if (!Csrf::verify(is_string($submittedToken) ? $submittedToken : null)) {
@@ -134,6 +159,7 @@ $router->post('/users/reset-password/{id}', 'UserController@resetPassword');
 $router->get('/songs', 'SongController@index');
 $router->get('/songs/search-lyrics', 'SongController@searchLyrics');
 $router->get('/songs/content/{id}', 'SongController@contentJson');
+$router->get('/songs/preview/{id}', 'SongController@previewJson');
 $router->get('/songs/create', 'SongController@create');
 $router->post('/songs/store', 'SongController@store');
 $router->get('/songs/edit/{id}', 'SongController@edit');
@@ -160,6 +186,11 @@ $router->get('/song-types', 'SongTypeController@index');
 $router->post('/song-types/store', 'SongTypeController@store');
 $router->post('/song-types/update/{id}', 'SongTypeController@update');
 $router->post('/song-types/delete/{id}', 'SongTypeController@delete');
+
+$router->get('/languages', 'LanguageController@index');
+$router->post('/languages/store', 'LanguageController@store');
+$router->post('/languages/update/{id}', 'LanguageController@update');
+$router->post('/languages/delete/{id}', 'LanguageController@delete');
 
 $router->get('/tags', 'TagController@index');
 $router->post('/tags/store', 'TagController@store');
@@ -188,6 +219,12 @@ $router->post('/configuraciones/upload-salvapantallas', 'SettingsController@uplo
 $router->post('/configuraciones/media/upload-global', 'SettingsController@uploadGlobalMedia');
 $router->post('/configuraciones/media/delete-any', 'SettingsController@deleteAnyMedia');
 $router->post('/configuraciones/import-js', 'SettingsController@importJs');
+$router->post('/configuraciones/atajos/save', 'SettingsController@saveKeyboardShortcuts');
+$router->post('/configuraciones/atajos/reset', 'SettingsController@resetKeyboardShortcuts');
+$router->post('/configuraciones/biblias/create', 'SettingsController@createBible');
+$router->post('/configuraciones/biblias/update/{id}', 'SettingsController@updateBible');
+$router->post('/configuraciones/biblias/toggle/{id}', 'SettingsController@toggleBible');
+$router->post('/configuraciones/biblias/delete/{id}', 'SettingsController@deleteBible');
 
 $router->post('/media/backgrounds/upload', 'MediaController@uploadBackground');
 $router->post('/media/backgrounds/delete', 'MediaController@deleteBackground');
@@ -197,6 +234,14 @@ $router->post('/media/screensavers/delete', 'MediaController@deleteScreensaver')
 
 $router->post('/churches/save', 'ChurchController@save');
 $router->post('/churches/delete/{id}', 'ChurchController@delete');
+
+// API liviana v1 para futuro cliente offline (Tauri + SQLite)
+$router->get('/api/v1/health', 'ApiSyncController@health');
+$router->post('/api/v1/auth/login', 'ApiSyncController@login');
+$router->get('/api/v1/auth/me', 'ApiSyncController@me');
+$router->get('/api/v1/sync/pull', 'ApiSyncController@pull');
+$router->post('/api/v1/sync/push', 'ApiSyncController@push');
+$router->get('/api/v1/bibles/{code}', 'ApiSyncController@downloadBible');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

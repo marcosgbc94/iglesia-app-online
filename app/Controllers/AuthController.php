@@ -215,7 +215,7 @@ final class AuthController extends Controller
             }
         }
 
-        if ($matches('/song-types') || $matches('/backup')) {
+        if ($matches('/song-types') || $matches('/languages') || $matches('/backup')) {
             return Auth::isSuperAdmin();
         }
 

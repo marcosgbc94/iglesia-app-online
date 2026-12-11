@@ -21,6 +21,7 @@ final class BackupService
         'iglesia',
         'usuario_perfil',
         'parametro',
+        'idioma',
         'biblia',
         'biblia_favorito',
         'tipo_cancion',
@@ -333,19 +334,31 @@ final class BackupService
         ];
     }
 
-    public function generateSqlDump(bool $includeUsers = false, ?int $churchId = null): string
-    {
+    public function generateSqlDump(
+        bool $includeUsers = false,
+        ?int $churchId = null,
+        bool $dataOnly = false,
+        bool $onlyPersonal = false
+    ): string {
+        if ($onlyPersonal) {
+            return $this->generatePersonalSqlDump($includeUsers);
+        }
+
         if ($churchId !== null) {
             return $this->generateChurchSqlDump($churchId, $includeUsers);
         }
 
         $tablesToExport = $includeUsers
             ? self::TABLES
-            : ['iglesia', 'parametro', 'biblia', 'tipo_cancion', 'autor', 'tag', 'tono', 'cancion', 'autor_cancion', 'cancion_tag', 'cancion_mix'];
+            : ['iglesia', 'parametro', 'idioma', 'biblia', 'tipo_cancion', 'autor', 'tag', 'tono', 'cancion', 'autor_cancion', 'cancion_tag', 'cancion_mix'];
 
         $lines = [];
         $lines[] = '-- ==========================================================';
         $lines[] = '-- Respaldo SQL Global - Sistema Himnario Multi-Iglesia';
+        $lines[] = $dataOnly
+            ? '-- Modo: Solo datos (INSERT IGNORE, sin DROP/CREATE TABLE)'
+            : '-- Modo: Estructura y datos completos';
+        $lines[] = '-- Contenido: ' . ($includeUsers ? 'Completo (incluye usuarios y roles)' : 'Himnario, catálogos y parámetros');
         $lines[] = '-- Generado el: ' . date('Y-m-d H:i:s');
         $lines[] = '-- ==========================================================';
         $lines[] = '';
@@ -354,21 +367,95 @@ final class BackupService
         $lines[] = '';
 
         foreach ($tablesToExport as $table) {
+            if (!$dataOnly) {
+                try {
+                    $createStmt = $this->db->query("SHOW CREATE TABLE `{$table}`")->fetch();
+                } catch (Throwable) {
+                    continue;
+                }
+
+                $lines[] = '-- ----------------------------------------------------------';
+                $lines[] = "-- Estructura y datos de la tabla `{$table}`";
+                $lines[] = '-- ----------------------------------------------------------';
+                $lines[] = "DROP TABLE IF EXISTS `{$table}`;";
+                $lines[] = ($createStmt['Create Table'] ?? '') . ';';
+                $lines[] = '';
+
+                $rows = $this->db->query("SELECT * FROM `{$table}`")->fetchAll();
+                $this->appendInsertLines($lines, $table, $rows, false);
+                continue;
+            }
+
             try {
-                $createStmt = $this->db->query("SHOW CREATE TABLE `{$table}`")->fetch();
+                $rows = $this->db->query("SELECT * FROM `{$table}`")->fetchAll();
             } catch (Throwable) {
                 continue;
             }
 
-            $lines[] = '-- ----------------------------------------------------------';
-            $lines[] = "-- Estructura y datos de la tabla `{$table}`";
-            $lines[] = '-- ----------------------------------------------------------';
-            $lines[] = "DROP TABLE IF EXISTS `{$table}`;";
-            $lines[] = ($createStmt['Create Table'] ?? '') . ';';
-            $lines[] = '';
+            if (empty($rows)) {
+                continue;
+            }
 
-            $rows = $this->db->query("SELECT * FROM `{$table}`")->fetchAll();
-            $this->appendInsertLines($lines, $table, $rows, false);
+            $lines[] = '-- ----------------------------------------------------------';
+            $lines[] = "-- Datos de la tabla `{$table}`";
+            $lines[] = '-- ----------------------------------------------------------';
+            $this->appendInsertLines($lines, $table, $rows, true);
+        }
+
+        $lines[] = 'SET FOREIGN_KEY_CHECKS = 1;';
+        $lines[] = '';
+
+        return implode("\n", $lines);
+    }
+
+    private function generatePersonalSqlDump(bool $includeUsers): string
+    {
+        $lines = [];
+        $lines[] = '-- ==========================================================';
+        $lines[] = '-- Respaldo SQL Espacios Personales - Sistema Himnario';
+        $lines[] = '-- Modo: Solo datos (INSERT IGNORE, sin DROP/CREATE TABLE)';
+        $lines[] = '-- Contenido: ' . ($includeUsers ? 'Completo (incluye usuarios personales y favoritos)' : 'Himnario y parámetros personales');
+        $lines[] = '-- Generado el: ' . date('Y-m-d H:i:s');
+        $lines[] = '-- ==========================================================';
+        $lines[] = '';
+        $lines[] = 'SET NAMES utf8mb4;';
+        $lines[] = 'SET FOREIGN_KEY_CHECKS = 0;';
+        $lines[] = '';
+
+        $queries = [
+            'parametro'     => 'SELECT * FROM parametro WHERE id_iglesia IS NULL',
+            'autor'         => 'SELECT * FROM autor WHERE id_iglesia IS NULL',
+            'tag'           => 'SELECT * FROM tag WHERE id_iglesia IS NULL',
+            'cancion'       => 'SELECT * FROM cancion WHERE id_iglesia IS NULL',
+            'autor_cancion' => 'SELECT ac.* FROM autor_cancion ac INNER JOIN cancion c ON c.id = ac.id_cancion WHERE c.id_iglesia IS NULL',
+            'cancion_tag'   => 'SELECT ct.* FROM cancion_tag ct INNER JOIN cancion c ON c.id = ct.id_cancion WHERE c.id_iglesia IS NULL',
+            'cancion_mix'   => 'SELECT cm.* FROM cancion_mix cm INNER JOIN cancion c ON c.id = cm.id_cancion_mix WHERE c.id_iglesia IS NULL',
+        ];
+
+        if ($includeUsers) {
+            $queries = array_merge([
+                'usuario'        => "SELECT DISTINCT u.* FROM usuario u INNER JOIN usuario_perfil up ON up.id_usuario = u.id INNER JOIN rol r ON r.id = up.id_rol WHERE r.ambito = 'PERSONAL'",
+                'usuario_perfil' => "SELECT up.* FROM usuario_perfil up INNER JOIN rol r ON r.id = up.id_rol WHERE r.ambito = 'PERSONAL'",
+            ], $queries, [
+                'cancion_favorito' => 'SELECT cf.* FROM cancion_favorito cf INNER JOIN cancion c ON c.id = cf.id_cancion WHERE c.id_iglesia IS NULL',
+            ]);
+        }
+
+        foreach ($queries as $table => $sql) {
+            try {
+                $rows = $this->db->query($sql)->fetchAll();
+            } catch (Throwable) {
+                continue;
+            }
+
+            if (empty($rows)) {
+                continue;
+            }
+
+            $lines[] = '-- ----------------------------------------------------------';
+            $lines[] = "-- Datos de la tabla `{$table}` (espacios personales)";
+            $lines[] = '-- ----------------------------------------------------------';
+            $this->appendInsertLines($lines, $table, $rows, true);
         }
 
         $lines[] = 'SET FOREIGN_KEY_CHECKS = 1;';
@@ -387,8 +474,9 @@ final class BackupService
         $lines[] = '-- ==========================================================';
         $lines[] = '-- Respaldo SQL por Iglesia - Sistema Himnario';
         $lines[] = "-- Iglesia: {$churchName} (ID: {$churchId})";
+        $lines[] = '-- Modo: Solo datos (INSERT IGNORE, sin DROP/CREATE TABLE)';
+        $lines[] = '-- Contenido: ' . ($includeUsers ? 'Completo (incluye usuarios y favoritos)' : 'Himnario y parámetros de la iglesia');
         $lines[] = '-- Generado el: ' . date('Y-m-d H:i:s');
-        $lines[] = '-- Nota: Solo incluye registros de esta iglesia (sin DROP TABLE).';
         $lines[] = '-- ==========================================================';
         $lines[] = '';
         $lines[] = 'SET NAMES utf8mb4;';

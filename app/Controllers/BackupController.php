@@ -42,19 +42,54 @@ final class BackupController extends Controller
     {
         Auth::requireSuperAdmin();
 
-        $includeUsers   = ($_POST['include_users'] ?? '0') === '1';
-        $activeChurchId = Auth::activeChurchId();
+        $includeUsers = ($_POST['include_users'] ?? '0') === '1';
+        $rawScope     = trim((string) ($_POST['export_scope'] ?? ''));
+        $rawMode      = trim((string) ($_POST['export_mode'] ?? 'full'));
+
+        $targetChurchId = null;
+        $onlyPersonal   = false;
+
+        if ($rawScope === 'all') {
+            $targetChurchId = null;
+            $onlyPersonal   = false;
+        } elseif ($rawScope === 'personal') {
+            $onlyPersonal = true;
+        } elseif ($rawScope !== '' && ctype_digit($rawScope) && (int) $rawScope > 0) {
+            $targetChurchId = (int) $rawScope;
+        } elseif (str_starts_with($rawScope, 'church:')) {
+            $parsedId = (int) substr($rawScope, 7);
+            if ($parsedId > 0) {
+                $targetChurchId = $parsedId;
+            }
+        } else {
+            // Compatibilidad si no se envía export_scope: usa el ámbito activo actual
+            $onlyPersonal   = Auth::isSuperPersonalScope();
+            $targetChurchId = $onlyPersonal ? null : Auth::activeChurchId();
+        }
+
+        $isPartialScope = $onlyPersonal || $targetChurchId !== null;
+        $dataOnly       = $isPartialScope || $rawMode === 'data_only';
 
         $service = new BackupService();
-        $sqlDump = $service->generateSqlDump($includeUsers, $activeChurchId);
+        $sqlDump = $service->generateSqlDump($includeUsers, $targetChurchId, $dataOnly, $onlyPersonal);
 
-        $scopeTag = $activeChurchId !== null ? "iglesia{$activeChurchId}_" : 'global_';
-        $suffix   = $includeUsers ? 'completo_' : 'himnario_';
-        $filename = 'backup_' . $scopeTag . $suffix . date('Y-m-d_His') . '.sql';
+        if ($onlyPersonal) {
+            $scopeTag = 'personal_';
+        } elseif ($targetChurchId !== null) {
+            $scopeTag = "iglesia{$targetChurchId}_";
+        } else {
+            $scopeTag = 'global_';
+        }
+
+        $modeTag    = $dataOnly ? 'solo_datos_' : 'estructura_datos_';
+        $contentTag = $includeUsers ? 'con_usuarios_' : 'himnario_';
+        $filename   = 'backup_' . $scopeTag . $modeTag . $contentTag . date('Y-m-d_His') . '.sql';
 
         Logger::info('Administrador descargó respaldo SQL', [
             'admin_id'      => Auth::id(),
-            'id_iglesia'    => $activeChurchId,
+            'scope'         => $onlyPersonal ? 'personal' : ($targetChurchId !== null ? 'church' : 'all'),
+            'id_iglesia'    => $targetChurchId,
+            'data_only'     => $dataOnly,
             'include_users' => $includeUsers,
             'archivo'       => $filename,
         ]);

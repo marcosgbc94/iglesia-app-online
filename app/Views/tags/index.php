@@ -22,7 +22,7 @@ ob_start();
 <div class="row g-4">
     <div class="col-lg-4">
         <form action="<?= htmlspecialchars($baseUrl . '/tags/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-              class="card shadow-sm border-0"
+              class="card"
               data-confirm="¿Registrar este nuevo tag o tópico?"
               data-confirm-title="Guardar tag"
               data-confirm-ok="Guardar"
@@ -84,17 +84,17 @@ ob_start();
     </div>
 
     <div class="col-lg-8">
-        <div class="card shadow-sm border-0">
+        <div class="card">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <span>Tags / Tópicos registrados</span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary" id="tagCatalogCount"><?= count($tags) ?></span>
+                    <span class="badge hm-badge-count" id="tagCatalogCount"><?= count($tags) ?></span>
                 </div>
                 <div class="hm-header-filters">
                     <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
                         <form method="GET" action="<?= htmlspecialchars($baseUrl . '/tags', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                            <div class="hm-church-select">
+                                <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
                                 <select name="church_id" class="form-select form-select-sm" aria-label="Filtrar tópicos por iglesia" onchange="this.form.submit()">
                                     <?php foreach ($churches as $chOpt): ?>
                                         <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
@@ -105,15 +105,18 @@ ob_start();
                             </div>
                         </form>
                     <?php endif; ?>
-                    <div class="input-group input-group-sm hm-filter-search">
-                        <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                        <input type="search" id="tagTableSearch" class="form-control" placeholder="Filtrar tópicos...">
+                    <div class="hm-pill-search hm-filter-search has-kbd-hint">
+                        <i class="bi bi-search hm-pill-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="tagTableSearch" class="form-control form-control-sm" placeholder="Filtrar tópicos..." data-shortcut-search="true" data-shortcut-action="songs.focus_search" data-shortcut-label="Filtrar tópicos" aria-label="Filtrar tópicos">
+                        <button type="button" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-hidden="true" title="Enfocar buscador">
+                            <kbd data-shortcut-badge="songs.focus_search"></kbd>
+                        </button>
                     </div>
                 </div>
             </div>
             <div class="table-responsive hm-table-scroll">
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm" id="tagsTable">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th>Nombre</th>
                             <th class="text-center d-none d-md-table-cell">Canciones</th>
@@ -139,13 +142,13 @@ ob_start();
                                         </span>
                                     </td>
                                     <td class="text-center text-nowrap d-none d-md-table-cell">
-                                        <span class="badge bg-light text-dark border"><?= (int) $tg['total_canciones'] ?></span>
+                                        <span class="badge hm-badge-count"><?= (int) $tg['total_canciones'] ?></span>
                                     </td>
                                     <td class="text-nowrap">
                                         <?php if ((int) $tg['activo'] === 1): ?>
-                                            <span class="badge bg-success">Activo</span>
+                                            <span class="badge hm-badge-status hm-badge-active">Activo</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">Inactivo</span>
+                                            <span class="badge hm-badge-status hm-badge-inactive">Inactivo</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
@@ -248,19 +251,12 @@ ob_start();
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
             </div>
         </form>
     </div>
 </div>
-
-<style>
-.btn-check:checked + label.badge {
-    outline: 2px solid var(--bs-emphasis-color);
-    outline-offset: 2px;
-}
-</style>
 
 <script>
 document.querySelectorAll('.btn-edit-tag').forEach(btn => {

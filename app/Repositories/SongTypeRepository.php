@@ -59,11 +59,12 @@ final class SongTypeRepository
 
     public function create(string $name, int $active, int $userId): int
     {
-        $sql = 'INSERT INTO tipo_cancion (nombre, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:nombre, CURDATE(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO tipo_cancion (uuid, nombre, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:uuid, :nombre, CURDATE(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'nombre'      => $name,
             'usuario_cre' => $userId,
             'activo'      => $active,

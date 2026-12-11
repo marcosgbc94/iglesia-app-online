@@ -118,11 +118,12 @@ final class ChurchRepository
 
     public function create(array $data, int $userId): int
     {
-        $sql = 'INSERT INTO iglesia (nombre, direccion, pastor, obs, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:nombre, :direccion, :pastor, :obs, NOW(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO iglesia (uuid, nombre, direccion, pastor, obs, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:uuid, :nombre, :direccion, :pastor, :obs, NOW(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'nombre'      => $data['nombre'],
             'direccion'   => $data['direccion'],
             'pastor'      => $data['pastor'],

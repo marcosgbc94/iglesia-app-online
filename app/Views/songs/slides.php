@@ -213,7 +213,7 @@ if (!empty($song['numero'])) {
                         </button>
                     </li>
                 <?php endif; ?>
-                <?php if ($isAdmin): ?>
+                <?php if (!empty($canExportJs)): ?>
                     <li><hr class="dropdown-divider"></li>
                     <li>
                         <button type="button" id="btnCopyJs" class="dropdown-item">
@@ -254,11 +254,11 @@ if (!empty($song['numero'])) {
 <!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil) -->
 <div class="d-flex justify-content-end mb-3">
     <div class="btn-group btn-group-sm" role="group" aria-label="Modo de visualización">
-        <button type="button" id="btnModeSimple" class="btn btn-outline-dark hm-mode-btn" aria-pressed="false" title="Vista simple (texto completo)" aria-label="Vista simple">
-            <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span>
+        <button type="button" id="btnModeSimple" class="btn btn-outline-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="false" title="Vista simple (texto completo)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Vista simple (texto completo)" aria-label="Vista simple">
+            <i class="bi bi-file-text"></i><span class="d-none d-sm-inline ms-1">Simple</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
         </button>
-        <button type="button" id="btnModePresentation" class="btn btn-dark hm-mode-btn" aria-pressed="true" title="Modo presentación (diapositivas)" aria-label="Modo presentación">
-            <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span>
+        <button type="button" id="btnModePresentation" class="btn btn-dark hm-mode-btn d-inline-flex align-items-center" aria-pressed="true" title="Modo presentación (diapositivas)" data-shortcut-action="slides.toggle_mode" data-shortcut-label="Modo presentación (diapositivas)" aria-label="Modo presentación">
+            <i class="bi bi-easel"></i><span class="d-none d-sm-inline ms-1">Presentación</span><kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
         </button>
     </div>
 </div>
@@ -345,13 +345,13 @@ if ($simpleAuthors !== '') {
     <div class="col-12 col-lg-4 col-xl-3 order-2 order-lg-1">
         <div class="card h-100 d-flex flex-column">
             <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 flex-shrink-0">
-                <span class="small fw-semibold"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
-                <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                    <button type="button" id="btnLocateCurrentSlide" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Ir a la diapositiva actual" aria-label="Ir a la diapositiva actual">
-                        <i class="bi bi-crosshair"></i>
-                    </button>
-                    <span class="badge rounded-pill text-bg-light border text-secondary" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="small fw-semibold text-truncate"><i class="bi bi-collection me-1 text-primary"></i>Diapositivas</span>
+                    <span class="badge hm-badge-count flex-shrink-0" id="sidebarCount"><?= count($slides) + ($isNoteType ? 0 : 2) ?></span>
                 </div>
+                <button type="button" id="btnLocateCurrentSlide" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round flex-shrink-0" title="Ir a la diapositiva actual" aria-label="Ir a la diapositiva actual">
+                    <i class="bi bi-crosshair"></i>
+                </button>
             </div>
             <div class="hm-slides-sidebar-wrap">
                 <div class="hm-slides-sidebar p-2" id="thumbsList" role="listbox" aria-label="Listado de diapositivas"></div>
@@ -379,24 +379,24 @@ if ($simpleAuthors !== '') {
                 <div id="stageLyrics" class="stage-lyrics"></div>
             </div>
 
-            <div class="stage-controls d-flex justify-content-between align-items-center gap-2 pt-2">
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" id="btnPrev" class="hm-circle-btn" title="Diapositiva anterior (Flecha Izquierda)" aria-label="Anterior">
+            <div class="stage-controls hm-stage-controls pt-2">
+                <div class="hm-stage-pill-group hm-stage-nav">
+                    <button type="button" id="btnPrev" class="hm-circle-btn" title="Diapositiva anterior" data-shortcut-action="slides.prev" data-shortcut-label="Diapositiva anterior" aria-label="Anterior">
                         <i class="bi bi-chevron-left"></i>
                     </button>
-                    <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar a la primera diapositiva" aria-label="Reiniciar a la primera diapositiva">
+                    <button type="button" id="btnRestart" class="hm-circle-btn hm-circle-btn-sm" title="Reiniciar a la primera diapositiva" data-shortcut-action="slides.restart" data-shortcut-label="Reiniciar a la primera diapositiva" aria-label="Reiniciar a la primera diapositiva">
                         <i class="bi bi-arrow-counterclockwise"></i>
                     </button>
-                    <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente diapositiva (Flecha Derecha)" aria-label="Siguiente">
+                    <button type="button" id="btnNext" class="hm-circle-btn" title="Siguiente diapositiva" data-shortcut-action="slides.next" data-shortcut-label="Siguiente diapositiva" aria-label="Siguiente">
                         <i class="bi bi-chevron-right"></i>
                     </button>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" id="btnAutoplayToggle" class="hm-circle-btn hm-circle-btn-sm" title="Reproducción automática (Espacio)" aria-label="Reproducción automática" aria-pressed="false">
+                <div class="hm-stage-pill-group hm-stage-playback">
+                    <button type="button" id="btnAutoplayToggle" class="hm-circle-btn hm-circle-btn-sm" title="Reproducción automática" data-shortcut-action="slides.autoplay" data-shortcut-label="Reproducción automática" aria-label="Reproducción automática" aria-pressed="false">
                         <i class="bi bi-play-fill" id="iconAutoplay"></i>
                     </button>
-                    <button type="button" id="btnAutoplayLoop" class="hm-circle-btn hm-circle-btn-sm" title="Repetir canción al finalizar" aria-label="Repetir en bucle" aria-pressed="false">
+                    <button type="button" id="btnAutoplayLoop" class="hm-circle-btn hm-circle-btn-sm" title="Repetir canción al finalizar" data-shortcut-action="slides.loop" data-shortcut-label="Repetir canción al finalizar" aria-label="Repetir en bucle" aria-pressed="false">
                         <i class="bi bi-repeat"></i>
                     </button>
                     <?php if ($canEdit): ?>
@@ -406,14 +406,14 @@ if ($simpleAuthors !== '') {
                     <?php endif; ?>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
+                <div class="hm-stage-pill-group hm-stage-actions">
+                    <button type="button" id="btnCopyCurrentSlide" class="hm-circle-btn hm-circle-btn-sm" title="Copiar diapositiva actual" data-shortcut-action="slides.copy" data-shortcut-label="Copiar diapositiva actual" aria-label="Copiar diapositiva actual">
                         <i class="bi bi-clipboard"></i>
                     </button>
-                    <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
+                    <button type="button" id="btnOpenProjectorStage" class="hm-circle-btn d-none d-md-inline-flex" title="Abrir pantalla externa sincronizada" data-shortcut-action="slides.external" data-shortcut-label="Abrir pantalla externa sincronizada" aria-label="Pantalla externa">
                         <i class="bi bi-display"></i>
                     </button>
-                    <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla Completa (F)" aria-label="Pantalla completa">
+                    <button type="button" id="btnFullscreen" class="hm-circle-btn hm-circle-btn-primary" title="Pantalla completa" data-shortcut-action="slides.fullscreen" data-shortcut-label="Pantalla completa" aria-label="Pantalla completa">
                         <i class="bi bi-arrows-fullscreen" id="iconFullscreen"></i>
                     </button>
                 </div>
@@ -447,119 +447,140 @@ if ($simpleAuthors !== '') {
         </div>
         <?php endif; ?>
 
-        <!-- Set de controles de apariencia del proyector -->
-        <div class="card">
-            <div class="card-body py-2 px-3">
-                <div class="hm-projector-toolbar d-flex flex-wrap justify-content-between align-items-center gap-3">
-                    <!-- Color de fondo -->
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="bgColorPicker" class="small fw-semibold text-muted mb-0">Fondo</label>
-                        <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
-                               value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
-                               title="Elegir color de fondo">
-                    </div>
+        <!-- Set de controles de apariencia del proyector (compacto y desplegable) -->
+        <div class="card hm-viewer-controls-card">
+            <div class="hm-viewer-controls-bar">
+                <button type="button"
+                        class="hm-viewer-collapse-toggle"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#songViewerAppearanceCollapse"
+                        aria-expanded="false"
+                        aria-controls="songViewerAppearanceCollapse">
+                    <i class="bi bi-sliders2 text-primary"></i>
+                    <span>Apariencia y ajustes</span>
+                    <i class="bi bi-chevron-down hm-viewer-chevron"></i>
+                </button>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <label for="fontSizeSelect" class="small fw-semibold text-muted mb-0 d-none d-sm-inline">Tamaño</label>
+                    <select id="fontSizeSelect" class="form-select form-select-sm hm-viewer-quick-select" title="Elegir tamaño base de letra" aria-label="Tamaño de letra">
+                        <?php
+                        $songDefaultFont = (int) $config['font_size'];
+                        $fontSizeOptions = [24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 88, 96, 108, 120, 132, 140];
+                        if (!in_array($songDefaultFont, $fontSizeOptions, true)) {
+                            $fontSizeOptions[] = $songDefaultFont;
+                            sort($fontSizeOptions);
+                        }
+                        foreach ($fontSizeOptions as $fsOpt):
+                        ?>
+                            <option value="<?= $fsOpt ?>" <?= $fsOpt === $songDefaultFont ? 'selected' : '' ?>><?= $fsOpt ?>px</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
 
-                    <!-- Color de texto -->
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="textColorPicker" class="small fw-semibold text-muted mb-0">Texto</label>
-                        <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
-                               value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
-                               title="Elegir color de texto">
-                    </div>
-
-                    <!-- Color de títulos y secciones -->
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="accentColorPicker" class="small fw-semibold text-muted mb-0">Títulos</label>
-                        <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
-                               value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
-                               title="Elegir color de títulos y secciones">
-                    </div>
-
-                    <!-- Fuente del visor -->
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="fontFamilySelect" class="small fw-semibold text-muted mb-0">Fuente</label>
-                        <select id="fontFamilySelect" class="form-select form-select-sm" style="width: auto; max-width: 155px;" title="Elegir fuente de letra del visor">
-                            <option value="system">Sistema</option>
-                            <option value="arial">Arial</option>
-                            <option value="verdana">Verdana</option>
-                            <option value="trebuchet">Trebuchet MS</option>
-                            <option value="elegante">Elegante moderna</option>
-                            <option value="palatino">Palatino</option>
-                            <option value="georgia">Georgia (Serif)</option>
-                            <option value="times">Times New Roman</option>
-                            <option value="manuscrita">Manuscrita</option>
-                            <option value="monospace">Monoespaciada</option>
-                        </select>
-                    </div>
-
-                    <!-- Tamaño base de fuente -->
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="fontSizeSelect" class="small fw-semibold text-muted mb-0">Tamaño</label>
-                        <select id="fontSizeSelect" class="form-select form-select-sm" style="width: auto;" title="Elegir tamaño base de letra">
-                            <?php
-                            $songDefaultFont = (int) $config['font_size'];
-                            $fontSizeOptions = [24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 88, 96, 108, 120, 132, 140];
-                            if (!in_array($songDefaultFont, $fontSizeOptions, true)) {
-                                $fontSizeOptions[] = $songDefaultFont;
-                                sort($fontSizeOptions);
-                            }
-                            foreach ($fontSizeOptions as $fsOpt):
-                            ?>
-                                <option value="<?= $fsOpt ?>" <?= $fsOpt === $songDefaultFont ? 'selected' : '' ?>><?= $fsOpt ?>px</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <!-- Sombra y Negrita -->
-                    <div class="d-flex flex-wrap align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
-                                <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+            <div class="collapse" id="songViewerAppearanceCollapse">
+                <div class="hm-viewer-controls-body">
+                    <div class="hm-viewer-ctrl-grid">
+                        <!-- Grupo 1: Colores -->
+                        <div class="hm-viewer-ctrl-group">
+                            <div class="hm-viewer-ctrl-label">Colores</div>
+                            <div class="hm-viewer-swatches">
+                                <label class="hm-viewer-swatch" for="bgColorPicker">
+                                    <input type="color" id="bgColorPicker" class="form-control form-control-color form-control-sm"
+                                           value="<?= htmlspecialchars($config['bg_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                           title="Elegir color de fondo">
+                                    <span>Fondo</span>
+                                </label>
+                                <label class="hm-viewer-swatch" for="textColorPicker">
+                                    <input type="color" id="textColorPicker" class="form-control form-control-color form-control-sm"
+                                           value="<?= htmlspecialchars($config['text_color'], ENT_QUOTES, 'UTF-8') ?>"
+                                           title="Elegir color de texto">
+                                    <span>Texto</span>
+                                </label>
+                                <label class="hm-viewer-swatch" for="accentColorPicker">
+                                    <input type="color" id="accentColorPicker" class="form-control form-control-color form-control-sm"
+                                           value="<?= htmlspecialchars($config['accent_color'] ?? '#fbbf24', ENT_QUOTES, 'UTF-8') ?>"
+                                           title="Elegir color de títulos y secciones">
+                                    <span>Títulos</span>
+                                </label>
                             </div>
-                            <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="#000000"
-                                   title="Elegir color de sombra del texto" aria-label="Color de sombra">
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
-                                <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+
+                        <!-- Grupo 2: Tipografía -->
+                        <div class="hm-viewer-ctrl-group">
+                            <div class="hm-viewer-ctrl-label">Tipografía</div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <select id="fontFamilySelect" class="form-select form-select-sm flex-grow-1" style="min-width: 135px;" title="Elegir fuente de letra del visor" aria-label="Fuente de letra">
+                                    <option value="system">Sistema</option>
+                                    <option value="arial">Arial</option>
+                                    <option value="verdana">Verdana</option>
+                                    <option value="trebuchet">Trebuchet MS</option>
+                                    <option value="elegante">Elegante moderna</option>
+                                    <option value="palatino">Palatino</option>
+                                    <option value="georgia">Georgia (Serif)</option>
+                                    <option value="times">Times New Roman</option>
+                                    <option value="manuscrita">Manuscrita</option>
+                                    <option value="monospace">Monoespaciada</option>
+                                </select>
+                                <div class="form-check form-switch mb-0 flex-shrink-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
+                                    <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+                                </div>
                             </div>
-                            <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
-                                   value="#000000"
-                                   title="Elegir color del borde de la letra" aria-label="Color de borde">
-                            <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
-                                <option value="1">1px</option>
-                                <option value="2" selected>2px</option>
-                                <option value="3">3px</option>
-                                <option value="4">4px</option>
-                                <option value="5">5px</option>
-                                <option value="6">6px</option>
-                            </select>
                         </div>
-                        <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
-                            <label class="form-check-label small fw-semibold text-muted" for="textBoldSwitch">Negrita</label>
+
+                        <!-- Grupo 3: Efectos -->
+                        <div class="hm-viewer-ctrl-group">
+                            <div class="hm-viewer-ctrl-label">Efectos</div>
+                            <div class="d-flex flex-column gap-2">
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="textShadowSwitch">
+                                        <label class="form-check-label small fw-semibold text-muted" for="textShadowSwitch">Sombra</label>
+                                    </div>
+                                    <input type="color" id="textShadowColorPicker" class="form-control form-control-color form-control-sm"
+                                           value="#000000"
+                                           title="Elegir color de sombra del texto" aria-label="Color de sombra">
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="textStrokeSwitch">
+                                        <label class="form-check-label small fw-semibold text-muted" for="textStrokeSwitch">Borde</label>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <input type="color" id="textStrokeColorPicker" class="form-control form-control-color form-control-sm"
+                                               value="#000000"
+                                               title="Elegir color del borde de la letra" aria-label="Color de borde">
+                                        <select id="textStrokeWidthSelect" class="form-select form-select-sm" style="width: auto;" title="Grosor del borde de la letra" aria-label="Grosor de borde">
+                                            <option value="1">1px</option>
+                                            <option value="2" selected>2px</option>
+                                            <option value="3">3px</option>
+                                            <option value="4">4px</option>
+                                            <option value="5">5px</option>
+                                            <option value="6">6px</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Tiempo por defecto para avance automático -->
-                    <div class="d-flex align-items-center gap-2" title="Segundos por diapositiva cuando no tiene tiempo propio">
-                        <label for="defaultSlideSecondsInput" class="small fw-semibold text-muted mb-0 text-nowrap">
-                            <i class="bi bi-stopwatch me-1"></i>Auto
-                        </label>
-                        <div class="input-group input-group-sm" style="width: 90px;">
-                            <input type="number" id="defaultSlideSecondsInput" class="form-control form-control-sm text-center"
-                                   min="1" max="3600" step="1" value="8" aria-label="Segundos por defecto por diapositiva">
-                            <span class="input-group-text px-2">s</span>
+                    <!-- Pie del panel: Autoavance y Restablecer -->
+                    <div class="hm-viewer-ctrl-footer">
+                        <div class="d-flex align-items-center gap-2" title="Segundos por diapositiva cuando no tiene tiempo propio">
+                            <label for="defaultSlideSecondsInput" class="small fw-semibold text-muted mb-0 text-nowrap">
+                                <i class="bi bi-stopwatch me-1"></i>Autoavance
+                            </label>
+                            <div class="input-group input-group-sm" style="width: 92px;">
+                                <input type="number" id="defaultSlideSecondsInput" class="form-control form-control-sm text-center"
+                                       min="1" max="3600" step="1" value="8" aria-label="Segundos por defecto por diapositiva">
+                                <span class="input-group-text px-2">s</span>
+                            </div>
                         </div>
+                        <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los colores y tamaño configurados en la base de datos">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                        </button>
                     </div>
-
-                    <!-- Restablecer a valores de BD -->
-                    <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los colores y tamaño configurados en la base de datos">
-                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
-                    </button>
                 </div>
             </div>
         </div>
@@ -596,8 +617,8 @@ $modifierLabel = $modifierName !== ''
                 <div class="row g-3">
                     <!-- Contenedor 1: Datos generales de la canción -->
                     <div class="col-md-6">
-                        <div class="border rounded-3 overflow-hidden h-100">
-                            <div class="px-3 py-2 border-bottom bg-light bg-opacity-50 small fw-bold text-uppercase text-muted">
+                        <div class="hm-section-panel h-100">
+                            <div class="hm-section-panel-header">
                                 <i class="bi bi-music-note-beamed me-1 text-primary"></i>Datos de la Canción
                             </div>
                             <div class="list-group list-group-flush small">
@@ -612,6 +633,10 @@ $modifierLabel = $modifierName !== ''
                                 <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
                                     <span class="text-muted">Tipo</span>
                                     <span class="fw-semibold text-end"><?= htmlspecialchars((string) ($song['tipo_nombre'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Idioma</span>
+                                    <span class="fw-semibold text-end"><?= htmlspecialchars((string) ($song['idioma_nombre'] ?? 'Español'), ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                                 <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
                                     <span class="text-muted">Tono</span>
@@ -652,8 +677,8 @@ $modifierLabel = $modifierName !== ''
 
                     <!-- Contenedor 2: Datos de auditoría -->
                     <div class="col-md-6">
-                        <div class="border rounded-3 overflow-hidden h-100">
-                            <div class="px-3 py-2 border-bottom bg-light bg-opacity-50 small fw-bold text-uppercase text-muted">
+                        <div class="hm-section-panel h-100">
+                            <div class="hm-section-panel-header">
                                 <i class="bi bi-shield-check me-1 text-primary"></i>Auditoría
                             </div>
                             <div class="list-group list-group-flush small">
@@ -726,7 +751,7 @@ $modifierLabel = $modifierName !== ''
                 </div>
             </div>
             <div class="modal-footer py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -1618,7 +1643,7 @@ $modifierLabel = $modifierName !== ''
         requestAnimationFrame(fitLyricsToStage);
     });
 
-    // Navegación por teclado: Izquierda/Derecha funcionan siempre; en Presentación, Espacio reproduce/pausa (y durante grabación avanza); RePág/AvPág navegan
+    // Navegación por teclado configurable desde Controles por Teclado (sin interferir con atajos nativos de Windows/macOS)
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             if (document.fullscreenElement) return;
@@ -1633,28 +1658,49 @@ $modifierLabel = $modifierName !== ''
             return;
         }
 
-        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const shortcuts = window.hmShortcuts;
+        if (shortcuts ? shortcuts.isEditableTarget(e.target) : ['input', 'textarea', 'select'].includes(((e.target && e.target.tagName) || '').toLowerCase())) return;
         if (document.querySelector('.modal.show')) return;
+
         const isPresentation = currentViewMode === 'presentation';
         const externalOpen   = isExternalProjectorOpen();
         const isSpace        = e.key === ' ' || e.code === 'Space';
+        const match          = (action) => shortcuts && shortcuts.matches(e, action);
 
-        if (isSpace && isPresentation && !isRecording) {
-            e.preventDefault();
-            toggleAutoplay();
-        } else if (e.key === 'ArrowRight' || ((isPresentation || externalOpen) && (e.key === 'PageDown' || isSpace))) {
+        if (isRecording && isSpace && isPresentation) {
             e.preventDefault();
             nextSlide();
-        } else if (e.key === 'ArrowLeft' || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
-            e.preventDefault();
-            prevSlide();
-        } else if (e.key.toLowerCase() === 'f' && isPresentation) {
-            e.preventDefault();
-            document.getElementById('btnFullscreen')?.click();
-        } else if (e.key.toLowerCase() === 'p' && isPresentation && !isRecording) {
+            return;
+        }
+
+        if (match('slides.autoplay') && isPresentation && !isRecording) {
             e.preventDefault();
             toggleAutoplay();
+        } else if (match('slides.next') || ((isPresentation || externalOpen) && e.key === 'PageDown')) {
+            e.preventDefault();
+            nextSlide();
+        } else if (match('slides.prev') || ((isPresentation || externalOpen) && e.key === 'PageUp')) {
+            e.preventDefault();
+            prevSlide();
+        } else if (match('slides.restart')) {
+            e.preventDefault();
+            document.getElementById('btnRestart')?.click();
+        } else if (match('slides.loop') && isPresentation) {
+            e.preventDefault();
+            document.getElementById('btnAutoplayLoop')?.click();
+        } else if (match('slides.copy')) {
+            e.preventDefault();
+            document.getElementById('btnCopyCurrentSlide')?.click();
+        } else if (match('slides.external')) {
+            e.preventDefault();
+            document.getElementById('btnOpenProjectorStage')?.click();
+        } else if (match('slides.fullscreen') && isPresentation) {
+            e.preventDefault();
+            document.getElementById('btnFullscreen')?.click();
+        } else if (match('slides.toggle_mode')) {
+            e.preventDefault();
+            (isPresentation ? document.getElementById('btnModeSimple') : document.getElementById('btnModePresentation'))?.click();
         }
     });
 
@@ -1798,10 +1844,18 @@ $modifierLabel = $modifierName !== ''
         if (!copied) return;
         if (copySlideTimer) clearTimeout(copySlideTimer);
         btnCopyCurrentSlide.innerHTML = '<i class="bi bi-check2"></i>';
-        btnCopyCurrentSlide.title = '¡Diapositiva copiada!';
+        if (window.hmShortcuts) {
+            window.hmShortcuts.setElementLabel(btnCopyCurrentSlide, '¡Diapositiva copiada!');
+        } else {
+            btnCopyCurrentSlide.title = '¡Diapositiva copiada!';
+        }
         copySlideTimer = setTimeout(() => {
             btnCopyCurrentSlide.innerHTML = '<i class="bi bi-clipboard"></i>';
-            btnCopyCurrentSlide.title = 'Copiar diapositiva actual';
+            if (window.hmShortcuts) {
+                window.hmShortcuts.setElementLabel(btnCopyCurrentSlide, 'Copiar diapositiva actual');
+            } else {
+                btnCopyCurrentSlide.title = 'Copiar diapositiva actual';
+            }
         }, 1600);
     });
 
@@ -1939,14 +1993,24 @@ $modifierLabel = $modifierName !== ''
         if (btnAutoplayLoop) {
             btnAutoplayLoop.classList.toggle('hm-circle-btn-active', autoplayLoop);
             btnAutoplayLoop.setAttribute('aria-pressed', autoplayLoop ? 'true' : 'false');
-            btnAutoplayLoop.title = autoplayLoop ? 'Bucle activado (clic para desactivar)' : 'Repetir canción al finalizar';
+            const loopLabel = autoplayLoop ? 'Bucle activado (clic para desactivar)' : 'Repetir canción al finalizar';
+            if (window.hmShortcuts) {
+                window.hmShortcuts.setElementLabel(btnAutoplayLoop, loopLabel);
+            } else {
+                btnAutoplayLoop.title = loopLabel;
+            }
         }
         if (btnAutoplayToggle) {
             btnAutoplayToggle.classList.toggle('hm-circle-btn-active', autoplayActive || autoplayPaused);
             btnAutoplayToggle.setAttribute('aria-pressed', autoplayActive ? 'true' : 'false');
-            btnAutoplayToggle.title = autoplayActive
-                ? 'Pausar reproducción automática (Espacio)'
-                : (autoplayPaused ? 'Reanudar reproducción automática (Espacio)' : 'Reproducción automática (Espacio)');
+            const playLabel = autoplayActive
+                ? 'Pausar reproducción automática'
+                : (autoplayPaused ? 'Reanudar reproducción automática' : 'Reproducción automática');
+            if (window.hmShortcuts) {
+                window.hmShortcuts.setElementLabel(btnAutoplayToggle, playLabel);
+            } else {
+                btnAutoplayToggle.title = playLabel;
+            }
         }
         if (iconAutoplay) {
             iconAutoplay.className = autoplayActive ? 'bi bi-pause-fill' : 'bi bi-play-fill';

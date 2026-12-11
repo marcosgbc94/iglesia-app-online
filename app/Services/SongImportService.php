@@ -290,11 +290,11 @@ final class SongImportService
 
             $stmtInsertSong = $this->db->prepare(
                 'INSERT INTO cancion (
-                    id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
+                    uuid, id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
                     obs, contenido, version, fecha_cre, usuario_cre, fecha_mod,
                     activo, vigencia, editable, eliminable
                 ) VALUES (
-                    :id_iglesia, :id_tipo_cancion, NULL, :codigo, :titulo, :pagina, :numero,
+                    :uuid, :id_iglesia, :id_tipo_cancion, NULL, :codigo, :titulo, :pagina, :numero,
                     :obs, :contenido, :version, :fecha_cre, :usuario_cre, :fecha_mod,
                     1, 1, 1, 0
                 )'
@@ -319,8 +319,8 @@ final class SongImportService
                  WHERE id_cancion_mix = :mix_id AND vigencia = 1'
             );
             $stmtInsertMix = $this->db->prepare(
-                'INSERT INTO cancion_mix (id_cancion_mix, id_cancion, orden, fecha_cre, usuario_cre, activo, vigencia)
-                 VALUES (:mix_id, :song_id, :orden, CURDATE(), :usuario_cre, 1, 1)'
+                'INSERT INTO cancion_mix (uuid, id_cancion_mix, id_cancion, orden, fecha_cre, usuario_cre, activo, vigencia)
+                 VALUES (:uuid, :mix_id, :song_id, :orden, CURDATE(), :usuario_cre, 1, 1)'
             );
 
             foreach ($orderedItems as $item) {
@@ -402,6 +402,7 @@ final class SongImportService
                     }
 
                     $stmtInsertSong->execute([
+                        'uuid'            => \App\Core\Uuid::v4(),
                         'id_iglesia'      => $churchId,
                         'id_tipo_cancion' => $typeId,
                         'codigo'          => $finalCode,
@@ -433,6 +434,7 @@ final class SongImportService
                     foreach ($mixChildIds as $childId) {
                         if ($childId !== $songId) {
                             $stmtInsertMix->execute([
+                                'uuid'        => \App\Core\Uuid::v4(),
                                 'mix_id'      => $songId,
                                 'song_id'     => $childId,
                                 'orden'       => $orden++,
@@ -725,10 +727,11 @@ final class SongImportService
     private function createSongType(string $name, int $userId): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO tipo_cancion (nombre, fecha_cre, usuario_cre, activo, vigencia)
-             VALUES (:nombre, CURDATE(), :usuario_cre, 1, 1)'
+            'INSERT INTO tipo_cancion (uuid, nombre, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:uuid, :nombre, CURDATE(), :usuario_cre, 1, 1)'
         );
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'nombre'      => mb_substr($name, 0, 64, 'UTF-8'),
             'usuario_cre' => $userId,
         ]);
@@ -738,10 +741,11 @@ final class SongImportService
     private function createAuthor(string $name, int $userId, int $churchId): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO autor (id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
-             VALUES (:id_iglesia, :nombre, CURDATE(), :usuario_cre, 1, 1)'
+            'INSERT INTO autor (uuid, id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:uuid, :id_iglesia, :nombre, CURDATE(), :usuario_cre, 1, 1)'
         );
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_iglesia'  => $churchId,
             'nombre'      => mb_substr($name, 0, 128, 'UTF-8'),
             'usuario_cre' => $userId,

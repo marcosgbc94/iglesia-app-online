@@ -64,90 +64,39 @@ ob_start();
             </a>
         <?php else: ?>
             <?php if ($canEdit && $draftCount > 0): ?>
-                <a href="<?= htmlspecialchars($songsDraftsLink, ENT_QUOTES, 'UTF-8') ?>" class="btn hm-btn-draft btn-sm" title="Ver borradores guardados">
-                    <i class="bi bi-file-earmark-text me-1"></i>Borradores
-                    <span class="badge rounded-pill hm-btn-draft-badge ms-1"><?= $draftCount ?></span>
+                <a href="<?= htmlspecialchars($songsDraftsLink, ENT_QUOTES, 'UTF-8') ?>"
+                   class="btn hm-btn-deleted-ghost btn-sm d-inline-flex align-items-center"
+                   title="Ver borradores guardados"
+                   aria-label="Borradores">
+                    <i class="bi bi-file-earmark-text"></i>
+                    <span class="d-none d-md-inline ms-1">Borradores</span>
+                    <span class="badge hm-badge-count ms-1"><?= $draftCount ?></span>
                 </a>
             <?php endif; ?>
-            <?php if ($isAdmin): ?>
-                <a href="<?= htmlspecialchars($songsDeletedLink, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-danger btn-sm" title="Ver canciones eliminadas">
-                    <i class="bi bi-trash3 me-1"></i>Eliminadas
-                    <?php if ($deletedCount > 0): ?>
-                        <span class="badge rounded-pill text-bg-danger ms-1"><?= $deletedCount ?></span>
-                    <?php endif; ?>
+            <?php if ($isAdmin && $deletedCount > 0): ?>
+                <a href="<?= htmlspecialchars($songsDeletedLink, ENT_QUOTES, 'UTF-8') ?>"
+                   class="btn hm-btn-deleted-ghost btn-sm d-inline-flex align-items-center"
+                   title="Ver canciones eliminadas"
+                   aria-label="Eliminadas">
+                    <i class="bi bi-trash3"></i>
+                    <span class="d-none d-md-inline ms-1">Eliminadas</span>
+                    <span class="badge hm-badge-count ms-1"><?= $deletedCount ?></span>
                 </a>
             <?php endif; ?>
         <?php endif; ?>
 
         <?php if ($canEdit && !$showDeleted): ?>
-            <a href="<?= htmlspecialchars($baseUrl . '/songs/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary btn-sm">
-                <i class="bi bi-plus-lg me-1"></i>Nueva Canción
+            <a href="<?= htmlspecialchars($baseUrl . '/songs/create', ENT_QUOTES, 'UTF-8') ?>"
+               id="btnNewSong"
+               class="btn btn-primary btn-sm d-inline-flex align-items-center"
+               title="Nueva Canción"
+               data-shortcut-action="songs.new_song"
+               data-shortcut-label="Nueva Canción"
+               aria-label="Nueva Canción">
+                <i class="bi bi-plus-lg"></i>
+                <span class="d-none d-md-inline ms-1">Nueva Canción</span>
+                <kbd class="hm-kbd-inline hm-kbd-inline-primary d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
             </a>
-        <?php endif; ?>
-
-        <?php if ($showBulkCol): ?>
-            <?php if ($isAdmin): ?>
-                <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
-                    <?= \App\Core\Csrf::field() ?>
-                    <input type="hidden" name="export_all" value="1">
-                </form>
-            <?php endif; ?>
-
-            <div class="dropdown">
-                <button type="button" class="hm-back-btn"
-                        data-bs-toggle="dropdown" aria-expanded="false"
-                        title="Opciones de exportación" aria-label="Opciones de exportación">
-                    <i class="bi bi-three-dots-vertical"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                    <li>
-                        <button type="submit"
-                                form="repertoireForm"
-                                formaction="<?= htmlspecialchars($baseUrl . '/songs/export-pdf-repertoire', ENT_QUOTES, 'UTF-8') ?>"
-                                id="btnExportSelectedPdf"
-                                class="dropdown-item"
-                                disabled>
-                            <i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Exportar Selección (.pdf) (<span class="hm-selected-count">0</span>)
-                        </button>
-                    </li>
-                    <li>
-                        <button type="submit"
-                                form="repertoireForm"
-                                formaction="<?= htmlspecialchars($baseUrl . '/songs/print-repertoire', ENT_QUOTES, 'UTF-8') ?>"
-                                formtarget="_blank"
-                                id="btnPrintSelected"
-                                class="dropdown-item"
-                                disabled>
-                            <i class="bi bi-printer me-2 text-secondary"></i>Imprimir Selección (<span class="hm-selected-count">0</span>)
-                        </button>
-                    </li>
-                    <?php if (!empty($transferTargets)): ?>
-                        <li>
-                            <button type="button"
-                                    id="btnTransferSelected"
-                                    class="dropdown-item"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#transferSongModal"
-                                    disabled>
-                                <i class="bi bi-arrow-left-right me-2 text-primary"></i>Copiar selección a otro espacio (<span class="hm-selected-count">0</span>)
-                            </button>
-                        </li>
-                    <?php endif; ?>
-                    <?php if ($isAdmin): ?>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <button type="submit" form="exportAllForm" class="dropdown-item" <?= empty($songs) ? 'disabled' : '' ?>>
-                                <i class="bi bi-cloud-download me-2 text-success"></i>Exportar Todo (.js)
-                            </button>
-                        </li>
-                        <li>
-                            <button type="submit" form="repertoireForm" id="btnExportSelected" class="dropdown-item" disabled>
-                                <i class="bi bi-filetype-js me-2 text-primary"></i>Exportar Selección (.js) (<span class="hm-selected-count">0</span>)
-                            </button>
-                        </li>
-                    <?php endif; ?>
-                </ul>
-            </div>
         <?php endif; ?>
     </div>
 </div>
@@ -173,10 +122,10 @@ ob_start();
 
 <div class="card">
     <div class="card-header d-flex flex-column gap-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="flex-grow-1" style="max-width: 540px;">
-                <div class="input-group input-group-sm">
-                    <select id="songSearchField" class="form-select flex-grow-0" style="width: auto;" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
+                <div class="hm-pill-search-combo">
+                    <select id="songSearchField" class="form-select form-select-sm hm-pill-combo-field" aria-label="Campo de búsqueda" title="Filtrar búsqueda por campo">
                         <option value="" selected>Todos</option>
                         <option value="code">Código</option>
                         <option value="title">Título</option>
@@ -184,30 +133,63 @@ ob_start();
                         <option value="author">Autor</option>
                         <option value="topic">Tópico</option>
                         <option value="type">Tipo</option>
+                        <option value="language">Idioma</option>
                         <option value="content">Contenido</option>
                     </select>
-                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
-                    <input type="search" id="songSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off">
-                    <select id="songSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
+                    <div class="hm-pill-combo-input-wrap has-kbd-hint">
+                        <i class="bi bi-search hm-pill-combo-icon" aria-hidden="true"></i>
+                        <input type="search" id="songSearch" class="form-control form-control-sm" placeholder="Buscar por código, título, tono, autor, tópico, tipo o idioma..." data-shortcut-action="songs.focus_search" data-shortcut-label="Enfocar buscador de canciones" autocomplete="off">
+                        <select id="songSearchValueSelect" class="form-select form-select-sm d-none" aria-label="Filtrar por opción"></select>
+                        <button type="button" id="songSearchKbdHint" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-label="Atajo del buscador" title="Enfocar buscador">
+                            <kbd id="songSearchKbdKey" data-shortcut-badge="songs.focus_search"></kbd>
+                        </button>
+                    </div>
                 </div>
                 <p id="searchContentStatus" class="small text-muted mt-1 mb-0 d-none"></p>
             </div>
-            <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
-                <div class="hm-header-filters">
-                    <form method="GET" action="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
-                        <?php if ($showDrafts): ?><input type="hidden" name="borradores" value="1"><?php endif; ?>
-                        <?php if ($showDeleted): ?><input type="hidden" name="eliminadas" value="1"><?php endif; ?>
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
-                            <select name="church_id" class="form-select form-select-sm" aria-label="Seleccionar iglesia del himnario" onchange="this.form.submit()">
-                                <?php foreach ($churches as $chOpt): ?>
-                                    <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+            <?php if ((!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)) || $showBulkCol): ?>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                    <?php if (!empty($isSuperAdmin) && empty($activeChurchId) && !empty($churches)): ?>
+                        <div class="hm-header-filters">
+                            <form method="GET" action="<?= htmlspecialchars($baseUrl . '/songs', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
+                                <?php if ($showDrafts): ?><input type="hidden" name="borradores" value="1"><?php endif; ?>
+                                <?php if ($showDeleted): ?><input type="hidden" name="eliminadas" value="1"><?php endif; ?>
+                                <div class="hm-church-select">
+                                    <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
+                                    <select name="church_id" class="form-select form-select-sm" aria-label="Seleccionar iglesia del himnario" onchange="this.form.submit()">
+                                        <?php foreach ($churches as $chOpt): ?>
+                                            <option value="<?= (int) $chOpt['id'] ?>" <?= (int) ($selectedChurchId ?? 0) === (int) $chOpt['id'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars((string) $chOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </form>
                         </div>
-                    </form>
+                    <?php endif; ?>
+                    <?php if ($showBulkCol): ?>
+                        <button type="button"
+                                id="btnOpenSetlist"
+                                class="btn hm-btn-deleted-ghost btn-sm text-nowrap d-inline-flex align-items-center"
+                                data-bs-toggle="offcanvas"
+                                data-bs-target="#setlistOffcanvas"
+                                aria-controls="setlistOffcanvas"
+                                title="Abrir centro de exportación"
+                                data-shortcut-action="songs.open_export"
+                                data-shortcut-label="Abrir centro de exportación"
+                                aria-label="Centro de exportación">
+                            <i class="bi bi-box-arrow-up"></i>
+                            <span class="d-none d-md-inline ms-1">Centro de exportación</span>
+                            <kbd class="hm-kbd-inline d-none d-lg-inline-flex ms-2" data-shortcut-badge></kbd>
+                            <span class="badge hm-badge-count hm-setlist-count ms-1">0</span>
+                        </button>
+                        <?php if (!empty($canExportJs)): ?>
+                            <form id="exportAllForm" action="<?= htmlspecialchars($baseUrl . '/songs/export-repertoire', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-none">
+                                <?= \App\Core\Csrf::field() ?>
+                                <input type="hidden" name="export_all" value="1">
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         </div>
@@ -300,6 +282,8 @@ ob_start();
                             ?>
                             <tr class="song-row"
                                 data-song-id="<?= (int) $s['id'] ?>"
+                                data-song-pagina="<?= !empty($s['pagina']) ? (int) $s['pagina'] : '' ?>"
+                                data-song-numero="<?= !empty($s['numero']) ? (int) $s['numero'] : '' ?>"
                                 data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
                                 data-is-favorite="<?= $isFav ? '1' : '0' ?>"
                                 data-is-note="<?= $isNote ? '1' : '0' ?>"
@@ -309,7 +293,8 @@ ob_start();
                                 data-search-author="<?= htmlspecialchars((string) ($s['autores'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                 data-search-topic="<?= htmlspecialchars(implode(' ', $topicLabels), ENT_QUOTES, 'UTF-8') ?>"
                                 data-search-topic-list="<?= htmlspecialchars(implode('||', $topicLabels), ENT_QUOTES, 'UTF-8') ?>"
-                                data-search-type="<?= htmlspecialchars((string) ($s['tipo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                data-search-type="<?= htmlspecialchars((string) ($s['tipo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                data-search-language="<?= htmlspecialchars((string) ($s['idioma_nombre'] ?? 'Español'), ENT_QUOTES, 'UTF-8') ?>">
                                 <?php if ($showBulkCol): ?>
                                     <td class="text-center hm-col-check">
                                         <input class="form-check-input song-checkbox" type="checkbox" name="song_ids[]" value="<?= (int) $s['id'] ?>">
@@ -399,10 +384,38 @@ ob_start();
                                     </span>
                                 </td>
                                 <td class="small text-muted d-none d-md-table-cell">
-                                    <?= htmlspecialchars($s['autores'] ?? 'Sin autor / intérprete', ENT_QUOTES, 'UTF-8') ?>
+                                    <?= !empty($s['autores']) ? htmlspecialchars((string) $s['autores'], ENT_QUOTES, 'UTF-8') : '—' ?>
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <div class="d-inline-flex align-items-center gap-1">
+                                    <?php
+                                    $songChurchId         = (int) ($s['id_iglesia'] ?? 0);
+                                    $songTargetKey        = $songChurchId > 0 ? (string) $songChurchId : 'personal';
+                                    $rowHasTransferTarget = false;
+                                    if (!$showDeleted && !empty($transferTargets)) {
+                                        foreach ($transferTargets as $tCh) {
+                                            if ((string) ($tCh['id'] ?? '') !== $songTargetKey) {
+                                                $rowHasTransferTarget = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    $isOwner      = $currentUserId !== null && (int) ($s['usuario_cre'] ?? 0) === $currentUserId;
+                                    $canEditRow   = !$showDeleted && $canEdit && ((int) $s['editable'] === 1 || $isAdmin || $isOwner);
+                                    $canDeleteRow = !$showDeleted && $canEdit && ((int) $s['eliminable'] === 1 || $isAdmin || $isOwner);
+                                    ?>
+                                    <!-- Acciones en escritorio / tablet -->
+                                    <div class="d-none d-md-inline-flex align-items-center gap-1">
+                                        <button type="button"
+                                                class="hm-back-btn btn-preview-song"
+                                                data-song-id="<?= (int) $s['id'] ?>"
+                                                data-song-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-bs-toggle="offcanvas"
+                                                data-bs-target="#songPreviewOffcanvas"
+                                                aria-controls="songPreviewOffcanvas"
+                                                title="Vista previa"
+                                                aria-label="Vista previa">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
                                         <?php if (!$showDeleted && !$showDrafts): ?>
                                             <button type="button"
                                                     class="hm-back-btn hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
@@ -425,19 +438,6 @@ ob_start();
                                                 <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
                                             </button>
                                         <?php else: ?>
-                                            <?php
-                                            $songChurchId         = (int) ($s['id_iglesia'] ?? 0);
-                                            $songTargetKey        = $songChurchId > 0 ? (string) $songChurchId : 'personal';
-                                            $rowHasTransferTarget = false;
-                                            if (!empty($transferTargets)) {
-                                                foreach ($transferTargets as $tCh) {
-                                                    if ((string) ($tCh['id'] ?? '') !== $songTargetKey) {
-                                                        $rowHasTransferTarget = true;
-                                                        break;
-                                                    }
-                                                }
-                                            }
-                                            ?>
                                             <?php if ($rowHasTransferTarget): ?>
                                                 <button type="button"
                                                         class="hm-back-btn btn-transfer-song"
@@ -451,15 +451,13 @@ ob_start();
                                                     <i class="bi bi-arrow-left-right"></i>
                                                 </button>
                                             <?php endif; ?>
-                                            <?php $isOwner = $currentUserId !== null && (int) ($s['usuario_cre'] ?? 0) === $currentUserId; ?>
-                                            <?php if ($canEdit && ((int) $s['editable'] === 1 || $isAdmin || $isOwner)): ?>
+                                            <?php if ($canEditRow): ?>
                                                 <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
                                                    class="hm-back-btn hm-back-btn-primary" title="Editar" aria-label="Editar">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>
                                             <?php endif; ?>
-
-                                            <?php if ($canEdit && ((int) $s['eliminable'] === 1 || $isAdmin || $isOwner)): ?>
+                                            <?php if ($canDeleteRow): ?>
                                                 <button type="submit"
                                                         form="deleteForm_<?= (int) $s['id'] ?>"
                                                         class="hm-back-btn hm-back-btn-danger"
@@ -472,6 +470,98 @@ ob_start();
                                                 </button>
                                             <?php endif; ?>
                                         <?php endif; ?>
+                                    </div>
+
+                                    <!-- Menú de tres puntos en móvil -->
+                                    <div class="dropdown d-inline-block d-md-none">
+                                        <button type="button"
+                                                class="hm-back-btn"
+                                                data-bs-toggle="dropdown"
+                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                aria-expanded="false"
+                                                aria-label="Acciones de canción"
+                                                title="Acciones">
+                                            <i class="bi bi-three-dots-vertical"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                            <li>
+                                                <button type="button"
+                                                        class="dropdown-item d-flex align-items-center gap-2 btn-preview-song"
+                                                        data-song-id="<?= (int) $s['id'] ?>"
+                                                        data-song-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-bs-toggle="offcanvas"
+                                                        data-bs-target="#songPreviewOffcanvas"
+                                                        aria-controls="songPreviewOffcanvas">
+                                                    <i class="bi bi-eye text-muted"></i>
+                                                    <span>Vista previa</span>
+                                                </button>
+                                            </li>
+                                            <?php if (!$showDeleted && !$showDrafts): ?>
+                                                <li>
+                                                    <button type="button"
+                                                            class="dropdown-item d-flex align-items-center gap-2 hm-fav-btn <?= $isFav ? 'is-favorite' : '' ?>"
+                                                            data-fav-song-id="<?= (int) $s['id'] ?>"
+                                                            aria-pressed="<?= $isFav ? 'true' : 'false' ?>">
+                                                        <i class="bi <?= $isFav ? 'bi-heart-fill text-danger' : 'bi-heart text-muted' ?>"></i>
+                                                        <span class="hm-fav-label"><?= $isFav ? 'Quitar de favoritos' : 'Agregar a favoritos' ?></span>
+                                                    </button>
+                                                </li>
+                                            <?php endif; ?>
+                                            <?php if ($showDeleted && $isAdmin): ?>
+                                                <li><hr class="dropdown-divider my-1"></li>
+                                                <li>
+                                                    <button type="submit"
+                                                            form="restoreForm_<?= (int) $s['id'] ?>"
+                                                            class="dropdown-item d-flex align-items-center gap-2 text-success"
+                                                            data-confirm="¿Restablecer esta canción al himnario activo?"
+                                                            data-confirm-title="Restablecer canción"
+                                                            data-confirm-ok="Restablecer"
+                                                            data-confirm-variant="success">
+                                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                                        <span>Restablecer</span>
+                                                    </button>
+                                                </li>
+                                            <?php else: ?>
+                                                <?php if ($rowHasTransferTarget): ?>
+                                                    <li>
+                                                        <button type="button"
+                                                                class="dropdown-item d-flex align-items-center gap-2 btn-transfer-song"
+                                                                data-song-id="<?= (int) $s['id'] ?>"
+                                                                data-song-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                                data-song-target-key="<?= htmlspecialchars($songTargetKey, ENT_QUOTES, 'UTF-8') ?>"
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#transferSongModal">
+                                                            <i class="bi bi-arrow-left-right text-muted"></i>
+                                                            <span>Copiar a otro espacio</span>
+                                                        </button>
+                                                    </li>
+                                                <?php endif; ?>
+                                                <?php if ($canEditRow): ?>
+                                                    <li>
+                                                        <a href="<?= htmlspecialchars($baseUrl . '/songs/edit/' . $s['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                                           class="dropdown-item d-flex align-items-center gap-2 text-primary">
+                                                            <i class="bi bi-pencil-square"></i>
+                                                            <span>Editar</span>
+                                                        </a>
+                                                    </li>
+                                                <?php endif; ?>
+                                                <?php if ($canDeleteRow): ?>
+                                                    <li><hr class="dropdown-divider my-1"></li>
+                                                    <li>
+                                                        <button type="submit"
+                                                                form="deleteForm_<?= (int) $s['id'] ?>"
+                                                                class="dropdown-item d-flex align-items-center gap-2 text-danger"
+                                                                data-confirm="¿Seguro que deseas eliminar esta canción?"
+                                                                data-confirm-title="Eliminar canción"
+                                                                data-confirm-ok="Eliminar"
+                                                                data-confirm-variant="danger">
+                                                            <i class="bi bi-trash"></i>
+                                                            <span>Eliminar</span>
+                                                        </button>
+                                                    </li>
+                                                <?php endif; ?>
+                                            <?php endif; ?>
+                                        </ul>
                                     </div>
                                 </td>
                             </tr>
@@ -564,6 +654,116 @@ ob_start();
             </div>
         </form>
     </div>
+</div>
+<?php endif; ?>
+
+<!-- Offcanvas Vista Previa de Canción -->
+<div class="offcanvas offcanvas-end hm-offcanvas-wide hm-offcanvas-fill" tabindex="-1" id="songPreviewOffcanvas" aria-labelledby="songPreviewTitle">
+    <div class="offcanvas-header justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <button type="button" class="hm-back-btn flex-shrink-0" data-bs-dismiss="offcanvas" title="Volver" aria-label="Volver">
+                <i class="bi bi-arrow-left"></i>
+            </button>
+            <h5 class="offcanvas-title h6 fw-bold mb-0 text-truncate" id="songPreviewTitle">Vista previa</h5>
+        </div>
+        <a href="#" id="songPreviewOpenBtn" class="btn btn-outline-primary btn-sm text-nowrap flex-shrink-0">
+            <i class="bi bi-easel me-1"></i>Abrir
+        </a>
+    </div>
+    <div class="offcanvas-body">
+        <div id="songPreviewMeta" class="d-flex flex-wrap align-items-center gap-2 mb-3 flex-shrink-0 d-none"></div>
+        <div id="songPreviewBody" class="hm-offcanvas-scroll"></div>
+    </div>
+</div>
+
+<?php if ($showBulkCol): ?>
+<!-- Offcanvas Centro de exportación -->
+<div class="offcanvas offcanvas-end hm-offcanvas-wide hm-offcanvas-fill" tabindex="-1" id="setlistOffcanvas" aria-labelledby="setlistOffcanvasLabel">
+    <div class="offcanvas-header justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <button type="button" class="hm-back-btn flex-shrink-0" data-bs-dismiss="offcanvas" title="Volver" aria-label="Volver">
+                <i class="bi bi-arrow-left"></i>
+            </button>
+            <h5 class="offcanvas-title h6 fw-bold mb-0 text-truncate" id="setlistOffcanvasLabel">
+                <i class="bi bi-box-arrow-up me-1 text-primary"></i>Centro de exportación
+            </h5>
+            <span class="badge hm-badge-count hm-setlist-count flex-shrink-0">0</span>
+        </div>
+        <button type="button" id="btnClearSetlist" class="hm-back-btn hm-back-btn-danger flex-shrink-0" disabled title="Vaciar listado" aria-label="Vaciar listado">
+            <i class="bi bi-trash3"></i>
+        </button>
+    </div>
+    <div class="offcanvas-body">
+        <div id="setlistToolbar" class="hm-setlist-toolbar">
+            <button type="button" id="btnCopySetlist" class="hm-back-btn" disabled title="Copiar texto" aria-label="Copiar texto">
+                <i class="bi bi-clipboard"></i>
+            </button>
+            <button type="submit"
+                    form="repertoireForm"
+                    formaction="<?= htmlspecialchars($baseUrl . '/songs/export-pdf-repertoire', ENT_QUOTES, 'UTF-8') ?>"
+                    id="btnExportSelectedPdf"
+                    class="hm-back-btn hm-back-btn-danger"
+                    title="Exportar PDF"
+                    aria-label="Exportar PDF"
+                    disabled>
+                <i class="bi bi-file-earmark-pdf"></i>
+            </button>
+            <button type="submit"
+                    form="repertoireForm"
+                    formaction="<?= htmlspecialchars($baseUrl . '/songs/print-repertoire', ENT_QUOTES, 'UTF-8') ?>"
+                    formtarget="_blank"
+                    id="btnPrintSelected"
+                    class="hm-back-btn"
+                    title="Imprimir"
+                    aria-label="Imprimir"
+                    disabled>
+                <i class="bi bi-printer"></i>
+            </button>
+            <?php if (!empty($transferTargets)): ?>
+                <button type="button"
+                        id="btnTransferSelected"
+                        class="hm-back-btn hm-back-btn-primary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#transferSongModal"
+                        title="Copiar a otro espacio"
+                        aria-label="Copiar a otro espacio"
+                        disabled>
+                    <i class="bi bi-arrow-left-right"></i>
+                </button>
+            <?php endif; ?>
+        </div>
+        <div id="setlistItems" class="hm-offcanvas-scroll"></div>
+    </div>
+    <?php if (!empty($canExportJs)): ?>
+        <div class="hm-setlist-advanced-footer">
+            <button type="button"
+                    class="hm-setlist-advanced-toggle collapsed"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#setlistAdvancedCollapse"
+                    aria-expanded="false"
+                    aria-controls="setlistAdvancedCollapse">
+                <span><i class="bi bi-shield-lock me-1"></i>Exportación avanzada (.js)</span>
+                <i class="bi bi-chevron-up hm-setlist-advanced-chevron" aria-hidden="true"></i>
+            </button>
+            <div class="collapse" id="setlistAdvancedCollapse">
+                <div class="hm-setlist-advanced-actions">
+                    <button type="submit"
+                            form="exportAllForm"
+                            class="btn btn-outline-secondary btn-sm"
+                            <?= empty($songs) ? 'disabled' : '' ?>>
+                        <i class="bi bi-cloud-download"></i>Exportar todo (.js)
+                    </button>
+                    <button type="submit"
+                            form="repertoireForm"
+                            id="btnExportSelected"
+                            class="btn btn-outline-secondary btn-sm"
+                            disabled>
+                        <i class="bi bi-filetype-js"></i>Exportar selección (.js)
+                    </button>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 
@@ -766,53 +966,60 @@ ob_start();
     }
 
     const SEARCH_PLACEHOLDERS = {
-        '':       'Buscar por código, título, tono, autor, tópico o tipo...',
+        '':       'Buscar por código, título, tono, autor, tópico, tipo o idioma...',
         code:     'Buscar por código...',
         title:    'Buscar por título...',
         tone:     'Buscar por tono...',
         author:   'Buscar por autor o intérprete...',
         topic:    'Buscar por tópico...',
         type:     'Buscar por tipo de canción...',
+        language: 'Buscar por idioma...',
         content:  'Buscar frase o palabra dentro de las diapositivas...',
     };
 
     const SELECTABLE_FIELDS = {
-        tone:   'Todos los tonos',
-        type:   'Todos los tipos',
-        author: 'Todos los autores',
-        topic:  'Todos los tópicos',
+        tone:     'Todos los tonos',
+        type:     'Todos los tipos',
+        language: 'Todos los idiomas',
+        author:   'Todos los autores',
+        topic:    'Todos los tópicos',
     };
     const fieldOptionMaps = {
-        tone:   new Map(),
-        type:   new Map(),
-        author: new Map(),
-        topic:  new Map(),
+        tone:     new Map(),
+        type:     new Map(),
+        language: new Map(),
+        author:   new Map(),
+        topic:    new Map(),
     };
     const rowFieldItems = new WeakMap();
 
     songRows.forEach(row => {
-        row.dataset.normCode   = normalizeSearchText(row.dataset.searchCode);
-        row.dataset.normTitle  = normalizeSearchText(row.dataset.searchTitle);
-        row.dataset.normTone   = normalizeSearchText(row.dataset.searchTone);
-        row.dataset.normAuthor = normalizeSearchText(row.dataset.searchAuthor);
-        row.dataset.normTopic  = normalizeSearchText(row.dataset.searchTopic);
-        row.dataset.normType   = normalizeSearchText(row.dataset.searchType);
-        row.dataset.normAll    = [
+        row.dataset.normCode     = normalizeSearchText(row.dataset.searchCode);
+        row.dataset.normTitle    = normalizeSearchText(row.dataset.searchTitle);
+        row.dataset.normTone     = normalizeSearchText(row.dataset.searchTone);
+        row.dataset.normAuthor   = normalizeSearchText(row.dataset.searchAuthor);
+        row.dataset.normTopic    = normalizeSearchText(row.dataset.searchTopic);
+        row.dataset.normType     = normalizeSearchText(row.dataset.searchType);
+        row.dataset.normLanguage = normalizeSearchText(row.dataset.searchLanguage);
+        row.dataset.normAll      = [
             row.dataset.normCode,
             row.dataset.normTitle,
             row.dataset.normTone,
             row.dataset.normAuthor,
             row.dataset.normTopic,
             row.dataset.normType,
+            row.dataset.normLanguage,
         ].join(' ');
 
         const toneVal    = (row.dataset.searchTone || '').trim();
         const typeVal    = (row.dataset.searchType || '').trim();
+        const langVal    = (row.dataset.searchLanguage || '').trim();
         const authorVals = (row.dataset.searchAuthor || '').split(',').map(s => s.trim()).filter(Boolean);
         const topicVals  = (row.dataset.searchTopicList || '').split('||').map(s => s.trim()).filter(Boolean);
 
         const toneSet   = new Set();
         const typeSet   = new Set();
+        const langSet   = new Set();
         const authorSet = new Set();
         const topicSet  = new Set();
 
@@ -825,6 +1032,11 @@ ob_start();
             const n = normalizeSearchText(typeVal);
             typeSet.add(n);
             if (!fieldOptionMaps.type.has(n)) fieldOptionMaps.type.set(n, typeVal);
+        }
+        if (langVal) {
+            const n = normalizeSearchText(langVal);
+            langSet.add(n);
+            if (!fieldOptionMaps.language.has(n)) fieldOptionMaps.language.set(n, langVal);
         }
         authorVals.forEach(a => {
             const n = normalizeSearchText(a);
@@ -842,6 +1054,7 @@ ob_start();
         rowFieldItems.set(row, {
             tone: toneSet,
             type: typeSet,
+            language: langSet,
             author: authorSet,
             topic: topicSet,
         });
@@ -883,13 +1096,14 @@ ob_start();
 
     function getRowFieldText(row, field) {
         switch (field) {
-            case 'code':   return row.dataset.normCode || '';
-            case 'title':  return row.dataset.normTitle || '';
-            case 'tone':   return row.dataset.normTone || '';
-            case 'author': return row.dataset.normAuthor || '';
-            case 'topic':  return row.dataset.normTopic || '';
-            case 'type':   return row.dataset.normType || '';
-            default:       return row.dataset.normAll || '';
+            case 'code':     return row.dataset.normCode || '';
+            case 'title':    return row.dataset.normTitle || '';
+            case 'tone':     return row.dataset.normTone || '';
+            case 'author':   return row.dataset.normAuthor || '';
+            case 'topic':    return row.dataset.normTopic || '';
+            case 'type':     return row.dataset.normType || '';
+            case 'language': return row.dataset.normLanguage || '';
+            default:         return row.dataset.normAll || '';
         }
     }
 
@@ -1052,6 +1266,7 @@ ob_start();
         }
         if (cleared) {
             handleSearchChange(true);
+            if (typeof syncSearchKbdHint === 'function') syncSearchKbdHint();
         }
         return cleared;
     }
@@ -1064,29 +1279,95 @@ ob_start();
         }
         populateSearchValueSelect('');
         handleSearchChange(true);
+        if (typeof syncSearchKbdHint === 'function') syncSearchKbdHint();
         return true;
     }
 
-    // Atajo Suprimir (Windows/Linux o Fn+Delete en Mac) y Delete/Backspace (Mac):
-    // 1ra pulsación borra lo escrito/seleccionado en el buscador; 2da pulsación vuelve el filtro a "Todos"
+    const searchKbdHint = document.getElementById('songSearchKbdHint');
+    const searchKbdKey  = document.getElementById('songSearchKbdKey');
+
+    function syncSearchKbdHint() {
+        if (!searchKbdHint || !searchKbdKey) return;
+        const selectVisible = Boolean(searchValueSelect && !searchValueSelect.classList.contains('d-none'));
+        if (selectVisible) {
+            searchKbdHint.classList.add('is-faded');
+            return;
+        }
+        const hasText   = Boolean(searchInput && searchInput.value.trim() !== '');
+        const hasFilter = Boolean(searchFieldSelect && searchFieldSelect.value !== '');
+        const isFocused = document.activeElement === searchInput;
+        const shortcuts = window.hmShortcuts;
+
+        if (hasText || hasFilter) {
+            const clearCfg = shortcuts ? shortcuts.getAction('songs.clear_search') : null;
+            if (clearCfg && clearCfg.enabled && clearCfg.key) {
+                searchKbdKey.setAttribute('data-shortcut-badge', 'songs.clear_search');
+                shortcuts.updateBadgeElement(searchKbdKey, 'songs.clear_search');
+                searchKbdHint.dataset.mode = 'clear';
+                searchKbdHint.title = 'Limpiar búsqueda o filtro';
+                searchKbdHint.classList.remove('is-faded');
+                return;
+            }
+        }
+
+        const focusCfg = shortcuts ? shortcuts.getAction('songs.focus_search') : null;
+        if (focusCfg && focusCfg.enabled && focusCfg.key && !isFocused) {
+            searchKbdKey.setAttribute('data-shortcut-badge', 'songs.focus_search');
+            shortcuts.updateBadgeElement(searchKbdKey, 'songs.focus_search');
+            searchKbdHint.dataset.mode = 'focus';
+            searchKbdHint.title = 'Enfocar buscador';
+            searchKbdHint.classList.remove('is-faded');
+        } else {
+            searchKbdHint.classList.add('is-faded');
+        }
+    }
+
+    searchKbdHint?.addEventListener('click', () => {
+        if (searchKbdHint.dataset.mode === 'clear') {
+            if (!clearSearchTextOrValue()) {
+                resetSearchFilterToAll();
+            }
+            syncSearchKbdHint();
+        } else if (searchInput) {
+            searchInput.focus();
+            searchInput.select();
+        }
+    });
+
+    searchInput?.addEventListener('input', syncSearchKbdHint);
+    searchInput?.addEventListener('focus', syncSearchKbdHint);
+    searchInput?.addEventListener('blur', syncSearchKbdHint);
+    searchFieldSelect?.addEventListener('change', syncSearchKbdHint);
+    searchValueSelect?.addEventListener('change', syncSearchKbdHint);
+    window.addEventListener('DOMContentLoaded', syncSearchKbdHint);
+
+    // Atajos configurables del listado de canciones (sin interferir con atajos nativos de Windows/macOS)
     document.addEventListener('keydown', (e) => {
-        if (e.ctrlKey || e.altKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (document.querySelector('.modal.show')) return;
 
-        const isDeleteKey    = e.key === 'Delete';
-        const isBackspaceKey = e.key === 'Backspace';
-        if (!isDeleteKey && !isBackspaceKey) return;
-
+        const shortcuts = window.hmShortcuts;
         const activeEl = document.activeElement;
-        const isInSearchInput = activeEl === searchInput;
-        const isInOtherEditable = activeEl && !isInSearchInput && (
-            activeEl.tagName === 'INPUT'
-            || activeEl.tagName === 'TEXTAREA'
-            || activeEl.isContentEditable
+        const isInSearchInput   = activeEl === searchInput;
+        const isInSearchSelect  = activeEl === searchValueSelect || activeEl === searchFieldSelect;
+        const isInSearchControl = isInSearchInput || isInSearchSelect;
+        const isInOtherEditable = activeEl && !isInSearchControl && (
+            shortcuts ? shortcuts.isEditableTarget(activeEl) : (
+                activeEl.tagName === 'INPUT'
+                || activeEl.tagName === 'TEXTAREA'
+                || activeEl.tagName === 'SELECT'
+                || activeEl.isContentEditable
+            )
         );
         if (isInOtherEditable) return;
 
-        if (isDeleteKey) {
+        const clearCfg = shortcuts ? shortcuts.getAction('songs.clear_search') : { enabled: true, key: 'Delete', shift: false };
+        const matchesClear = shortcuts
+            ? shortcuts.matches(e, 'songs.clear_search', { allowEditable: isInSearchControl })
+            : (e.key === 'Delete' && !e.shiftKey);
+        const isMacBackspaceFallback = Boolean(clearCfg && clearCfg.enabled && clearCfg.key === 'Delete' && !clearCfg.shift && e.key === 'Backspace' && !e.shiftKey);
+
+        if (matchesClear) {
             e.preventDefault();
             if (!clearSearchTextOrValue()) {
                 resetSearchFilterToAll();
@@ -1094,23 +1375,44 @@ ob_start();
             return;
         }
 
-        // Backspace (tecla Delete ⌫ en Mac)
-        if (isInSearchInput) {
-            if (e.metaKey) {
-                e.preventDefault();
-                if (!clearSearchTextOrValue()) {
+        if (isMacBackspaceFallback) {
+            if (isInSearchInput) {
+                if (searchInput.value === '' && searchFieldSelect && searchFieldSelect.value !== '') {
+                    e.preventDefault();
                     resetSearchFilterToAll();
                 }
-            } else if (searchInput.value === '' && searchFieldSelect && searchFieldSelect.value !== '') {
-                e.preventDefault();
+                return;
+            }
+            e.preventDefault();
+            if (!clearSearchTextOrValue()) {
                 resetSearchFilterToAll();
             }
             return;
         }
 
-        e.preventDefault();
-        if (!clearSearchTextOrValue()) {
-            resetSearchFilterToAll();
+        if (isInSearchControl || (shortcuts && shortcuts.isEditableTarget(e.target))) return;
+        if (document.querySelector('.offcanvas.show')) return;
+
+        if (shortcuts && shortcuts.matches(e, 'songs.focus_search')) {
+            e.preventDefault();
+            if (searchValueSelect && !searchValueSelect.classList.contains('d-none')) {
+                searchValueSelect.focus();
+            } else if (searchInput) {
+                searchInput.focus();
+                searchInput.select();
+            }
+        } else if (shortcuts && shortcuts.matches(e, 'songs.open_export')) {
+            const exportBtn = document.getElementById('btnOpenSetlist');
+            if (exportBtn) {
+                e.preventDefault();
+                exportBtn.click();
+            }
+        } else if (shortcuts && shortcuts.matches(e, 'songs.new_song')) {
+            const newSongBtn = document.getElementById('btnNewSong');
+            if (newSongBtn) {
+                e.preventDefault();
+                newSongBtn.click();
+            }
         }
     });
 
@@ -1173,13 +1475,25 @@ ob_start();
                 if (row) {
                     row.dataset.isFavorite = isFav ? '1' : '0';
                 }
-                btn.classList.toggle('is-favorite', isFav);
-                btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
-                btn.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
-                const icon = btn.querySelector('i');
-                if (icon) {
-                    icon.className = isFav ? 'bi bi-heart-fill' : 'bi bi-heart';
-                }
+                const targets = row
+                    ? row.querySelectorAll(`.hm-fav-btn[data-fav-song-id="${songId}"]`)
+                    : [btn];
+                targets.forEach((favBtn) => {
+                    favBtn.classList.toggle('is-favorite', isFav);
+                    favBtn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+                    favBtn.title = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+                    const icon = favBtn.querySelector('i');
+                    if (icon) {
+                        const isDropdownItem = favBtn.classList.contains('dropdown-item');
+                        icon.className = isDropdownItem
+                            ? (isFav ? 'bi bi-heart-fill text-danger' : 'bi bi-heart text-muted')
+                            : (isFav ? 'bi bi-heart-fill' : 'bi bi-heart');
+                    }
+                    const label = favBtn.querySelector('.hm-fav-label');
+                    if (label) {
+                        label.textContent = isFav ? 'Quitar de favoritos' : 'Agregar a favoritos';
+                    }
+                });
 
                 updateFavoritesCountBadge();
                 if (onlyFavorites) {
@@ -1207,19 +1521,29 @@ ob_start();
 
     selectAllCheckbox?.addEventListener('change', (e) => {
         const isChecked = e.target.checked;
+        const changedIds = [];
         songRows.forEach(row => {
             if (row.style.display !== 'none') {
                 const cb = row.querySelector('.song-checkbox');
-                if (cb) cb.checked = isChecked;
+                if (cb) {
+                    cb.checked = isChecked;
+                    changedIds.push(String(cb.value));
+                }
             }
         });
         updateSelectionUI();
+        if (typeof window.__hmSetlistBatchToggle === 'function') {
+            window.__hmSetlistBatchToggle(changedIds, isChecked);
+        }
     });
 
     songCheckboxes.forEach(cb => cb.addEventListener('change', () => {
         updateSelectionUI();
         const visiblePageRows = songRows.filter(r => r.style.display !== 'none');
         syncSelectAllCheckbox(visiblePageRows);
+        if (typeof window.__hmSetlistToggle === 'function') {
+            window.__hmSetlistToggle(String(cb.value), cb.checked);
+        }
     }));
 
     const transferForm       = document.getElementById('transferSongForm');
@@ -1309,6 +1633,463 @@ ob_start();
     });
 
     renderCurrentPage();
+
+    // Offcanvas de Vista Previa de canción (bajo demanda con caché local)
+    (function initSongPreviewOffcanvas() {
+        const offcanvasEl = document.getElementById('songPreviewOffcanvas');
+        const titleEl     = document.getElementById('songPreviewTitle');
+        const openBtnEl   = document.getElementById('songPreviewOpenBtn');
+        const metaEl      = document.getElementById('songPreviewMeta');
+        const bodyEl      = document.getElementById('songPreviewBody');
+        if (!offcanvasEl || !bodyEl) return;
+
+        const PREVIEW_URL_BASE = <?= json_encode($baseUrl . '/songs/preview/', JSON_UNESCAPED_SLASHES) ?>;
+        const SLIDES_URL_BASE  = <?= json_encode($baseUrl . '/songs/slides/', JSON_UNESCAPED_SLASHES) ?>;
+        const previewCache = new Map();
+        const escapeHtml = (str) => String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        function renderPreview(data) {
+            const song   = data.song || {};
+            const slides = Array.isArray(data.slides) ? data.slides : [];
+            const isMix  = Boolean(data.is_mix);
+
+            if (titleEl && song.titulo) {
+                titleEl.textContent = song.titulo;
+            }
+            if (openBtnEl && song.id) {
+                openBtnEl.href = `${SLIDES_URL_BASE}${song.id}`;
+            }
+
+            const metaChips = [];
+            if (song.codigo) {
+                metaChips.push(`<span class="hm-code-badge">${escapeHtml(song.codigo)}</span>`);
+            }
+            if (song.tono) {
+                metaChips.push(`<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">Tono: ${escapeHtml(song.tono)}</span>`);
+            }
+            if (song.tipo_nombre) {
+                metaChips.push(`<span class="badge hm-badge-count">${escapeHtml(song.tipo_nombre)}</span>`);
+            }
+            if (song.idioma_nombre) {
+                metaChips.push(`<span class="badge hm-badge-count"><i class="bi bi-translate me-1"></i>${escapeHtml(song.idioma_nombre)}</span>`);
+            }
+            if (!isMix && song.autores) {
+                metaChips.push(`<span class="small text-muted"><i class="bi bi-mic me-1"></i>${escapeHtml(song.autores)}</span>`);
+            }
+            if (metaEl) {
+                metaEl.innerHTML = metaChips.join('');
+                metaEl.classList.toggle('d-none', metaChips.length === 0);
+            }
+
+            if (slides.length === 0) {
+                bodyEl.innerHTML = '<div class="text-center text-muted small py-5">Esta canción no tiene letra registrada.</div>';
+                return;
+            }
+
+            const parts = [];
+            slides.forEach((sl, idx) => {
+                if (isMix && sl.es_inicio) {
+                    const subTone = sl.tono ? `<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-2">${escapeHtml(sl.tono)}</span>` : '';
+                    parts.push(`<div class="hm-preview-mix-header${idx > 0 ? ' mt-3' : ''}"><i class="bi bi-music-note-beamed me-1 text-primary"></i><span>${escapeHtml(sl.titulo || 'Alabanza')}</span>${subTone}</div>`);
+                }
+                const secHtml = sl.seccion
+                    ? `<div class="hm-preview-stanza-label">${escapeHtml(sl.seccion)}</div>`
+                    : '';
+                const textHtml = escapeHtml(sl.texto || '').replace(/\n/g, '<br>');
+                parts.push(`<div class="hm-preview-stanza">${secHtml}<div class="hm-preview-stanza-text">${textHtml}</div></div>`);
+            });
+
+            bodyEl.innerHTML = parts.join('');
+            bodyEl.scrollTop = 0;
+        }
+
+        document.addEventListener('click', async (e) => {
+            const btn = e.target.closest('.btn-preview-song');
+            if (!btn) return;
+
+            const songId    = btn.dataset.songId || '';
+            const songTitle = btn.dataset.songTitle || 'Vista previa';
+            if (!songId) return;
+
+            if (titleEl) titleEl.textContent = songTitle;
+            if (openBtnEl) openBtnEl.href = `${SLIDES_URL_BASE}${songId}`;
+
+            if (previewCache.has(songId)) {
+                renderPreview(previewCache.get(songId));
+                return;
+            }
+
+            if (metaEl) metaEl.classList.add('d-none');
+            bodyEl.innerHTML = '<div class="d-flex align-items-center justify-content-center gap-2 text-muted small py-5"><span class="spinner-border spinner-border-sm" role="status"></span>Cargando vista previa...</div>';
+
+            try {
+                const res = await fetch(`${PREVIEW_URL_BASE}${encodeURIComponent(songId)}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    throw new Error(data.error || 'No se pudo cargar la vista previa.');
+                }
+                previewCache.set(songId, data);
+                renderPreview(data);
+            } catch (err) {
+                bodyEl.innerHTML = `<div class="alert alert-danger py-2 small mb-0">${escapeHtml(err.message || 'Error al cargar la vista previa.')}</div>`;
+            }
+        });
+    })();
+
+    // Planificador de Culto / Ensayo (sincronizado con checkboxes + persistencia local)
+    (function initSetlistPlanner() {
+        const offcanvasEl = document.getElementById('setlistOffcanvas');
+        const itemsEl     = document.getElementById('setlistItems');
+        const toolbarEl   = document.getElementById('setlistToolbar');
+        const clearBtn    = document.getElementById('btnClearSetlist');
+        const copyBtn     = document.getElementById('btnCopySetlist');
+        const countBadges = Array.from(document.querySelectorAll('.hm-setlist-count'));
+        if (!offcanvasEl || !itemsEl) return;
+
+        const SLIDES_URL_BASE = <?= json_encode($baseUrl . '/songs/slides/', JSON_UNESCAPED_SLASHES) ?>;
+        const SETLIST_KEY     = <?= json_encode('hm_setlist_v1_' . (int) ($selectedChurchId ?? 0) . '_' . (int) ($currentUserId ?? 0), JSON_UNESCAPED_SLASHES) ?>;
+
+        const escapeHtml = (str) => String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        // Mapa de metadatos de canciones disponibles en la tabla actual
+        const songMap = new Map();
+        songRows.forEach((row) => {
+            const cb = row.querySelector('.song-checkbox');
+            if (!cb) return;
+            const id     = String(cb.value);
+            const title  = (row.querySelector('.hm-song-title-link')?.textContent || '').trim();
+            const code   = (row.dataset.searchCode || '').trim();
+            const tone   = (row.dataset.searchTone || '').trim();
+            const type   = (row.dataset.searchType || '').trim();
+            const pagina = (row.dataset.songPagina || '').trim();
+            const numero = (row.dataset.songNumero || '').trim();
+            songMap.set(id, { id, title, code, tone, type, pagina, numero, cb, row });
+        });
+
+        // Drag & drop habilitado únicamente en escritorio (puntero fino + ancho desktop)
+        const desktopDndMql = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 992px)');
+        let draggedId = null;
+        let setlistIds = [];
+
+        function loadSetlist() {
+            try {
+                const raw = localStorage.getItem(SETLIST_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(parsed)) {
+                    setlistIds = parsed.map(String).filter((id) => songMap.has(id));
+                }
+            } catch {
+                setlistIds = [];
+            }
+            // Aplicar selección inicial a checkboxes
+            const idSet = new Set(setlistIds);
+            songMap.forEach((meta, id) => {
+                meta.cb.checked = idSet.has(id);
+            });
+            updateSelectionUI();
+            const visiblePageRows = songRows.filter((r) => r.style.display !== 'none');
+            syncSelectAllCheckbox(visiblePageRows);
+        }
+
+        function saveSetlist() {
+            try {
+                localStorage.setItem(SETLIST_KEY, JSON.stringify(setlistIds));
+            } catch {}
+        }
+
+        function renderSetlist() {
+            const total = setlistIds.length;
+            const isDesktopDnd = desktopDndMql.matches;
+            countBadges.forEach((b) => { b.textContent = String(total); });
+            if (clearBtn) clearBtn.disabled = total === 0;
+            if (copyBtn) copyBtn.disabled = total === 0;
+
+            if (total === 0) {
+                itemsEl.innerHTML = `
+                    <div class="text-center text-muted py-5 px-3">
+                        <i class="bi bi-box-arrow-up d-block mb-2" style="font-size: 2rem; opacity: 0.45;"></i>
+                        <div class="fw-semibold small mb-1">No hay canciones seleccionadas</div>
+                        <div class="small">Marca canciones con la casilla izquierda en la tabla para copiar el listado, exportar a PDF, imprimir o copiar a otro espacio.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const html = setlistIds.map((id, idx) => {
+                const meta = songMap.get(id);
+                if (!meta) return '';
+                const isFirst = idx === 0;
+                const isLast  = idx === total - 1;
+                const toneChip = meta.tone
+                    ? `<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle" style="font-size: 0.68rem;">${escapeHtml(meta.tone)}</span>`
+                    : '';
+                const codeChip = meta.code
+                    ? `<span class="hm-code-badge" style="font-size: 0.68rem;">${escapeHtml(meta.code)}</span>`
+                    : '';
+                const typeText = meta.type
+                    ? `<span class="text-muted" style="font-size: 0.72rem;">${escapeHtml(meta.type)}</span>`
+                    : '';
+                const dragAttr = isDesktopDnd ? ' draggable="true"' : '';
+                const dragHandle = isDesktopDnd
+                    ? `<span class="hm-setlist-drag-handle" title="Arrastrar para reordenar" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>`
+                    : '';
+                const moveButtons = isDesktopDnd
+                    ? ''
+                    : `
+                            <button type="button" class="hm-back-btn btn-setlist-up" data-index="${idx}" ${isFirst ? 'disabled' : ''} title="Subir" aria-label="Subir">
+                                <i class="bi bi-chevron-up"></i>
+                            </button>
+                            <button type="button" class="hm-back-btn btn-setlist-down" data-index="${idx}" ${isLast ? 'disabled' : ''} title="Bajar" aria-label="Bajar">
+                                <i class="bi bi-chevron-down"></i>
+                            </button>`;
+
+                return `
+                    <div class="hm-setlist-item" data-setlist-id="${escapeHtml(id)}"${dragAttr}>
+                        ${dragHandle}
+                        <span class="hm-setlist-order">${idx + 1}</span>
+                        <div class="min-w-0 flex-grow-1">
+                            <a href="${SLIDES_URL_BASE}${encodeURIComponent(id)}" class="fw-semibold text-decoration-none d-block text-truncate hm-song-title-link">
+                                ${escapeHtml(meta.title || 'Canción')}
+                            </a>
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                ${codeChip}${toneChip}${typeText}
+                            </div>
+                        </div>
+                        <div class="hm-setlist-actions flex-shrink-0">
+                            ${moveButtons}
+                            <button type="button" class="hm-back-btn hm-back-btn-danger btn-setlist-remove" data-id="${escapeHtml(id)}" title="Quitar del listado" aria-label="Quitar del listado">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            itemsEl.innerHTML = html;
+        }
+
+        if (typeof desktopDndMql.addEventListener === 'function') {
+            desktopDndMql.addEventListener('change', renderSetlist);
+        }
+
+        function clearDragClasses() {
+            itemsEl.querySelectorAll('.hm-setlist-item').forEach((el) => {
+                el.classList.remove('is-dragging', 'is-drag-over-top', 'is-drag-over-bottom');
+            });
+        }
+
+        itemsEl.addEventListener('dragstart', (e) => {
+            if (!desktopDndMql.matches) return;
+            const item = e.target.closest('.hm-setlist-item');
+            if (!item) return;
+            draggedId = String(item.dataset.setlistId || '');
+            if (!draggedId) return;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', draggedId);
+            requestAnimationFrame(() => item.classList.add('is-dragging'));
+        });
+
+        itemsEl.addEventListener('dragover', (e) => {
+            if (!desktopDndMql.matches || !draggedId) return;
+            const item = e.target.closest('.hm-setlist-item');
+            if (!item || String(item.dataset.setlistId || '') === draggedId) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const rect = item.getBoundingClientRect();
+            const insertAfter = (e.clientY - rect.top) > rect.height / 2;
+            itemsEl.querySelectorAll('.hm-setlist-item').forEach((el) => {
+                if (el !== item) el.classList.remove('is-drag-over-top', 'is-drag-over-bottom');
+            });
+            item.classList.toggle('is-drag-over-bottom', insertAfter);
+            item.classList.toggle('is-drag-over-top', !insertAfter);
+        });
+
+        itemsEl.addEventListener('dragleave', (e) => {
+            const item = e.target.closest('.hm-setlist-item');
+            if (!item || item.contains(e.relatedTarget)) return;
+            item.classList.remove('is-drag-over-top', 'is-drag-over-bottom');
+        });
+
+        itemsEl.addEventListener('drop', (e) => {
+            if (!desktopDndMql.matches || !draggedId) return;
+            const item = e.target.closest('.hm-setlist-item');
+            if (!item) return;
+            e.preventDefault();
+            const targetId = String(item.dataset.setlistId || '');
+            const insertAfter = item.classList.contains('is-drag-over-bottom');
+            clearDragClasses();
+            if (!targetId || targetId === draggedId) {
+                draggedId = null;
+                return;
+            }
+            const fromIdx = setlistIds.indexOf(draggedId);
+            if (fromIdx === -1) {
+                draggedId = null;
+                return;
+            }
+            const [moved] = setlistIds.splice(fromIdx, 1);
+            let toIdx = setlistIds.indexOf(targetId);
+            if (toIdx === -1) {
+                setlistIds.push(moved);
+            } else {
+                if (insertAfter) toIdx += 1;
+                setlistIds.splice(toIdx, 0, moved);
+            }
+            draggedId = null;
+            saveSetlist();
+            renderSetlist();
+        });
+
+        itemsEl.addEventListener('dragend', () => {
+            draggedId = null;
+            clearDragClasses();
+        });
+
+        window.__hmSetlistToggle = function (id, checked) {
+            const sid = String(id);
+            if (!songMap.has(sid)) return;
+            if (checked) {
+                if (!setlistIds.includes(sid)) setlistIds.push(sid);
+            } else {
+                setlistIds = setlistIds.filter((item) => item !== sid);
+            }
+            saveSetlist();
+            renderSetlist();
+        };
+
+        window.__hmSetlistBatchToggle = function (ids, checked) {
+            if (checked) {
+                ids.forEach((id) => {
+                    const sid = String(id);
+                    if (songMap.has(sid) && !setlistIds.includes(sid)) {
+                        setlistIds.push(sid);
+                    }
+                });
+            } else {
+                const removeSet = new Set(ids.map(String));
+                setlistIds = setlistIds.filter((item) => !removeSet.has(item));
+            }
+            saveSetlist();
+            renderSetlist();
+        };
+
+        itemsEl.addEventListener('click', (e) => {
+            const upBtn = e.target.closest('.btn-setlist-up');
+            if (upBtn) {
+                const idx = Number(upBtn.dataset.index);
+                if (idx > 0 && idx < setlistIds.length) {
+                    [setlistIds[idx - 1], setlistIds[idx]] = [setlistIds[idx], setlistIds[idx - 1]];
+                    saveSetlist();
+                    renderSetlist();
+                }
+                return;
+            }
+
+            const downBtn = e.target.closest('.btn-setlist-down');
+            if (downBtn) {
+                const idx = Number(downBtn.dataset.index);
+                if (idx >= 0 && idx < setlistIds.length - 1) {
+                    [setlistIds[idx], setlistIds[idx + 1]] = [setlistIds[idx + 1], setlistIds[idx]];
+                    saveSetlist();
+                    renderSetlist();
+                }
+                return;
+            }
+
+            const remBtn = e.target.closest('.btn-setlist-remove');
+            if (remBtn) {
+                const id = String(remBtn.dataset.id || '');
+                const meta = songMap.get(id);
+                if (meta) meta.cb.checked = false;
+                setlistIds = setlistIds.filter((item) => item !== id);
+                saveSetlist();
+                updateSelectionUI();
+                const visiblePageRows = songRows.filter((r) => r.style.display !== 'none');
+                syncSelectAllCheckbox(visiblePageRows);
+                renderSetlist();
+            }
+        });
+
+        clearBtn?.addEventListener('click', () => {
+            setlistIds.forEach((id) => {
+                const meta = songMap.get(id);
+                if (meta) meta.cb.checked = false;
+            });
+            setlistIds = [];
+            saveSetlist();
+            updateSelectionUI();
+            const visiblePageRows = songRows.filter((r) => r.style.display !== 'none');
+            syncSelectAllCheckbox(visiblePageRows);
+            renderSetlist();
+        });
+
+        async function copyTextSafe(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch {}
+            }
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.left = '-9999px';
+            offcanvasEl.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            let ok = false;
+            try {
+                ok = document.execCommand('copy');
+            } catch {
+                ok = false;
+            }
+            ta.remove();
+            return ok;
+        }
+
+        copyBtn?.addEventListener('click', async () => {
+            if (setlistIds.length === 0) return;
+            const lines = setlistIds.map((id, idx) => {
+                const meta = songMap.get(id);
+                if (!meta) return '';
+                const refParts = [];
+                if (meta.pagina) refParts.push(`Pág. ${meta.pagina}`);
+                if (meta.numero) refParts.push(`N° ${meta.numero}`);
+                const refSuffix = refParts.length > 0 ? ` (${refParts.join(' · ')})` : '';
+                return `${idx + 1}. ${meta.title}${refSuffix}`;
+            }).filter(Boolean);
+            const text = `Listado de canciones:\n${lines.join('\n')}`;
+            const copied = await copyTextSafe(text);
+            const origHtml  = copyBtn.innerHTML;
+            const origTitle = copyBtn.title;
+            copyBtn.innerHTML = copied
+                ? '<i class="bi bi-check-lg text-success"></i>'
+                : '<i class="bi bi-exclamation-triangle text-danger"></i>';
+            copyBtn.title = copied ? 'Listado copiado' : 'No se pudo copiar';
+            setTimeout(() => {
+                copyBtn.innerHTML = origHtml;
+                copyBtn.title = origTitle;
+            }, 1600);
+        });
+
+        loadSetlist();
+        renderSetlist();
+    })();
 })();
 </script>
 

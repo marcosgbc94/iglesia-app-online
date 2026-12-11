@@ -355,15 +355,16 @@ final class UserRepository
     public function create(array $data, int $createdBy): int
     {
         $sql = 'INSERT INTO usuario (
-                    id_rol, usuario, clave, nombres, paterno, materno,
+                    uuid, id_rol, usuario, clave, nombres, paterno, materno,
                     obs, fecha_cre, usuario_cre, activo, vigencia
                 ) VALUES (
-                    :id_rol, :usuario, :clave, :nombres, :paterno, :materno,
+                    :uuid, :id_rol, :usuario, :clave, :nombres, :paterno, :materno,
                     :obs, CURDATE(), :usuario_cre, :activo, 1
                 )';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_rol'      => $data['id_rol'],
             'usuario'     => $data['usuario'],
             'clave'       => $data['clave'],

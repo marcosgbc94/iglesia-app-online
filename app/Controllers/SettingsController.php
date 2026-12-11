@@ -7,11 +7,13 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Logger;
+use App\Repositories\LanguageRepository;
 use App\Repositories\ParameterRepository;
 use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use App\Services\BibleService;
 use App\Services\ChurchService;
+use App\Services\KeyboardShortcutService;
 use App\Services\ProjectorMediaService;
 use App\Services\SongImportService;
 use RuntimeException;
@@ -93,6 +95,8 @@ final class SettingsController extends Controller
             ? ProjectorMediaService::listAllMediaForSuperAdmin($baseUrl, $superMediaScopeFilter)
             : null;
 
+        $langRepo = $isSuperAdmin ? new LanguageRepository() : null;
+
         $this->view('settings/index', [
             'title'                 => 'Configuraciones',
             'user'                  => Auth::user(),
@@ -106,10 +110,14 @@ final class SettingsController extends Controller
             'allMediaForSuperAdmin' => $allMediaForSuperAdmin,
             'users'                 => $users,
             'bibles'                => $bibleService->listBibles(),
-            'church'                => $activeChurchId !== null ? $churchService->getChurch($activeChurchId) : null,
-            'churches'              => $churches,
-            'success'               => $this->pullFlash('flash_success'),
-            'error'                 => $this->pullFlash('flash_error'),
+            'adminBibles'           => $isSuperAdmin ? $bibleService->listBiblesForAdmin() : [],
+            'languages'             => $langRepo !== null ? $langRepo->findAllActive() : [],
+            'defaultLanguageId'     => $langRepo !== null ? $langRepo->getDefaultId() : null,
+            'church'                 => $activeChurchId !== null ? $churchService->getChurch($activeChurchId) : null,
+            'churches'               => $churches,
+            'keyboardShortcutGroups' => $isSuperAdmin ? KeyboardShortcutService::getGrouped() : [],
+            'success'                => $this->pullFlash('flash_success'),
+            'error'                  => $this->pullFlash('flash_error'),
         ]);
     }
 
@@ -482,6 +490,151 @@ final class SettingsController extends Controller
             'changes' => $changes,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
+    }
+
+    public function saveKeyboardShortcuts(): void
+    {
+        Auth::requireSuperAdmin();
+
+        $submitted = isset($_POST['shortcuts']) && is_array($_POST['shortcuts']) ? $_POST['shortcuts'] : [];
+        $result    = KeyboardShortcutService::save($submitted);
+
+        if (!empty($result['ok'])) {
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin actualizó controles por teclado', [
+                'admin_id' => Auth::id(),
+            ]);
+            $_SESSION['flash_success'] = 'Controles por teclado guardados correctamente.';
+        } else {
+            $_SESSION['flash_error'] = (string) ($result['error'] ?? 'No se pudieron guardar los controles por teclado.');
+        }
+
+        $this->redirect('/configuraciones#hmKeyboardShortcutsCard');
+    }
+
+    public function resetKeyboardShortcuts(): void
+    {
+        Auth::requireSuperAdmin();
+
+        if (KeyboardShortcutService::reset()) {
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin restableció controles por teclado a valores por defecto', [
+                'admin_id' => Auth::id(),
+            ]);
+            $_SESSION['flash_success'] = 'Controles por teclado restablecidos a los valores predeterminados.';
+        } else {
+            $_SESSION['flash_error'] = 'No se pudieron restablecer los controles por teclado.';
+        }
+
+        $this->redirect('/configuraciones#hmKeyboardShortcutsCard');
+    }
+
+    public function createBible(): void
+    {
+        Auth::requireSuperAdmin();
+
+        $code     = trim((string) ($_POST['codigo'] ?? ''));
+        $name     = trim((string) ($_POST['nombre'] ?? ''));
+        $idiomaId = (int) ($_POST['id_idioma'] ?? 0);
+        $file     = isset($_FILES['archivo_json']) && is_array($_FILES['archivo_json']) ? $_FILES['archivo_json'] : [];
+
+        try {
+            $created = (new BibleService())->createBible($code, $name, $file, $idiomaId);
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin agregó una Biblia', [
+                'admin_id'  => Auth::id(),
+                'codigo'    => $created['codigo'],
+                'nombre'    => $created['nombre'],
+                'id_idioma' => $created['id_idioma'],
+            ]);
+            $_SESSION['flash_success'] = sprintf(
+                'Biblia "%s" (%s) agregada correctamente (%d libros).',
+                $created['nombre'],
+                strtoupper($created['codigo']),
+                (int) $created['books_count']
+            );
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $this->redirect('/configuraciones#hmBiblesAdminCard');
+    }
+
+    public function updateBible(string $id): void
+    {
+        Auth::requireSuperAdmin();
+
+        $bibleId  = (int) $id;
+        $code     = trim((string) ($_POST['codigo'] ?? ''));
+        $name     = trim((string) ($_POST['nombre'] ?? ''));
+        $idiomaId = (int) ($_POST['id_idioma'] ?? 0);
+        $file     = isset($_FILES['archivo_json']) && is_array($_FILES['archivo_json']) ? $_FILES['archivo_json'] : null;
+
+        try {
+            $updated = (new BibleService())->updateBible($bibleId, $code, $name, $file, $idiomaId);
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin actualizó una Biblia', [
+                'admin_id'  => Auth::id(),
+                'bible_id'  => $bibleId,
+                'codigo'    => $updated['codigo'],
+                'id_idioma' => $updated['id_idioma'],
+            ]);
+            $_SESSION['flash_success'] = sprintf(
+                'Biblia "%s" (%s) actualizada correctamente.',
+                $updated['nombre'],
+                strtoupper($updated['codigo'])
+            );
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $this->redirect('/configuraciones#hmBiblesAdminCard');
+    }
+
+    public function toggleBible(string $id): void
+    {
+        Auth::requireSuperAdmin();
+
+        $bibleId = (int) $id;
+        try {
+            $res = (new BibleService())->toggleBibleActive($bibleId);
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin cambió estado de una Biblia', [
+                'admin_id' => Auth::id(),
+                'bible_id' => $bibleId,
+                'activo'   => $res['activo'],
+            ]);
+            $_SESSION['flash_success'] = sprintf(
+                'Biblia "%s" %s.',
+                $res['nombre'],
+                $res['activo'] ? 'activada' : 'desactivada'
+            );
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $this->redirect('/configuraciones#hmBiblesAdminCard');
+    }
+
+    public function deleteBible(string $id): void
+    {
+        Auth::requireSuperAdmin();
+
+        $bibleId = (int) $id;
+        try {
+            $deleted = (new BibleService())->deleteBible($bibleId);
+            (new UserRepository())->incrementChanges((int) Auth::id());
+            Logger::info('Super Admin eliminó una Biblia', [
+                'admin_id' => Auth::id(),
+                'bible_id' => $bibleId,
+                'codigo'   => $deleted['codigo'],
+            ]);
+            $_SESSION['flash_success'] = sprintf('Biblia "%s" eliminada correctamente.', $deleted['nombre']);
+        } catch (RuntimeException $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
+
+        $this->redirect('/configuraciones#hmBiblesAdminCard');
     }
 
     private function pullFlash(string $key): ?string

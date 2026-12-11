@@ -155,14 +155,15 @@ final class BibleFavoriteRepository
 
         $ins = $this->db->prepare(
             'INSERT INTO biblia_favorito (
-                id_usuario, biblia_codigo, libro_index, libro_nombre, capitulo_index, capitulo, versiculo_index, versiculo, extracto,
+                uuid, id_usuario, biblia_codigo, libro_index, libro_nombre, capitulo_index, capitulo, versiculo_index, versiculo, extracto,
                 fecha_cre, usuario_cre, activo, vigencia
              ) VALUES (
-                :id_usuario, :biblia_codigo, :libro_index, :libro_nombre, :capitulo_index, :capitulo, :versiculo_index, :versiculo, :extracto,
+                :uuid, :id_usuario, :biblia_codigo, :libro_index, :libro_nombre, :capitulo_index, :capitulo, :versiculo_index, :versiculo, :extracto,
                 NOW(), :usuario_cre, 1, 1
              )'
         );
         $ins->execute([
+            'uuid'            => \App\Core\Uuid::v4(),
             'id_usuario'      => $userId,
             'biblia_codigo'   => $code,
             'libro_index'     => $bookIdx,

@@ -231,8 +231,8 @@ final class ParameterRepository
              WHERE id = :id'
         );
         $insertStmt = $this->db->prepare(
-            'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
-             VALUES (:church_id, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
+            'INSERT INTO parametro (uuid, id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
+             VALUES (:uuid, :church_id, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
         );
 
         $updated = 0;
@@ -251,6 +251,7 @@ final class ParameterRepository
                 ]);
             } else {
                 $insertStmt->execute([
+                    'uuid'        => \App\Core\Uuid::v4(),
                     'church_id'   => $cid,
                     'clave'       => $key,
                     'valor'       => $value,
@@ -277,10 +278,11 @@ final class ParameterRepository
                 ]);
             } else {
                 $insertPersonal = $this->db->prepare(
-                    'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
-                     VALUES (NULL, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
+                    'INSERT INTO parametro (uuid, id_iglesia, clave, valor, descripcion, fecha_cre, usuario_cre, fecha_mod, usuario_mod, activo, vigencia)
+                     VALUES (:uuid, NULL, :clave, :valor, :descripcion, NOW(), :usuario_cre, NOW(), :usuario_mod, 1, 1)'
                 );
                 $insertPersonal->execute([
+                    'uuid'        => \App\Core\Uuid::v4(),
                     'clave'       => $key,
                     'valor'       => $value,
                     'descripcion' => $desc,
@@ -359,10 +361,11 @@ final class ParameterRepository
             }
 
             $insert = $this->db->prepare(
-                'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, activo, vigencia)
-                 VALUES (:church_id, :clave, :valor, :descripcion, 1, 1)'
+                'INSERT INTO parametro (uuid, id_iglesia, clave, valor, descripcion, activo, vigencia)
+                 VALUES (:uuid, :church_id, :clave, :valor, :descripcion, 1, 1)'
             );
             $insert->execute([
+                'uuid'        => \App\Core\Uuid::v4(),
                 'church_id'   => $cid,
                 'clave'       => $key,
                 'valor'       => $defaultValue,
@@ -391,13 +394,14 @@ final class ParameterRepository
                 'SELECT id FROM parametro WHERE id_iglesia IS NULL AND clave = :clave LIMIT 1'
             );
             $insertStmt = $this->db->prepare(
-                'INSERT INTO parametro (id_iglesia, clave, valor, descripcion, activo, vigencia)
-                 VALUES (NULL, :clave, :valor, :descripcion, 1, 1)'
+                'INSERT INTO parametro (uuid, id_iglesia, clave, valor, descripcion, activo, vigencia)
+                 VALUES (:uuid, NULL, :clave, :valor, :descripcion, 1, 1)'
             );
             foreach (self::DEFAULTS as $key => [$val, $desc]) {
                 $checkStmt->execute(['clave' => $key]);
                 if ($checkStmt->fetchColumn() === false) {
                     $insertStmt->execute([
+                        'uuid'        => \App\Core\Uuid::v4(),
                         'clave'       => $key,
                         'valor'       => $val,
                         'descripcion' => $desc,

@@ -1,8 +1,9 @@
 <?php
 $scriptDir  = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $baseUrl    = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
-$publicDir  = dirname(__DIR__, 3) . '/public';
-$cssVersion = @filemtime($publicDir . '/assets/css/app.css') ?: '1';
+$publicDir        = dirname(__DIR__, 3) . '/public';
+$cssVersion       = @filemtime($publicDir . '/assets/css/app.css') ?: '1';
+$shortcutsVersion = @filemtime($publicDir . '/assets/js/shortcuts.js') ?: '1';
 $config     = $projectorConfig ?? [
     'bg_color'     => '#0f172a',
     'text_color'   => '#f8fafc',
@@ -61,6 +62,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             z-index: 0;
             pointer-events: none;
             overflow: hidden;
+            contain: strict;
+            isolation: isolate;
+            transform: translate3d(0, 0, 0);
+            will-change: transform;
         }
         .hm-external-bg-layer video,
         .hm-external-bg-layer img {
@@ -68,11 +73,15 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             height: 100%;
             object-fit: cover;
             display: block;
+            transform: translate3d(0, 0, 0);
+            backface-visibility: hidden;
+            will-change: transform;
         }
         .hm-external-bg-overlay {
             position: absolute;
             inset: 0;
             background-color: rgba(2, 6, 23, 0.35);
+            transform: translate3d(0, 0, 0);
         }
         .hm-external-viewport {
             position: relative;
@@ -83,6 +92,13 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             align-items: center;
             justify-content: center;
             overflow: hidden;
+            contain: layout style;
+            isolation: isolate;
+            transform: translate3d(0, 0, 0);
+        }
+        .hm-external-viewport .stage-lyrics {
+            will-change: opacity, transform;
+            backface-visibility: hidden;
         }
         .hm-external-viewport.is-scrollable {
             overflow-y: auto;
@@ -130,11 +146,9 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             z-index: 15;
             padding: 0.28rem 0.78rem;
             border-radius: 999px;
-            background: rgba(2, 6, 23, 0.52);
-            color: rgba(255, 255, 255, 0.92);
+            background: rgba(2, 6, 23, 0.78);
+            color: rgba(255, 255, 255, 0.94);
             border: 1px solid rgba(255, 255, 255, 0.16);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
             font-size: clamp(0.85rem, 1.35vw, 1.18rem);
             font-weight: 600;
             font-variant-numeric: tabular-nums;
@@ -142,7 +156,9 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             line-height: 1.25;
             pointer-events: none;
             user-select: none;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+            contain: layout style paint;
+            transform: translate3d(0, 0, 0);
         }
         .hm-external-stage.hide-cursor {
             cursor: none;
@@ -179,7 +195,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     <!-- Salvapantallas cuando no hay diapositiva activa -->
     <div id="externalScreensaver" class="hm-external-screensaver">
-        <video id="externalScreensaverVideo" class="<?= ($screensaverUrl !== '' && $screensaverType === 'video') ? '' : 'd-none' ?>" autoplay loop muted playsinline <?php if ($screensaverUrl !== '' && $screensaverType === 'video'): ?>src="<?= htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>></video>
+        <video id="externalScreensaverVideo" class="<?= ($screensaverUrl !== '' && $screensaverType === 'video') ? '' : 'd-none' ?>" autoplay loop muted playsinline preload="auto" disablepictureinpicture disableremoteplayback <?php if ($screensaverUrl !== '' && $screensaverType === 'video'): ?>src="<?= htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>></video>
         <img id="externalScreensaverImage" class="<?= ($screensaverUrl !== '' && $screensaverType === 'image') ? '' : 'd-none' ?>" src="<?= ($screensaverUrl !== '' && $screensaverType === 'image') ? htmlspecialchars($screensaverUrl, ENT_QUOTES, 'UTF-8') : '' ?>" alt="Salvapantallas">
         <div id="externalScreensaverFallback" class="stage-outro text-light <?= $screensaverUrl !== '' ? 'd-none' : '' ?>">
             <div class="stage-outro-title" style="font-size: 0.75em; letter-spacing: 0.08em;">HIMNARIO</div>
@@ -189,7 +205,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     <!-- Fondo animado o imagen de fondo (detrás de la letra) -->
     <div id="externalBgLayer" class="hm-external-bg-layer d-none">
-        <video id="externalBgVideo" class="d-none" autoplay loop muted playsinline></video>
+        <video id="externalBgVideo" class="d-none" autoplay loop muted playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
         <img id="externalBgImage" class="d-none" alt="">
         <div id="externalBgOverlay" class="hm-external-bg-overlay"></div>
     </div>
@@ -201,11 +217,14 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     </div>
 
     <button type="button" id="btnExternalFullscreen" class="hm-circle-btn hm-circle-btn-primary hm-external-fs-btn"
-            title="Pantalla Completa (doble clic o F)" aria-label="Pantalla completa">
+            title="Pantalla completa (o doble clic)" data-shortcut-action="projector.fullscreen" data-shortcut-label="Pantalla completa (o doble clic)" aria-label="Pantalla completa">
         <i class="bi bi-arrows-fullscreen" id="iconExternalFs"></i>
     </button>
 </div>
 
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/bootstrap.bundle.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script>window.HM_SHORTCUTS = <?= json_encode(\App\Services\KeyboardShortcutService::getClientPayload(), $jsonFlags) ?>;</script>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/shortcuts.js?v=' . $shortcutsVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (() => {
     const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
@@ -218,6 +237,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
     const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
     const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
+    const CLOSE_CMD_KEY       = 'himnario_projector_close_cmd';
     const DEFAULT_TITLE       = <?= json_encode($title ?? 'Pantalla de Proyección', $jsonFlags) ?>;
     const defaultConfig       = <?= $configJson ?>;
     const INITIAL_SCREENSAVER = <?= $screensaverAssetJson ?>;
@@ -443,7 +463,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
         const blurPx        = Math.max(0, Math.min(24, Number(media.blur ?? 0)));
         const blurFilter    = blurPx > 0 ? `blur(${blurPx}px)` : '';
-        const blurTransform = blurPx > 0 ? 'scale(1.06)' : '';
+        const blurTransform = blurPx > 0 ? 'translate3d(0, 0, 0) scale(1.06)' : 'translate3d(0, 0, 0)';
         bgVideo.style.filter    = blurFilter;
         bgVideo.style.transform = blurTransform;
         bgImage.style.filter    = blurFilter;
@@ -475,7 +495,12 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         stage?.classList.add('has-bg-media');
     }
 
+    let lastAppliedStyleStamp = '';
     function applyColors() {
+        const styleStamp = `${currentBgColor}|${currentTextColor}|${currentAccent}|${currentFontFamily}|${currentTextShadow ? 1 : 0}|${currentTextShadowColor}|${currentTextStroke ? 1 : 0}|${currentTextStrokeColor}|${currentTextStrokeWidth}|${currentTextBold ? 1 : 0}`;
+        if (styleStamp === lastAppliedStyleStamp) return;
+        lastAppliedStyleStamp = styleStamp;
+
         stage.style.backgroundColor = currentBgColor;
         stage.style.color = currentTextColor;
         stage.style.setProperty('--stage-accent', currentAccent);
@@ -499,10 +524,13 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         });
     }
 
+    const fitSizeCache = new Map();
     let fitRetryTimer = null;
     function fitLyrics() {
         if (!viewport || !lyricsEl) return;
-        if (viewport.clientHeight <= 20 || viewport.clientWidth <= 20) {
+        const vpH = viewport.clientHeight;
+        const vpW = viewport.clientWidth;
+        if (vpH <= 20 || vpW <= 20) {
             if (!fitRetryTimer) {
                 fitRetryTimer = setTimeout(() => {
                     fitRetryTimer = null;
@@ -522,13 +550,20 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             return;
         }
 
+        const cacheKey = `${lastContentStamp}|${vpW}x${vpH}|${baseFontSize}|${currentFontFamily}|${currentTextBold ? 1 : 0}|${currentTextStroke ? currentTextStrokeWidth : 0}`;
+        if (fitSizeCache.has(cacheKey)) {
+            lyricsEl.style.fontSize = `${fitSizeCache.get(cacheKey)}px`;
+            return;
+        }
+
         const scale     = Math.max(0.85, Math.min(2.0, boxWidth / 920));
         const maxSize   = Math.round(baseFontSize * scale);
         const minSize   = 18;
-        const maxHeight = viewport.clientHeight - 6;
-        const maxWidth  = viewport.clientWidth - 6;
+        const maxHeight = vpH - 6;
+        const maxWidth  = vpW - 6;
+        let finalSize   = maxSize;
 
-        // Búsqueda binaria rápida (evita bloqueos por decenas de reflows consecutivos)
+        // Búsqueda binaria rápida con caché por diapositiva/resolución
         lyricsEl.style.fontSize = `${maxSize}px`;
         if (lyricsEl.scrollHeight > maxHeight || lyricsEl.scrollWidth > maxWidth) {
             let low = minSize;
@@ -544,15 +579,36 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
                     high = mid - 1;
                 }
             }
-            lyricsEl.style.fontSize = `${best}px`;
+            finalSize = best;
+            lyricsEl.style.fontSize = `${finalSize}px`;
         }
+
+        if (fitSizeCache.size > 200) {
+            fitSizeCache.clear();
+        }
+        fitSizeCache.set(cacheKey, finalSize);
     }
 
     let lastRenderedStamp = '';
     let lastContentStamp  = '';
+    const reducedMotionMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
     function triggerFade(el) {
         if (!el) return;
+        if (reducedMotionMq && reducedMotionMq.matches) return;
+        if (typeof el.animate === 'function') {
+            if (el._hmFadeAnim) {
+                try { el._hmFadeAnim.cancel(); } catch {}
+            }
+            el._hmFadeAnim = el.animate(
+                [
+                    { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+                    { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+                ],
+                { duration: 240, easing: 'ease-out', fill: 'both' }
+            );
+            return;
+        }
         el.classList.remove('hm-external-fade');
         void el.offsetWidth;
         el.classList.add('hm-external-fade');
@@ -687,10 +743,16 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         }
 
         const titleText = payload.meta?.title || item.referencia || item.titulo || 'Pantalla de Proyección';
-        document.title = `📽️ Proyectando · ${titleText}`;
+        const nextTitle = `📽️ Proyectando · ${titleText}`;
+        if (document.title !== nextTitle) {
+            document.title = nextTitle;
+        }
 
+        if (fitRafId !== null) {
+            cancelAnimationFrame(fitRafId);
+            fitRafId = null;
+        }
         fitLyrics();
-        scheduleFitLyrics();
 
         if (slideChanged) {
             triggerFade(lyricsEl);
@@ -749,6 +811,9 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             }
         } else if (msg.type === 'EXTERNAL_SCREENSAVER') {
             applyScreensaverAsset(msg.asset || INITIAL_SCREENSAVER);
+        } else if (msg.type === 'CLOSE_PROJECTOR') {
+            handleProjectorClose();
+            try { window.close(); } catch {}
         }
     }
 
@@ -835,6 +900,11 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     // Respaldo inmediato vía evento storage usando event.newValue directamente
     window.addEventListener('storage', (event) => {
+        if (event.key === CLOSE_CMD_KEY && event.newValue) {
+            handleProjectorClose();
+            try { window.close(); } catch {}
+            return;
+        }
         if (event.key === EXT_BG_MEDIA_KEY) {
             applyBgMedia(loadSavedBgMedia());
             return;
@@ -906,7 +976,11 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     stage?.addEventListener('dblclick', toggleFullscreen);
 
     document.addEventListener('keydown', (e) => {
-        if (e.key.toLowerCase() === 'f') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const matched = window.hmShortcuts
+            ? window.hmShortcuts.matches(e, 'projector.fullscreen')
+            : (e.key.toLowerCase() === 'f');
+        if (matched) {
             e.preventDefault();
             toggleFullscreen();
         }

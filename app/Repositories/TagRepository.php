@@ -205,11 +205,12 @@ final class TagRepository
 
     public function create(string $name, int $active, int $userId, ?int $churchId, string $color = 'primary'): int
     {
-        $sql = 'INSERT INTO tag (id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO tag (uuid, id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:uuid, :id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_iglesia'  => $churchId,
             'nombre'      => $name,
             'color'       => self::normalizeColor($color),

@@ -31,7 +31,7 @@ ob_start();
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="d-inline-flex align-items-center gap-2">
                     <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($parameters ?? []) ?></span>
+                    <span class="badge hm-badge-count"><?= count($parameters ?? []) ?></span>
                     <?php if ($isSuperPersonalScope): ?>
                         <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
                             <i class="bi bi-person-fill me-1"></i>Espacios Personales
@@ -41,8 +41,8 @@ ob_start();
                 <?php if ($isGlobalParams): ?>
                     <div class="hm-header-filters">
                         <form method="GET" action="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="m-0 hm-filter-church">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
+                            <div class="hm-church-select">
+                                <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
                                 <select name="param_church_id"
                                         class="form-select form-select-sm"
                                         aria-label="Seleccionar ámbito para parámetros"
@@ -74,15 +74,15 @@ ob_start();
                 <?php else: ?>
                     <?php
                     $paramFriendlyNames = [
-                        'PROYECTOR_BG_COLOR'         => 'Color de fondo del proyector',
-                        'PROYECTOR_TEXT_COLOR'       => 'Color de letra del proyector',
-                        'PROYECTOR_TEXT_TITLE_COLOR' => 'Color de título en proyección',
-                        'PROYECTOR_FONT_SIZE'        => 'Tamaño de fuente del proyector',
-                        'PROYECTOR_SALVAPANTALLAS'   => 'Salvapantallas del proyector',
-                        'HIMNARIO_FONT_SIZE'         => 'Tamaño de fuente del himnario',
+                        'PROYECTOR_BG_COLOR'         => 'Fondo del proyector',
+                        'PROYECTOR_TEXT_COLOR'       => 'Color de letra',
+                        'PROYECTOR_TEXT_TITLE_COLOR' => 'Color de títulos y secciones',
+                        'PROYECTOR_FONT_SIZE'        => 'Tamaño de fuente',
+                        'PROYECTOR_SALVAPANTALLAS'   => 'Salvapantallas',
+                        'HIMNARIO_FONT_SIZE'         => 'Tamaño de fuente',
                         'MAX_CARACTERES_LINEA'       => 'Máximo de caracteres por línea',
-                        'BIBLIA_FONT_SIZE'           => 'Tamaño de fuente de la Biblia',
-                        'BIBLIA_MAX_LECTURAS'        => 'Máximo de lecturas bíblicas',
+                        'BIBLIA_FONT_SIZE'           => 'Tamaño de fuente',
+                        'BIBLIA_MAX_LECTURAS'        => 'Máximo de lecturas simultáneas',
                     ];
                     $paramGroups = [
                         'proyector' => ['label' => 'Proyector y apariencia', 'icon' => 'bi-easel2', 'items' => []],
@@ -90,8 +90,10 @@ ob_start();
                         'biblia'    => ['label' => 'Biblia', 'icon' => 'bi-book', 'items' => []],
                         'otros'     => ['label' => 'General', 'icon' => 'bi-gear', 'items' => []],
                     ];
+                    $paramValuesByKey = [];
                     foreach ($parameters as $paramItem) {
                         $k = (string) ($paramItem['clave'] ?? '');
+                        $paramValuesByKey[$k] = (string) ($paramItem['valor'] ?? '');
                         if (str_starts_with($k, 'PROYECTOR_')) {
                             $paramGroups['proyector']['items'][] = $paramItem;
                         } elseif (str_starts_with($k, 'BIBLIA_')) {
@@ -102,15 +104,31 @@ ob_start();
                             $paramGroups['otros']['items'][] = $paramItem;
                         }
                     }
+                    $previewBg        = $paramValuesByKey['PROYECTOR_BG_COLOR'] ?? '#0f172a';
+                    $previewText      = $paramValuesByKey['PROYECTOR_TEXT_COLOR'] ?? '#f8fafc';
+                    $previewTitle     = $paramValuesByKey['PROYECTOR_TEXT_TITLE_COLOR'] ?? '#fbbf24';
+                    $previewFontSize  = max(20, min(140, (int) ($paramValuesByKey['PROYECTOR_FONT_SIZE'] ?? 48)));
+                    $previewScaledPx  = round(13 + (($previewFontSize - 20) / 120) * 11, 1);
                     ?>
-                    <?php foreach ($paramGroups as $group): ?>
+                    <?php foreach ($paramGroups as $groupKey => $group): ?>
                         <?php if (empty($group['items'])) continue; ?>
                         <div class="hm-param-group">
                             <div class="hm-param-group-header">
-                                <i class="bi <?= htmlspecialchars($group['icon'], ENT_QUOTES, 'UTF-8') ?> text-primary"></i>
+                                <span class="hm-param-group-icon">
+                                    <i class="bi <?= htmlspecialchars($group['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                </span>
                                 <span><?= htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
-                            <div class="hm-param-list">
+                            <div class="hm-param-panel">
+                                <?php if ($groupKey === 'proyector'): ?>
+                                    <div class="hm-param-stage-preview"
+                                         id="hmParamStagePreview"
+                                         style="background-color: <?= htmlspecialchars($previewBg, ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($previewText, ENT_QUOTES, 'UTF-8') ?>;">
+                                        <span class="hm-param-stage-badge">Vista previa</span>
+                                        <div class="hm-param-stage-title" id="hmParamStageTitle" style="color: <?= htmlspecialchars($previewTitle, ENT_QUOTES, 'UTF-8') ?>;">CORO</div>
+                                        <div class="hm-param-stage-lyrics" id="hmParamStageLyrics" style="font-size: <?= $previewScaledPx ?>px;">Alabad al Señor porque Él es bueno</div>
+                                    </div>
+                                <?php endif; ?>
                                 <?php foreach ($group['items'] as $param): ?>
                                     <?php
                                     $clave          = (string) $param['clave'];
@@ -123,9 +141,12 @@ ob_start();
                                     $isScreensaver  = $clave === 'PROYECTOR_SALVAPANTALLAS';
                                     $unitSuffix     = $isFontSize ? 'px' : ($clave === 'MAX_CARACTERES_LINEA' ? 'car.' : '');
                                     ?>
-                                    <div class="hm-param-item">
+                                    <div class="hm-param-row">
                                         <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
                                               method="POST"
+                                              class="hm-param-form"
+                                              data-param-key="<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>"
+                                              data-initial-value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>"
                                               data-confirm="¿Guardar el nuevo valor para este parámetro?"
                                               data-confirm-title="Guardar parámetro"
                                               data-confirm-ok="Guardar"
@@ -134,49 +155,46 @@ ob_start();
                                             <?php if ($isGlobalParams): ?>
                                                 <input type="hidden" name="param_church_id" value="<?= $selectedParamScope === 'personal' ? 'personal' : (int) ($selectedParamChurchId ?? 0) ?>">
                                             <?php endif; ?>
-                                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
-                                                <div class="flex-grow-1" style="min-width: 0;">
-                                                    <div class="d-flex flex-wrap align-items-center gap-2">
-                                                        <span class="hm-param-label"><?= htmlspecialchars($friendlyTitle, ENT_QUOTES, 'UTF-8') ?></span>
-                                                        <span class="hm-param-key"><?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?></span>
-                                                    </div>
+                                            <div class="hm-param-row-main">
+                                                <div class="hm-param-info">
+                                                    <div class="hm-param-label" title="Clave: <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($friendlyTitle, ENT_QUOTES, 'UTF-8') ?></div>
                                                     <?php if (!empty($param['descripcion'])): ?>
                                                         <div class="hm-param-desc"><?= htmlspecialchars($param['descripcion'], ENT_QUOTES, 'UTF-8') ?></div>
                                                     <?php endif; ?>
                                                 </div>
 
-                                                <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 flex-shrink-0">
+                                                <div class="hm-param-controls">
                                                     <?php if ($isColor): ?>
                                                         <div class="hm-param-color-group">
                                                             <input type="color"
-                                                                   class="form-control form-control-color form-control-sm param-color-picker"
+                                                                   class="form-control form-control-color param-color-picker"
                                                                    value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>"
-                                                                   aria-label="Selector de color para <?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
+                                                                   aria-label="Selector de color para <?= htmlspecialchars($friendlyTitle, ENT_QUOTES, 'UTF-8') ?>">
                                                             <input type="text"
                                                                    name="valor"
-                                                                   class="form-control form-control-sm font-monospace param-color-text"
+                                                                   class="form-control form-control-sm font-monospace param-color-text hm-param-value-input"
                                                                    maxlength="7"
                                                                    pattern="^#[0-9a-fA-F]{6}$"
                                                                    required
-                                                                   value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
+                                                                   value="<?= htmlspecialchars(strtoupper($valor), ENT_QUOTES, 'UTF-8') ?>">
                                                         </div>
                                                     <?php elseif ($isNumeric): ?>
-                                                        <div class="input-group input-group-sm" style="width: <?= $unitSuffix !== '' ? '115px' : '92px' ?>;">
+                                                        <div class="hm-param-num-group">
                                                             <input type="number"
                                                                    name="valor"
-                                                                   class="form-control text-end"
+                                                                   class="form-control form-control-sm text-end hm-param-value-input"
                                                                    min="<?= $isFontSize ? '20' : ($isMaxReadings ? '1' : '0') ?>"
                                                                    max="<?= $isFontSize ? '140' : ($isMaxReadings ? '50' : '200') ?>"
                                                                    step="1"
                                                                    required
                                                                    value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
                                                             <?php if ($unitSuffix !== ''): ?>
-                                                                <span class="input-group-text text-muted"><?= $unitSuffix ?></span>
+                                                                <span class="hm-param-num-unit"><?= $unitSuffix ?></span>
                                                             <?php endif; ?>
                                                         </div>
                                                     <?php elseif ($isScreensaver && !empty($screensaverOptions)): ?>
                                                         <?php $knownValues = array_column($screensaverOptions, 'value'); ?>
-                                                        <select name="valor" class="form-select form-select-sm" style="max-width: 210px;" required>
+                                                        <select name="valor" class="form-select form-select-sm hm-param-select hm-param-value-input" required>
                                                             <?php if (!in_array($valor, $knownValues, true)): ?>
                                                                 <option value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>" selected>
                                                                     <?= htmlspecialchars(basename($valor), ENT_QUOTES, 'UTF-8') ?>
@@ -192,29 +210,34 @@ ob_start();
                                                     <?php else: ?>
                                                         <input type="text"
                                                                name="valor"
-                                                               class="form-control form-control-sm"
-                                                               style="max-width: 210px;"
+                                                               class="form-control form-control-sm hm-param-text hm-param-value-input"
                                                                maxlength="255"
                                                                required
                                                                value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
                                                     <?php endif; ?>
 
-                                                    <button type="submit" class="btn btn-primary btn-sm text-nowrap">
-                                                        <i class="bi bi-check-lg me-1"></i>Guardar
-                                                    </button>
-                                                    <?php if ($isGlobalParams): ?>
-                                                        <button type="submit"
-                                                                name="apply_all"
-                                                                value="1"
-                                                                class="btn btn-outline-primary btn-sm text-nowrap"
-                                                                title="Aplicar este valor a todas las iglesias y al Espacio Personal"
-                                                                data-confirm="¿Aplicar este valor de '<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>' a TODAS las iglesias registradas y al Espacio Personal?"
-                                                                data-confirm-title="Guardar para todos (iglesias y personal)"
-                                                                data-confirm-ok="Aplicar a todos"
-                                                                data-confirm-variant="warning">
-                                                            <i class="bi bi-globe2 me-1"></i>Todas
+                                                    <div class="hm-param-actions">
+                                                        <button type="submit" class="hm-param-save-btn" title="Guardar cambio">
+                                                            <i class="bi bi-check-lg"></i>
+                                                            <span>Guardar</span>
                                                         </button>
-                                                    <?php endif; ?>
+                                                        <?php if ($isGlobalParams): ?>
+                                                            <button type="submit"
+                                                                    name="apply_all"
+                                                                    value="1"
+                                                                    class="hm-param-all-btn"
+                                                                    data-bs-toggle="tooltip"
+                                                                    data-bs-placement="top"
+                                                                    title="Aplicar a todas las iglesias y al Espacio Personal"
+                                                                    aria-label="Aplicar a todas las iglesias y al Espacio Personal"
+                                                                    data-confirm="¿Aplicar este valor de '<?= htmlspecialchars($friendlyTitle, ENT_QUOTES, 'UTF-8') ?>' a TODAS las iglesias registradas y al Espacio Personal?"
+                                                                    data-confirm-title="Guardar para todos (iglesias y personal)"
+                                                                    data-confirm-ok="Aplicar a todos"
+                                                                    data-confirm-variant="warning">
+                                                                <i class="bi bi-globe2"></i>
+                                                            </button>
+                                                        <?php endif; ?>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </form>
@@ -223,27 +246,27 @@ ob_start();
                                             <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/upload-salvapantallas', ENT_QUOTES, 'UTF-8') ?>"
                                                   method="POST"
                                                   enctype="multipart/form-data"
-                                                  class="hm-media-upload-box mt-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                                                  class="hm-param-upload-row">
                                                 <?= \App\Core\Csrf::field() ?>
                                                 <?php if ($isGlobalParams): ?>
                                                     <input type="hidden" name="param_church_id" value="<?= $selectedParamScope === 'personal' ? 'personal' : (int) ($selectedParamChurchId ?? 0) ?>">
                                                 <?php endif; ?>
-                                                <div class="d-flex align-items-center gap-2" style="min-width: 0;">
+                                                <div class="d-flex align-items-center gap-2 min-w-0">
                                                     <?php if ($currentAsset['url'] !== '' && $currentAsset['type'] === 'image'): ?>
-                                                        <img src="<?= htmlspecialchars($currentAsset['url'], ENT_QUOTES, 'UTF-8') ?>" alt="Salvapantallas actual" class="rounded border flex-shrink-0" style="width: 52px; height: 32px; object-fit: cover;">
+                                                        <img src="<?= htmlspecialchars($currentAsset['url'], ENT_QUOTES, 'UTF-8') ?>" alt="Salvapantallas actual" class="hm-param-upload-thumb flex-shrink-0">
                                                     <?php elseif ($currentAsset['url'] !== '' && $currentAsset['type'] === 'video'): ?>
-                                                        <span class="d-inline-flex align-items-center justify-content-center rounded bg-primary-subtle text-primary border flex-shrink-0" style="width: 52px; height: 32px;">
+                                                        <span class="hm-param-upload-thumb hm-param-upload-thumb-video flex-shrink-0">
                                                             <i class="bi bi-play-btn-fill"></i>
                                                         </span>
                                                     <?php endif; ?>
-                                                    <div class="small text-muted" style="font-size: 0.76rem;">
-                                                        Subir foto (máx. 5 MB) o video corto (máx. 15 MB)
+                                                    <div class="hm-param-upload-hint">
+                                                        Subir nuevo archivo · Foto máx. 5 MB o video máx. 15 MB
                                                     </div>
                                                 </div>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <input type="file" name="screensaver_file" class="form-control form-control-sm" style="max-width: 230px;"
+                                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                    <input type="file" name="screensaver_file" class="form-control form-control-sm hm-param-file-input"
                                                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
-                                                    <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">
+                                                    <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">
                                                         <i class="bi bi-upload me-1"></i>Subir
                                                     </button>
                                                 </div>
@@ -261,24 +284,100 @@ ob_start();
 
     <?php if (!empty($isSuperAdmin)): ?>
     <!-- Columna derecha: Exportación SQL (solo Super Administrador) -->
+    <?php
+    $defaultSqlExportScope = 'all';
+    if ($isSuperPersonalScope) {
+        $defaultSqlExportScope = 'personal';
+    } elseif (!empty($activeChurchId)) {
+        $defaultSqlExportScope = (string) (int) $activeChurchId;
+    }
+    $isDefaultPartialSqlScope = $defaultSqlExportScope !== 'all';
+    ?>
     <div class="col-lg-5 d-flex flex-column gap-4">
-        <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card">
+        <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card" id="sqlExportForm">
             <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
                 <i class="bi bi-filetype-sql me-2 text-success"></i>Exportar Respaldo (.SQL)
             </div>
             <div class="card-body">
-                <p class="small text-muted">
-                    Descarga una copia limpia en formato SQL compatible con MySQL/MariaDB para guardar en un pendrive o nube de respaldo.
+                <p class="small text-muted mb-3">
+                    Descarga una copia limpia en formato SQL compatible con MySQL/MariaDB.
                 </p>
 
-                <div class="form-check form-switch mb-0">
+                <div class="mb-3">
+                    <label for="sqlExportScope" class="form-label small fw-semibold mb-1">
+                        Alcance del respaldo
+                    </label>
+                    <div class="hm-church-select w-100">
+                        <i class="bi bi-database hm-church-select-icon" aria-hidden="true"></i>
+                        <select id="sqlExportScope" name="export_scope" class="form-select form-select-sm">
+                            <option value="all" <?= $defaultSqlExportScope === 'all' ? 'selected' : '' ?>>
+                                Todas las iglesias y espacios (Global)
+                            </option>
+                            <option value="personal" <?= $defaultSqlExportScope === 'personal' ? 'selected' : '' ?>>
+                                Espacios personales (sin iglesia)
+                            </option>
+                            <?php if (!empty($churches)): ?>
+                                <optgroup label="Por iglesia">
+                                    <?php foreach ($churches as $chOpt): ?>
+                                        <?php
+                                        $chOptId       = (int) ($chOpt['id'] ?? 0);
+                                        $chOptInactive = (int) ($chOpt['activo'] ?? 1) === 0;
+                                        $chOptFocused  = (int) ($activeChurchId ?? 0) === $chOptId && !$isSuperPersonalScope;
+                                        ?>
+                                        <option value="<?= $chOptId ?>" <?= $defaultSqlExportScope === (string) $chOptId ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) ($chOpt['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?><?= $chOptInactive ? ' (Inactiva)' : '' ?><?= $chOptFocused ? ' · En foco' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endif; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold d-block mb-1">
+                        Modo de exportación
+                    </label>
+                    <div class="btn-group btn-group-sm w-100" role="group" aria-label="Modo de exportación SQL">
+                        <input type="radio"
+                               class="btn-check"
+                               name="export_mode"
+                               id="sqlModeFull"
+                               value="full"
+                               autocomplete="off"
+                               <?= !$isDefaultPartialSqlScope ? 'checked' : 'disabled' ?>>
+                        <label class="btn btn-outline-secondary" for="sqlModeFull">
+                            <i class="bi bi-layers me-1"></i>Estructura y datos
+                        </label>
+
+                        <input type="radio"
+                               class="btn-check"
+                               name="export_mode"
+                               id="sqlModeDataOnly"
+                               value="data_only"
+                               autocomplete="off"
+                               <?= $isDefaultPartialSqlScope ? 'checked' : '' ?>>
+                        <label class="btn btn-outline-secondary" for="sqlModeDataOnly">
+                            <i class="bi bi-table me-1"></i>Solo datos
+                        </label>
+                    </div>
+                    <div class="form-text mt-1 mb-0" id="sqlExportModeHint">
+                        <?php if ($isDefaultPartialSqlScope): ?>
+                            Los respaldos filtrados exportan únicamente datos (<code>INSERT IGNORE</code>) sin <code>DROP/CREATE TABLE</code>.
+                        <?php else: ?>
+                            Incluye <code>DROP TABLE</code>, <code>CREATE TABLE</code> e <code>INSERT INTO</code> de toda la base de datos.
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-0 pt-2 border-top">
                     <input class="form-check-input" type="checkbox" id="include_users" name="include_users" value="1">
                     <label class="form-check-label small fw-semibold" for="include_users">
-                        Incluir tablas de Usuarios y Roles (<code>usuario</code>, <code>rol</code>)
+                        Incluir Usuarios, Roles y Favoritos
                     </label>
                     <div class="form-text">
-                        Si lo dejas desmarcado, se respaldarán canciones, tonos, autores, tipos, parámetros y mixes.
+                        Si lo dejas desmarcado, se respaldarán solo canciones, autores, etiquetas, tonos, tipos, parámetros y mixes.
                     </div>
                 </div>
             </div>
@@ -317,10 +416,10 @@ ob_start();
         };
         ?>
         <div class="card">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-2">
-                <span><i class="bi bi-film me-2 text-primary"></i>Fondos y Salvapantallas</span>
-                <span class="badge rounded-pill text-bg-light border text-secondary">
-                    <?= $isGlobalParams ? (count($globalMediaList) + count($customMediaList)) : count($customMediaList) ?>
+            <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <span><i class="bi bi-film me-2 text-primary"></i>Fondos y Salvapantallas</span>
+                    <span class="badge hm-badge-count"><?= $isGlobalParams ? (count($globalMediaList) + count($customMediaList)) : count($customMediaList) ?></span>
                 </span>
             </div>
             <div class="card-body">
@@ -343,9 +442,9 @@ ob_start();
                         <div class="form-text mt-1 mb-0" style="font-size: 0.74rem;">Puedes subir varios a la vez · Fotos máx. 5 MB, videos MP4/WEBM máx. 15 MB.</div>
                     </form>
 
-                    <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center gap-2 mb-2">
                         <span class="small fw-semibold text-muted">Por defecto</span>
-                        <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($globalMediaList) ?></span>
+                        <span class="badge hm-badge-count"><?= count($globalMediaList) ?></span>
                     </div>
                     <?php if (empty($globalMediaList)): ?>
                         <div class="border rounded-3 p-3 text-center small text-muted mb-3">Sin archivos por defecto.</div>
@@ -389,7 +488,7 @@ ob_start();
                     <?php endif; ?>
                 <?php endif; ?>
 
-                <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
                     <span class="small fw-semibold text-muted">
                         <?php if ($isGlobalParams): ?>
                             Subidos por iglesias y cuentas
@@ -399,7 +498,7 @@ ob_start();
                             Subidos por esta iglesia
                         <?php endif; ?>
                     </span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary" id="superCustomMediaCount"><?= count($customMediaList) ?></span>
+                    <span class="badge hm-badge-count" id="superCustomMediaCount"><?= count($customMediaList) ?></span>
                 </div>
                 <?php if (!empty($customMediaList) && ($isGlobalParams || $isSuperPersonalScope)): ?>
                     <?php
@@ -494,15 +593,601 @@ ob_start();
     <?php endif; ?>
 </div>
 
+<!-- Administrador de Controles por Teclado (solo Super Administrador) -->
+<?php if (!empty($isSuperAdmin) && !empty($keyboardShortcutGroups)): ?>
+    <?php
+    $totalKeyboardShortcuts = 0;
+    foreach ($keyboardShortcutGroups as $ksGroup) {
+        $totalKeyboardShortcuts += count($ksGroup['items'] ?? []);
+    }
+    $canEditKeyboardShortcuts = $isGlobalParams;
+    ?>
+    <div class="card mt-4" id="hmKeyboardShortcutsCard">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="d-inline-flex align-items-center gap-2">
+                <span><i class="bi bi-keyboard me-2 text-primary"></i>Controles por Teclado</span>
+                <span class="badge hm-badge-count"><?= $totalKeyboardShortcuts ?></span>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">
+                    <i class="bi bi-globe2 me-1"></i>Global · Solo Super Admin
+                </span>
+                <?php if (!$canEditKeyboardShortcuts): ?>
+                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal">
+                        <i class="bi bi-lock me-1"></i>Solo lectura en esta vista
+                    </span>
+                <?php endif; ?>
+            </span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/atajos/reset', ENT_QUOTES, 'UTF-8') ?>"
+                      method="POST"
+                      class="m-0"
+                      data-confirm="¿Restablecer todos los controles por teclado a sus teclas predeterminadas?"
+                      data-confirm-title="Restablecer atajos"
+                      data-confirm-ok="Restablecer"
+                      data-confirm-variant="warning">
+                    <?= \App\Core\Csrf::field() ?>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap" <?= !$canEditKeyboardShortcuts ? 'disabled' : '' ?>>
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
+                    </button>
+                </form>
+                <button type="submit" form="hmKeyboardShortcutsForm" id="hmKbdSaveBtn" class="btn btn-primary btn-sm text-nowrap" <?= !$canEditKeyboardShortcuts ? 'disabled' : '' ?>>
+                    <i class="bi bi-check-lg me-1"></i>Guardar atajos
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <?php if (!$canEditKeyboardShortcuts): ?>
+                <div class="alert alert-secondary py-2 px-3 small d-flex align-items-center gap-2 mb-3" role="note">
+                    <i class="bi bi-globe2 text-primary flex-shrink-0"></i>
+                    <span>
+                        Los controles por teclado son <strong>globales para todo el sistema</strong>. Cambia a la vista <strong>Todas las iglesias (Global)</strong> en la barra superior para editarlos.
+                    </span>
+                </div>
+            <?php else: ?>
+                <div class="hm-kbd-safety-banner mb-3">
+                    <i class="bi bi-shield-check text-primary flex-shrink-0 mt-1"></i>
+                    <div>
+                        Haz clic en cualquier tecla y presiona la nueva combinación (tecla sola o <code>Shift + tecla</code>).
+                        Para no interferir con los atajos nativos de <strong>Windows</strong> y <strong>macOS</strong>, se bloquean automáticamente
+                        <code>Ctrl</code>, <code>Cmd (⌘)</code>, <code>Alt / Option (⌥)</code>, <code>Esc</code>, <code>Tab</code>, <code>Enter</code> y <code>F1–F12</code>.
+                        Los tooltips de los botones se sincronizan automáticamente.
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <div id="hmKbdFeedbackAlert" class="alert alert-warning py-2 small d-none mb-3" role="alert"></div>
+
+            <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/atajos/save', ENT_QUOTES, 'UTF-8') ?>"
+                  method="POST"
+                  id="hmKeyboardShortcutsForm"
+                  data-readonly="<?= !$canEditKeyboardShortcuts ? '1' : '0' ?>">
+                <?= \App\Core\Csrf::field() ?>
+                <fieldset <?= !$canEditKeyboardShortcuts ? 'disabled class="opacity-75"' : '' ?>>
+                <div class="row g-4">
+                    <?php foreach ($keyboardShortcutGroups as $scopeKey => $group): ?>
+                        <div class="col-12 col-xl-6">
+                            <div class="hm-kbd-group">
+                                <div class="hm-param-group-header">
+                                    <span class="hm-param-group-icon">
+                                        <i class="bi <?= htmlspecialchars((string) $group['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                    </span>
+                                    <span><?= htmlspecialchars((string) $group['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="hm-param-panel">
+                                    <?php foreach ($group['items'] as $item): ?>
+                                        <?php
+                                        $actionName  = (string) $item['action'];
+                                        $keyVal      = (string) $item['key'];
+                                        $shiftVal    = !empty($item['shift']);
+                                        $enabledVal  = !empty($item['enabled']);
+                                        $comboLabel  = \App\Services\KeyboardShortcutService::formatComboLabel($keyVal, $shiftVal);
+                                        $inputId     = 'hmKbdEn_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $actionName);
+                                        ?>
+                                        <div class="hm-kbd-row <?= !$enabledVal ? 'is-disabled' : '' ?>"
+                                             data-kbd-row
+                                             data-scope="<?= htmlspecialchars((string) $scopeKey, ENT_QUOTES, 'UTF-8') ?>"
+                                             data-action="<?= htmlspecialchars($actionName, ENT_QUOTES, 'UTF-8') ?>"
+                                             data-label="<?= htmlspecialchars((string) $item['label'], ENT_QUOTES, 'UTF-8') ?>">
+                                            <div class="hm-param-info">
+                                                <div class="hm-param-label"><?= htmlspecialchars((string) $item['label'], ENT_QUOTES, 'UTF-8') ?></div>
+                                                <div class="hm-param-desc"><?= htmlspecialchars((string) $item['description'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            </div>
+                                            <div class="hm-kbd-controls">
+                                                <input type="hidden"
+                                                       name="shortcuts[<?= htmlspecialchars($actionName, ENT_QUOTES, 'UTF-8') ?>][key]"
+                                                       value="<?= htmlspecialchars($keyVal, ENT_QUOTES, 'UTF-8') ?>"
+                                                       data-kbd-key-input>
+                                                <input type="hidden"
+                                                       name="shortcuts[<?= htmlspecialchars($actionName, ENT_QUOTES, 'UTF-8') ?>][shift]"
+                                                       value="<?= $shiftVal ? '1' : '0' ?>"
+                                                       data-kbd-shift-input>
+
+                                                <button type="button"
+                                                        class="hm-kbd-capture-btn"
+                                                        data-kbd-capture-btn
+                                                        data-key="<?= htmlspecialchars($keyVal, ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-shift="<?= $shiftVal ? '1' : '0' ?>"
+                                                        title="Haz clic para cambiar esta tecla">
+                                                    <span data-kbd-btn-text><?= htmlspecialchars($comboLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                                </button>
+
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input"
+                                                           type="checkbox"
+                                                           role="switch"
+                                                           id="<?= htmlspecialchars($inputId, ENT_QUOTES, 'UTF-8') ?>"
+                                                           name="shortcuts[<?= htmlspecialchars($actionName, ENT_QUOTES, 'UTF-8') ?>][enabled]"
+                                                           value="1"
+                                                           data-kbd-enabled-input
+                                                           <?= $enabledVal ? 'checked' : '' ?>
+                                                           aria-label="Activar atajo <?= htmlspecialchars((string) $item['label'], ENT_QUOTES, 'UTF-8') ?>">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                </fieldset>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        const form       = document.getElementById('hmKeyboardShortcutsForm');
+        const feedbackEl = document.getElementById('hmKbdFeedbackAlert');
+        const saveBtn    = document.getElementById('hmKbdSaveBtn');
+        if (!form || form.dataset.readonly === '1') return;
+
+        const rows = Array.from(form.querySelectorAll('[data-kbd-row]'));
+        let activeRow = null;
+
+        function showFeedback(message, type = 'warning') {
+            if (!feedbackEl) return;
+            if (!message) {
+                feedbackEl.classList.add('d-none');
+                feedbackEl.textContent = '';
+                return;
+            }
+            feedbackEl.className = `alert alert-${type} py-2 small mb-3`;
+            feedbackEl.textContent = message;
+            feedbackEl.classList.remove('d-none');
+        }
+
+        function formatComboText(key, shift) {
+            if (window.hmShortcuts && typeof window.hmShortcuts.formatCombo === 'function') {
+                return window.hmShortcuts.formatCombo(key, shift);
+            }
+            return shift ? `Shift + ${key}` : key;
+        }
+
+        function renderRowButton(row) {
+            const btn     = row.querySelector('[data-kbd-capture-btn]');
+            const txtEl   = row.querySelector('[data-kbd-btn-text]');
+            const keyIn   = row.querySelector('[data-kbd-key-input]');
+            const shiftIn = row.querySelector('[data-kbd-shift-input]');
+            if (!btn || !txtEl || !keyIn || !shiftIn) return;
+            const key   = keyIn.value;
+            const shift = shiftIn.value === '1';
+            btn.dataset.key   = key;
+            btn.dataset.shift = shift ? '1' : '0';
+            txtEl.textContent = formatComboText(key, shift);
+        }
+
+        function stopRecording() {
+            if (!activeRow) return;
+            const btn = activeRow.querySelector('[data-kbd-capture-btn]');
+            btn?.classList.remove('is-recording');
+            renderRowButton(activeRow);
+            activeRow = null;
+        }
+
+        function validateDuplicates() {
+            const byScope = {};
+            const conflicts = new Set();
+
+            rows.forEach((row) => {
+                row.classList.remove('has-conflict');
+                row.querySelector('[data-kbd-capture-btn]')?.classList.remove('is-conflict');
+                const enabled = Boolean(row.querySelector('[data-kbd-enabled-input]')?.checked);
+                row.classList.toggle('is-disabled', !enabled);
+                if (!enabled) return;
+
+                const scope = row.dataset.scope || '';
+                const key   = row.querySelector('[data-kbd-key-input]')?.value || '';
+                const shift = row.querySelector('[data-kbd-shift-input]')?.value === '1';
+                const sig   = `${scope}::${shift ? 'Shift+' : ''}${key}`;
+
+                if (byScope[sig]) {
+                    conflicts.add(byScope[sig]);
+                    conflicts.add(row);
+                } else {
+                    byScope[sig] = row;
+                }
+            });
+
+            conflicts.forEach((row) => {
+                row.classList.add('has-conflict');
+                row.querySelector('[data-kbd-capture-btn]')?.classList.add('is-conflict');
+            });
+
+            if (saveBtn) {
+                saveBtn.disabled = conflicts.size > 0;
+            }
+
+            if (conflicts.size > 0) {
+                showFeedback('Hay teclas repetidas dentro de la misma pantalla (marcadas en rojo). Cambia o desactiva una antes de guardar.', 'danger');
+                return false;
+            }
+            showFeedback('');
+            return true;
+        }
+
+        rows.forEach((row) => {
+            renderRowButton(row);
+            const btn     = row.querySelector('[data-kbd-capture-btn]');
+            const txtEl   = row.querySelector('[data-kbd-btn-text]');
+            const enabled = row.querySelector('[data-kbd-enabled-input]');
+
+            btn?.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (activeRow === row) {
+                    stopRecording();
+                    return;
+                }
+                stopRecording();
+                activeRow = row;
+                btn.classList.add('is-recording');
+                if (txtEl) txtEl.textContent = 'Presiona tecla…';
+                showFeedback('');
+            });
+
+            enabled?.addEventListener('change', () => {
+                validateDuplicates();
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            if (activeRow && !activeRow.contains(e.target)) {
+                stopRecording();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (!activeRow) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (e.key === 'Escape') {
+                stopRecording();
+                showFeedback('');
+                return;
+            }
+
+            if (!window.hmShortcuts || typeof window.hmShortcuts.validateKeyEvent !== 'function') {
+                stopRecording();
+                return;
+            }
+
+            const check = window.hmShortcuts.validateKeyEvent(e);
+            if (check.ignored) {
+                return;
+            }
+            if (!check.ok) {
+                showFeedback(check.reason || 'Tecla no permitida.', 'warning');
+                return;
+            }
+
+            const keyIn   = activeRow.querySelector('[data-kbd-key-input]');
+            const shiftIn = activeRow.querySelector('[data-kbd-shift-input]');
+            if (keyIn) keyIn.value = check.key;
+            if (shiftIn) shiftIn.value = check.shift ? '1' : '0';
+
+            stopRecording();
+            validateDuplicates();
+        }, true);
+
+        form.addEventListener('submit', (e) => {
+            stopRecording();
+            if (!validateDuplicates()) {
+                e.preventDefault();
+            }
+        });
+    })();
+    </script>
+<?php endif; ?>
+
+<!-- Administrador de Biblias (solo Super Administrador) -->
+<?php if (!empty($isSuperAdmin)): ?>
+    <?php
+    $adminBiblesList   = is_array($adminBibles ?? null) ? $adminBibles : [];
+    $canManageBibles   = $isGlobalParams;
+    ?>
+    <div class="card mt-4" id="hmBiblesAdminCard">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="d-inline-flex align-items-center gap-2">
+                <span><i class="bi bi-book me-2 text-primary"></i>Administrador de Biblias</span>
+                <span class="badge hm-badge-count"><?= count($adminBiblesList) ?></span>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">
+                    <i class="bi bi-globe2 me-1"></i>Global · Solo Super Admin
+                </span>
+                <?php if (!$canManageBibles): ?>
+                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal">
+                        <i class="bi bi-lock me-1"></i>Solo lectura en esta vista
+                    </span>
+                <?php endif; ?>
+            </span>
+            <button type="button"
+                    id="btnOpenCreateBibleModal"
+                    class="btn btn-outline-primary btn-sm text-nowrap"
+                    <?= !$canManageBibles ? 'disabled' : '' ?>>
+                <i class="bi bi-plus-lg me-1"></i>Agregar Biblia
+            </button>
+        </div>
+        <?php if (!$canManageBibles): ?>
+            <div class="px-3 py-2 bg-body-tertiary border-bottom small text-muted d-flex align-items-center gap-2" role="note">
+                <i class="bi bi-globe2 text-primary flex-shrink-0"></i>
+                <span>
+                    Las versiones bíblicas son <strong>globales para todo el sistema</strong>. Cambia a la vista <strong>Todas las iglesias (Global)</strong> en la barra superior para administrarlas.
+                </span>
+            </div>
+        <?php endif; ?>
+        <div class="table-responsive hm-table-scroll">
+            <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Idioma</th>
+                        <th>Archivo JSON</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($adminBiblesList)): ?>
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                No hay Biblias registradas todavía. Haz clic en <strong>Agregar Biblia</strong> para subir la primera versión.
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($adminBiblesList as $bItem): ?>
+                            <?php
+                            $bId        = (int) ($bItem['id'] ?? 0);
+                            $bCode      = (string) ($bItem['codigo'] ?? '');
+                            $bName      = (string) ($bItem['nombre'] ?? '');
+                            $bLangId    = (int) ($bItem['id_idioma'] ?? ($defaultLanguageId ?? 0));
+                            $bLangName  = (string) ($bItem['idioma_nombre'] ?? 'Español');
+                            $bFile      = (string) ($bItem['archivo'] ?? '');
+                            $bActive    = (int) ($bItem['activo'] ?? 1) === 1;
+                            $bAvailable = !empty($bItem['available']);
+                            $bSize      = (string) ($bItem['file_size'] ?? '');
+                            ?>
+                            <tr>
+                                <td class="text-nowrap">
+                                    <span class="badge text-bg-light border font-monospace text-uppercase"><?= htmlspecialchars($bCode, ENT_QUOTES, 'UTF-8') ?></span>
+                                </td>
+                                <td class="fw-semibold"><?= htmlspecialchars($bName, ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-nowrap">
+                                    <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">
+                                        <i class="bi bi-translate me-1"></i><?= htmlspecialchars($bLangName, ENT_QUOTES, 'UTF-8') ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <code class="small"><?= htmlspecialchars($bFile, ENT_QUOTES, 'UTF-8') ?></code>
+                                        <?php if ($bAvailable): ?>
+                                            <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
+                                                <i class="bi bi-check-circle me-1"></i><?= $bSize !== '' ? htmlspecialchars($bSize, ENT_QUOTES, 'UTF-8') : 'Disponible' ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle fw-normal">
+                                                <i class="bi bi-exclamation-triangle me-1"></i>Archivo faltante
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <td class="text-nowrap">
+                                    <?php if ($bActive): ?>
+                                        <span class="badge hm-badge-status hm-badge-active">Activa</span>
+                                    <?php else: ?>
+                                        <span class="badge hm-badge-status hm-badge-inactive">Inactiva</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/biblias/toggle/' . $bId, ENT_QUOTES, 'UTF-8') ?>" method="POST" class="d-inline">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <button type="submit"
+                                                    class="hm-back-btn"
+                                                    title="<?= $bActive ? 'Desactivar Biblia' : 'Activar Biblia' ?>"
+                                                    aria-label="<?= $bActive ? 'Desactivar Biblia' : 'Activar Biblia' ?>"
+                                                    <?= !$canManageBibles ? 'disabled' : '' ?>>
+                                                <i class="bi <?= $bActive ? 'bi-toggle-on text-success' : 'bi-toggle-off' ?>"></i>
+                                            </button>
+                                        </form>
+                                        <button type="button"
+                                                class="hm-back-btn hm-back-btn-primary btn-edit-bible"
+                                                data-bible-id="<?= $bId ?>"
+                                                data-bible-code="<?= htmlspecialchars($bCode, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-bible-name="<?= htmlspecialchars($bName, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-bible-language-id="<?= $bLangId ?>"
+                                                data-bible-file="<?= htmlspecialchars($bFile, ENT_QUOTES, 'UTF-8') ?>"
+                                                title="Editar Biblia"
+                                                aria-label="Editar Biblia"
+                                                <?= !$canManageBibles ? 'disabled' : '' ?>>
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
+                                        <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/biblias/delete/' . $bId, ENT_QUOTES, 'UTF-8') ?>"
+                                              method="POST"
+                                              class="d-inline"
+                                              data-confirm="¿Eliminar la Biblia «<?= htmlspecialchars($bName, ENT_QUOTES, 'UTF-8') ?>»? También se eliminará su archivo JSON si no lo usa otra versión."
+                                              data-confirm-title="Eliminar Biblia"
+                                              data-confirm-ok="Eliminar"
+                                              data-confirm-variant="danger">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <button type="submit"
+                                                    class="hm-back-btn hm-back-btn-danger"
+                                                    title="Eliminar Biblia"
+                                                    aria-label="Eliminar Biblia"
+                                                    <?= !$canManageBibles ? 'disabled' : '' ?>>
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal: Agregar / Editar Biblia -->
+    <div class="modal fade" id="hmBibleFormModal" tabindex="-1" aria-labelledby="hmBibleFormModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form id="hmBibleAdminForm"
+                  action="<?= htmlspecialchars($baseUrl . '/configuraciones/biblias/create', ENT_QUOTES, 'UTF-8') ?>"
+                  method="POST"
+                  enctype="multipart/form-data"
+                  class="modal-content">
+                <?= \App\Core\Csrf::field() ?>
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6 fw-bold" id="hmBibleFormModalLabel">
+                        <i class="bi bi-book me-2 text-primary"></i>Agregar Biblia
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Sube y administra archivos <code>.json</code> de versiones bíblicas en <code>storage/bibles/</code> (estructura <code>books[].chapters[].verses[]</code>, máx. 25 MB).
+                    </p>
+                    <div class="mb-3">
+                        <label for="hmBibleCodeInput" class="form-label small fw-semibold">Código corto</label>
+                        <input type="text"
+                               id="hmBibleCodeInput"
+                               name="codigo"
+                               class="form-control form-control-sm font-monospace"
+                               placeholder="Ej: nvi, rv1960, lbla"
+                               maxlength="30"
+                               required>
+                        <div class="form-text">Solo letras minúsculas, números, guion o guion bajo. Se usará como nombre del archivo <code>.json</code>.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="hmBibleNameInput" class="form-label small fw-semibold">Nombre visible</label>
+                        <input type="text"
+                               id="hmBibleNameInput"
+                               name="nombre"
+                               class="form-control form-control-sm"
+                               placeholder="Ej: Nueva Versión Internacional (NVI)"
+                               maxlength="120"
+                               required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="hmBibleLanguageInput" class="form-label small fw-semibold">Idioma</label>
+                        <select id="hmBibleLanguageInput" name="id_idioma" class="form-select form-select-sm" required>
+                            <?php foreach (($languages ?? []) as $langOpt): ?>
+                                <option value="<?= (int) $langOpt['id'] ?>" <?= (int) $langOpt['id'] === (int) ($defaultLanguageId ?? 0) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $langOpt['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-1">
+                        <label for="hmBibleFileInput" class="form-label small fw-semibold" id="hmBibleFileLabel">Archivo JSON de la Biblia</label>
+                        <input type="file"
+                               id="hmBibleFileInput"
+                               name="archivo_json"
+                               class="form-control form-control-sm"
+                               accept=".json,application/json"
+                               required>
+                        <div class="form-text" id="hmBibleFileHelp">Formato compatible con el visor (<code>{"books":[{"name":"...","chapters":[{"verses":[{"title":"...","content":"..."}]}]}]}</code>, máx. 25 MB).</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sm" id="hmBibleSubmitBtn">
+                        <i class="bi bi-check-lg me-1"></i>Guardar Biblia
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        const modalEl           = document.getElementById('hmBibleFormModal');
+        const formEl            = document.getElementById('hmBibleAdminForm');
+        const titleEl           = document.getElementById('hmBibleFormModalLabel');
+        const codeIn            = document.getElementById('hmBibleCodeInput');
+        const nameIn            = document.getElementById('hmBibleNameInput');
+        const langIn            = document.getElementById('hmBibleLanguageInput');
+        const fileIn            = document.getElementById('hmBibleFileInput');
+        const fileLabel         = document.getElementById('hmBibleFileLabel');
+        const fileHelp          = document.getElementById('hmBibleFileHelp');
+        const submitBtn         = document.getElementById('hmBibleSubmitBtn');
+        const createBtn         = document.getElementById('btnOpenCreateBibleModal');
+        const baseUrl           = <?= json_encode($baseUrl, JSON_UNESCAPED_SLASHES) ?>;
+        const defaultLanguageId = <?= json_encode((string) ($defaultLanguageId ?? '')) ?>;
+
+        if (!modalEl || !formEl) return;
+
+        function openBibleModal(mode, data = {}) {
+            formEl.reset();
+            if (mode === 'edit') {
+                formEl.action = `${baseUrl}/configuraciones/biblias/update/${encodeURIComponent(data.id || '')}`;
+                titleEl.innerHTML = '<i class="bi bi-pencil-square me-2 text-primary"></i>Editar Biblia';
+                codeIn.value = data.code || '';
+                nameIn.value = data.name || '';
+                if (langIn) langIn.value = data.languageId || defaultLanguageId;
+                fileIn.required = false;
+                fileLabel.textContent = 'Reemplazar archivo JSON (opcional)';
+                fileHelp.textContent = data.file
+                    ? `Archivo actual: ${data.file}. Déjalo vacío para conservar el archivo existente.`
+                    : 'Sube un archivo .json compatible si deseas actualizar el contenido.';
+                submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Guardar cambios';
+            } else {
+                formEl.action = `${baseUrl}/configuraciones/biblias/create`;
+                titleEl.innerHTML = '<i class="bi bi-book me-2 text-primary"></i>Agregar Biblia';
+                if (langIn && defaultLanguageId) langIn.value = defaultLanguageId;
+                fileIn.required = true;
+                fileLabel.textContent = 'Archivo JSON de la Biblia';
+                fileHelp.innerHTML = 'Formato compatible con el visor (<code>{"books":[{"name":"...","chapters":[{"verses":[{"title":"...","content":"..."}]}]}]}</code>, máx. 25 MB).';
+                submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Guardar Biblia';
+            }
+            if (typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        }
+
+        createBtn?.addEventListener('click', () => openBibleModal('create'));
+        document.querySelectorAll('.btn-edit-bible').forEach((btn) => {
+            btn.addEventListener('click', () => openBibleModal('edit', {
+                id: btn.dataset.bibleId,
+                code: btn.dataset.bibleCode,
+                name: btn.dataset.bibleName,
+                languageId: btn.dataset.bibleLanguageId,
+                file: btn.dataset.bibleFile
+            }));
+        });
+    })();
+    </script>
+<?php endif; ?>
+
 <!-- Sección de Iglesias / Control del Sistema -->
 <?php if (!empty($isSuperAdmin)): ?>
     <div class="card mt-4">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span>
-                <i class="bi bi-buildings me-2 text-primary"></i>Iglesias Registradas
-                <span class="badge rounded-pill text-bg-light border text-secondary ms-1"><?= count($churches ?? []) ?></span>
+            <span class="d-inline-flex align-items-center gap-2">
+                <span><i class="bi bi-buildings me-2 text-primary"></i>Iglesias Registradas</span>
+                <span class="badge hm-badge-count"><?= count($churches ?? []) ?></span>
             </span>
-            <button type="button" class="btn btn-primary btn-sm" id="btnNewChurch" data-bs-toggle="modal" data-bs-target="#churchModal">
+            <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" id="btnNewChurch" data-bs-toggle="modal" data-bs-target="#churchModal">
                 <i class="bi bi-plus-lg me-1"></i>Nueva Iglesia
             </button>
         </div>
@@ -535,9 +1220,9 @@ ob_start();
                                 <td class="small"><?= !empty($ch['pastor']) ? htmlspecialchars((string) $ch['pastor'], ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></td>
                                 <td class="text-nowrap">
                                     <?php if ((int) ($ch['activo'] ?? 1) === 1): ?>
-                                        <span class="badge bg-success">Activa</span>
+                                        <span class="badge hm-badge-status hm-badge-active">Activa</span>
                                     <?php else: ?>
-                                        <span class="badge bg-secondary">Inactiva</span>
+                                        <span class="badge hm-badge-status hm-badge-inactive">Inactiva</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end text-nowrap">
@@ -583,7 +1268,7 @@ ob_start();
     <div class="card mt-4">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Control del Sistema</span>
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#churchModal">
+            <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#churchModal">
                 <i class="bi bi-pencil-square me-1"></i><?= !empty($church) ? 'Editar Datos' : 'Configurar Iglesia' ?>
             </button>
         </div>
@@ -620,75 +1305,12 @@ ob_start();
     </div>
 <?php endif; ?>
 
-<!-- Sección de Biblias Disponibles (solo Administrador) -->
-<div class="card mt-4">
-    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-book me-2 text-primary"></i>Biblias Registradas</span>
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($bibles ?? []) ?></span>
-            <?php if (empty($isSuperAdmin)): ?>
-                <a href="<?= htmlspecialchars($baseUrl . '/biblia', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Visor de Biblia
-                </a>
-            <?php endif; ?>
-        </div>
-    </div>
-    <div class="table-responsive hm-table-scroll">
-        <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
-            <thead>
-                <tr>
-                    <th style="width: 110px;">Código</th>
-                    <th style="min-width: 180px;">Nombre</th>
-                    <th style="min-width: 200px;">Archivo JSON</th>
-                    <th class="text-end">Tamaño</th>
-                    <th class="text-end">Estado</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($bibles)): ?>
-                    <tr>
-                        <td colspan="5" class="text-center text-muted py-4">
-                            No hay biblias registradas en la tabla <code>biblia</code>.
-                        </td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($bibles as $b): ?>
-                        <tr>
-                            <td class="text-nowrap">
-                                <span class="hm-code-badge"><?= htmlspecialchars(strtoupper((string) $b['codigo']), ENT_QUOTES, 'UTF-8') ?></span>
-                            </td>
-                            <td class="fw-semibold"><?= htmlspecialchars($b['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
-                            <td class="font-monospace small text-muted text-nowrap">
-                                storage/bibles/<?= htmlspecialchars($b['archivo'], ENT_QUOTES, 'UTF-8') ?>
-                            </td>
-                            <td class="text-end text-nowrap small text-muted">
-                                <?= !empty($b['file_size']) ? htmlspecialchars((string) $b['file_size'], ENT_QUOTES, 'UTF-8') : '—' ?>
-                            </td>
-                            <td class="text-end text-nowrap">
-                                <?php if (!empty($b['available'])): ?>
-                                    <span class="badge bg-success">Disponible</span>
-                                <?php else: ?>
-                                    <span class="badge bg-warning text-dark">Sin archivo JSON</span>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
-    </div>
-    <div class="card-footer small text-muted">
-        <i class="bi bi-folder2-open me-1"></i>
-        Para agregar más traducciones, copia el archivo <code>.json</code> en <code>storage/bibles/</code> y regístralo en la tabla <code>biblia</code>.
-    </div>
-</div>
-
 <!-- Sección de Usuarios del Sistema (solo Administrador) -->
 <div class="card mt-4">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
-            <span class="badge rounded-pill text-bg-light border text-secondary" id="usersVisibleCount"><?= count($users ?? []) ?></span>
+            <span class="badge hm-badge-count" id="usersVisibleCount"><?= count($users ?? []) ?></span>
             <?php if ($isSuperPersonalScope): ?>
                 <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
                     <i class="bi bi-person-fill me-1"></i>Espacios Personales
@@ -697,9 +1319,9 @@ ob_start();
         </span>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <?php if ($isGlobalParams): ?>
-                <div class="input-group input-group-sm" style="width: auto;">
-                    <span class="input-group-text bg-light text-muted"><i class="bi bi-building"></i></span>
-                    <select id="usersChurchFilter" class="form-select form-select-sm" style="min-width: 190px;" aria-label="Filtrar usuarios por iglesia">
+                <div class="hm-church-select" style="min-width: 215px; width: auto;">
+                    <i class="bi bi-building hm-church-select-icon" aria-hidden="true"></i>
+                    <select id="usersChurchFilter" class="form-select form-select-sm" aria-label="Filtrar usuarios por iglesia">
                         <option value="">Todas las iglesias</option>
                         <option value="global">Super Administrador (Global)</option>
                         <option value="personal">Espacio Personal</option>
@@ -712,7 +1334,7 @@ ob_start();
                     </select>
                 </div>
             <?php endif; ?>
-            <a href="<?= htmlspecialchars($baseUrl . '/users/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary btn-sm text-nowrap">
+            <a href="<?= htmlspecialchars($baseUrl . '/users/create', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm text-nowrap">
                 <i class="bi bi-person-plus me-1"></i>Nuevo Usuario
             </a>
         </div>
@@ -796,9 +1418,9 @@ ob_start();
                             </td>
                             <td class="text-nowrap">
                                 <?php if ((int) $u['activo'] === 1): ?>
-                                    <span class="badge bg-success">Activo</span>
+                                    <span class="badge hm-badge-status hm-badge-active">Activo</span>
                                 <?php else: ?>
-                                    <span class="badge bg-danger">Inactivo</span>
+                                    <span class="badge hm-badge-status hm-badge-inactive">Inactivo</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end text-nowrap">
@@ -807,8 +1429,9 @@ ob_start();
                                             class="hm-back-btn btn-user-changes"
                                             data-user-id="<?= (int) $u['id'] ?>"
                                             data-user-label="<?= htmlspecialchars(($fullName !== '' ? $fullName . ' (@' . $u['usuario'] . ')' : '@' . $u['usuario']), ENT_QUOTES, 'UTF-8') ?>"
-                                            data-bs-toggle="modal"
+                                            data-bs-toggle="offcanvas"
                                             data-bs-target="#userChangesModal"
+                                            aria-controls="userChangesModal"
                                             title="Ver cambios realizados"
                                             aria-label="Ver cambios realizados">
                                         <i class="bi bi-clock-history"></i>
@@ -889,48 +1512,82 @@ ob_start();
     </div>
 </div>
 
-<!-- Modal Historial de Cambios por Usuario -->
-<div class="modal fade" id="userChangesModal" tabindex="-1" aria-labelledby="userChangesModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title h6 fw-bold" id="userChangesModalLabel">
-                    <i class="bi bi-clock-history me-2 text-primary"></i>Cambios realizados
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body">
-                <div id="userChangesStatus" class="small text-muted mb-2 d-none"></div>
-                <div id="userChangesList" class="list-group list-group-flush small border rounded-3"></div>
-                <div id="userChangesPaginationWrap" class="d-none d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3">
-                    <span id="userChangesPaginationInfo" class="small text-muted"></span>
-                    <nav aria-label="Paginación de cambios del usuario">
-                        <ul id="userChangesPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
-                    </nav>
-                </div>
-            </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-            </div>
+<!-- Offcanvas Historial de Cambios por Usuario -->
+<div class="offcanvas offcanvas-end hm-offcanvas-wide hm-offcanvas-fill" tabindex="-1" id="userChangesModal" aria-labelledby="userChangesModalLabel">
+    <div class="offcanvas-header justify-content-start gap-2">
+        <button type="button" class="hm-back-btn flex-shrink-0" data-bs-dismiss="offcanvas" title="Volver" aria-label="Volver">
+            <i class="bi bi-arrow-left"></i>
+        </button>
+        <h5 class="offcanvas-title h6 fw-bold mb-0 text-truncate" id="userChangesModalLabel">
+            <i class="bi bi-clock-history me-2 text-primary"></i>Cambios realizados
+        </h5>
+    </div>
+    <div class="offcanvas-body">
+        <div id="userChangesStatus" class="small text-muted mb-2 flex-shrink-0 d-none"></div>
+        <div id="userChangesList" class="list-group list-group-flush small border rounded-3 hm-offcanvas-scroll"></div>
+        <div id="userChangesPaginationWrap" class="d-none d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 pt-3 flex-shrink-0">
+            <span id="userChangesPaginationInfo" class="small text-muted"></span>
+            <nav aria-label="Paginación de cambios del usuario">
+                <ul id="userChangesPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
+            </nav>
         </div>
     </div>
 </div>
 
 <script>
-document.querySelectorAll('.param-color-picker').forEach(picker => {
-    const textInput = picker.parentElement?.querySelector('.param-color-text');
-    if (!textInput) return;
+(() => {
+    const stagePreview = document.getElementById('hmParamStagePreview');
+    const stageTitle   = document.getElementById('hmParamStageTitle');
+    const stageLyrics  = document.getElementById('hmParamStageLyrics');
 
-    picker.addEventListener('input', () => {
-        textInput.value = picker.value;
-    });
+    function updateStagePreview(key, val) {
+        if (!stagePreview) return;
+        const clean = String(val || '').trim();
+        if (key === 'PROYECTOR_BG_COLOR' && /^#[0-9a-fA-F]{6}$/.test(clean)) {
+            stagePreview.style.backgroundColor = clean;
+        } else if (key === 'PROYECTOR_TEXT_COLOR' && /^#[0-9a-fA-F]{6}$/.test(clean)) {
+            stagePreview.style.color = clean;
+        } else if (key === 'PROYECTOR_TEXT_TITLE_COLOR' && /^#[0-9a-fA-F]{6}$/.test(clean) && stageTitle) {
+            stageTitle.style.color = clean;
+        } else if (key === 'PROYECTOR_FONT_SIZE' && stageLyrics) {
+            const num = Math.max(20, Math.min(140, parseInt(clean, 10) || 48));
+            stageLyrics.style.fontSize = `${(13 + ((num - 20) / 120) * 11).toFixed(1)}px`;
+        }
+    }
 
-    textInput.addEventListener('input', () => {
-        if (/^#[0-9a-fA-F]{6}$/.test(textInput.value.trim())) {
-            picker.value = textInput.value.trim();
+    document.querySelectorAll('.hm-param-form').forEach(form => {
+        const key       = form.dataset.paramKey || '';
+        const initial   = (form.dataset.initialValue || '').trim().toLowerCase();
+        const valInput  = form.querySelector('.hm-param-value-input');
+        const saveBtn   = form.querySelector('.hm-param-save-btn');
+        const picker    = form.querySelector('.param-color-picker');
+
+        function syncDirty() {
+            if (!valInput) return;
+            const current = (valInput.value || '').trim();
+            const isDirty = current.toLowerCase() !== initial;
+            saveBtn?.classList.toggle('is-dirty', isDirty);
+            updateStagePreview(key, current);
+        }
+
+        if (picker && valInput) {
+            picker.addEventListener('input', () => {
+                valInput.value = picker.value.toUpperCase();
+                syncDirty();
+            });
+            valInput.addEventListener('input', () => {
+                const trimmed = valInput.value.trim();
+                if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+                    picker.value = trimmed;
+                }
+                syncDirty();
+            });
+        } else if (valInput) {
+            valInput.addEventListener('input', syncDirty);
+            valInput.addEventListener('change', syncDirty);
         }
     });
-});
+})();
 
 (() => {
     const idEl      = document.getElementById('church_id');
@@ -976,7 +1633,7 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
 (() => {
     const BASE_URL       = <?= json_encode($baseUrl, JSON_UNESCAPED_SLASHES) ?>;
     const IS_SUPER_ADMIN = <?= json_encode(!empty($isSuperAdmin)) ?>;
-    const PAGE_SIZE      = 10;
+    const PAGE_SIZE      = 20;
     const modalEl      = document.getElementById('userChangesModal');
     const titleEl      = document.getElementById('userChangesModalLabel');
     const statusEl     = document.getElementById('userChangesStatus');
@@ -1201,6 +1858,34 @@ document.querySelectorAll('.param-color-picker').forEach(picker => {
 
     scopeFilter?.addEventListener('change', applyMediaFilter);
     catFilter?.addEventListener('change', applyMediaFilter);
+})();
+
+(() => {
+    const scopeEl    = document.getElementById('sqlExportScope');
+    const fullEl     = document.getElementById('sqlModeFull');
+    const dataOnlyEl = document.getElementById('sqlModeDataOnly');
+    const hintEl     = document.getElementById('sqlExportModeHint');
+    if (!scopeEl || !fullEl || !dataOnlyEl || !hintEl) return;
+
+    function syncSqlExportMode() {
+        const isGlobal = scopeEl.value === 'all';
+        fullEl.disabled = !isGlobal;
+        if (!isGlobal) {
+            dataOnlyEl.checked = true;
+            hintEl.innerHTML = 'Los respaldos filtrados exportan únicamente datos (<code>INSERT IGNORE</code>) sin <code>DROP/CREATE TABLE</code>.';
+            return;
+        }
+        if (dataOnlyEl.checked) {
+            hintEl.innerHTML = 'Omite la estructura de tablas y genera solo <code>INSERT IGNORE INTO</code> de toda la base de datos.';
+        } else {
+            hintEl.innerHTML = 'Incluye <code>DROP TABLE</code>, <code>CREATE TABLE</code> e <code>INSERT INTO</code> de toda la base de datos.';
+        }
+    }
+
+    scopeEl.addEventListener('change', syncSqlExportMode);
+    fullEl.addEventListener('change', syncSqlExportMode);
+    dataOnlyEl.addEventListener('change', syncSqlExportMode);
+    syncSqlExportMode();
 })();
 
 document.addEventListener('DOMContentLoaded', () => {

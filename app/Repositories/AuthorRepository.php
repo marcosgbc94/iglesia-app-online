@@ -96,11 +96,12 @@ final class AuthorRepository
 
     public function create(string $name, int $active, int $userId, ?int $churchId): int
     {
-        $sql = 'INSERT INTO autor (id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
-                VALUES (:id_iglesia, :nombre, CURDATE(), :usuario_cre, :activo, 1)';
+        $sql = 'INSERT INTO autor (uuid, id_iglesia, nombre, fecha_cre, usuario_cre, activo, vigencia)
+                VALUES (:uuid, :id_iglesia, :nombre, CURDATE(), :usuario_cre, :activo, 1)';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_iglesia'  => $churchId,
             'nombre'      => $name,
             'usuario_cre' => $userId,

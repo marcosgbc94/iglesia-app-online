@@ -49,6 +49,7 @@ final class Database
                     $options
                 );
                 TenantMigration::ensure(self::$instance);
+                \App\Repositories\LanguageRepository::ensureSchema(self::$instance);
             } catch (PDOException $e) {
                 Logger::error('Error de conexión a BD', [
                     'pdo_error' => $e->getMessage(),

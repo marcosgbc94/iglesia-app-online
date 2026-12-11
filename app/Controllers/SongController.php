@@ -9,6 +9,7 @@ use App\Core\Controller;
 use App\Core\SimplePdf;
 use App\Core\TextFormat;
 use App\Repositories\ChurchRepository;
+use App\Repositories\UserProfileRepository;
 use App\Services\SongService;
 use RuntimeException;
 
@@ -77,6 +78,7 @@ final class SongController extends Controller
             'deletedCount'     => $deletedCount,
             'draftCount'       => $draftCount,
             'isSuperAdmin'     => $isSuperAdmin,
+            'canExportJs'      => $this->hasSuperAdminProfile(),
             'activeChurchId'   => $activeChurchId,
             'selectedChurchId' => $selectedChurchId,
             'churches'         => $churches,
@@ -130,6 +132,52 @@ final class SongController extends Controller
         exit;
     }
 
+    public function previewJson(string $id): void
+    {
+        Auth::requireLogin();
+        header('Content-Type: application/json; charset=utf-8');
+
+        try {
+            $service = new SongService();
+            $payload = $service->buildSlidesPayload((int) $id);
+            $song    = $payload['song'];
+            $slides  = array_map(static function (array $sl): array {
+                return [
+                    'slide'     => (int) ($sl['slide'] ?? 0),
+                    'codigo'    => (string) ($sl['codigo'] ?? ''),
+                    'titulo'    => TextFormat::songTitle((string) ($sl['titulo'] ?? '')),
+                    'tono'      => (string) ($sl['tono'] ?? ''),
+                    'autores'   => (string) ($sl['autores'] ?? ''),
+                    'seccion'   => (string) ($sl['seccion'] ?? ''),
+                    'es_inicio' => !empty($sl['es_inicio']),
+                    'texto'     => (string) ($sl['texto'] ?? ''),
+                ];
+            }, $payload['slides']);
+
+            echo json_encode([
+                'ok'     => true,
+                'is_mix' => !empty($payload['is_mix']),
+                'song'   => [
+                    'id'          => (int) ($song['id'] ?? 0),
+                    'codigo'      => (string) ($song['codigo'] ?? ''),
+                    'titulo'      => TextFormat::songTitle((string) ($song['titulo'] ?? '')),
+                    'tono'        => (string) ($song['tono'] ?? ''),
+                    'tipo_nombre'   => (string) ($song['tipo_nombre'] ?? ''),
+                    'idioma_nombre' => (string) ($song['idioma_nombre'] ?? 'Español'),
+                    'autores'     => (string) ($slides[0]['autores'] ?? ''),
+                ],
+                'slides' => $slides,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (RuntimeException $e) {
+            http_response_code(404);
+            echo json_encode([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
     public function create(): void
     {
         Auth::requireRole(['Administrador', 'Editor']);
@@ -149,6 +197,8 @@ final class SongController extends Controller
             'tags'                => $catalogs['tags'],
             'availableSongs'      => $catalogs['availableSongs'],
             'tones'               => $catalogs['tones'],
+            'languages'           => $catalogs['languages'],
+            'defaultLanguageId'   => $catalogs['defaultLanguageId'],
             'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
             'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
             'projectorConfig'     => $service->getProjectorConfig(),
@@ -200,6 +250,8 @@ final class SongController extends Controller
                 'tags'                => $catalogs['tags'],
                 'availableSongs'      => $catalogs['availableSongs'],
                 'tones'               => $catalogs['tones'],
+                'languages'           => $catalogs['languages'],
+                'defaultLanguageId'   => $catalogs['defaultLanguageId'],
                 'nextNumbersByLetter' => $catalogs['nextNumbersByLetter'],
                 'maxCharsPerLine'     => $catalogs['maxCharsPerLine'],
                 'projectorConfig'     => $service->getProjectorConfig(),
@@ -370,6 +422,7 @@ final class SongController extends Controller
                 'isMix'           => $payload['is_mix'],
                 'slides'          => $payload['slides'],
                 'isFavorite'      => $service->isFavorite((int) Auth::id(), $songId),
+                'canExportJs'     => $this->hasSuperAdminProfile(),
                 'praiseExport'    => $service->buildWindowDataExport([$songId], false),
                 'projectorConfig' => $service->getProjectorConfig(),
                 'transferTargets' => $transferTargets,
@@ -396,7 +449,11 @@ final class SongController extends Controller
 
     public function exportJs(string $id): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireLogin();
+        if (!$this->hasSuperAdminProfile()) {
+            $_SESSION['flash_error'] = 'No tienes permisos para exportar canciones en formato JS.';
+            $this->redirect('/songs');
+        }
         $songId = (int) $id;
 
         try {
@@ -661,9 +718,38 @@ final class SongController extends Controller
         return $msg;
     }
 
+    private function hasSuperAdminProfile(): bool
+    {
+        if (Auth::isSuperAdmin()) {
+            return true;
+        }
+
+        $userId = Auth::id();
+        if ($userId === null || $userId <= 0) {
+            return false;
+        }
+
+        $profiles = (new UserProfileRepository())->findActiveByUser($userId);
+        foreach ($profiles as $p) {
+            $scope = strtoupper(trim((string) ($p['rol_ambito'] ?? 'IGLESIA')));
+            $role  = trim((string) ($p['rol_nombre'] ?? ''));
+            if ($scope === 'GLOBAL' || strcasecmp($role, 'Super Administrador') === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function exportRepertoire(): void
     {
-        Auth::requireRole(['Administrador']);
+        Auth::requireLogin();
+        if (!$this->hasSuperAdminProfile()) {
+            http_response_code(403);
+            $message = 'Esta acción está reservada para el perfil de Super Administrador.';
+            require dirname(__DIR__) . '/Views/errors/403.php';
+            exit;
+        }
 
         $exportAll = ($_POST['export_all'] ?? '0') === '1';
         $songIds   = is_array($_POST['song_ids'] ?? null) ? $_POST['song_ids'] : [];

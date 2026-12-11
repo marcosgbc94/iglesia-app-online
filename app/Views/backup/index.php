@@ -154,8 +154,10 @@ ob_start();
 <!-- Resumen comparativo por Iglesia y Espacios Personales (solo Super Administrador en vista global) -->
 <div class="card mb-4">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-buildings me-2 text-primary"></i>Estadísticas por Iglesia y Espacios Personales</span>
-        <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($byChurch) + (!empty($personalSummary) ? 1 : 0) ?></span>
+        <span class="d-inline-flex align-items-center gap-2">
+            <span><i class="bi bi-buildings me-2 text-primary"></i>Estadísticas por Iglesia y Espacios Personales</span>
+            <span class="badge hm-badge-count"><?= count($byChurch) + (!empty($personalSummary) ? 1 : 0) ?></span>
+        </span>
     </div>
     <div class="table-responsive hm-table-scroll">
         <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
@@ -176,7 +178,7 @@ ob_start();
                             <i class="bi bi-building me-1 text-primary opacity-75"></i>
                             <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
                             <?php if ((int) ($ch['activo'] ?? 1) === 0): ?>
-                                <span class="badge bg-secondary ms-1" style="font-size: 0.68rem;">Inactiva</span>
+                                <span class="badge hm-badge-status hm-badge-inactive ms-1">Inactiva</span>
                             <?php endif; ?>
                         </td>
                         <td class="text-center"><span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><?= number_format((int) $ch['total_songs']) ?></span></td>
@@ -228,9 +230,11 @@ ob_start();
     <!-- Gráfico Donut por Tipo -->
     <div class="col-lg-5">
         <div class="card h-100">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-pie-chart me-2 text-primary"></i>Distribución por Tipo</span>
-                <span class="small text-muted"><?= count($byType) ?> tipos</span>
+            <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <span><i class="bi bi-pie-chart me-2 text-primary"></i>Distribución por Tipo</span>
+                    <span class="badge hm-badge-count"><?= count($byType) ?></span>
+                </span>
             </div>
             <div class="card-body d-flex flex-column justify-content-center">
                 <?php if ($donutTotal === 0): ?>
@@ -435,8 +439,11 @@ ob_start();
 <!-- Fila 4: Estado Actual de las Tablas (solo Super Administrador) -->
 <div class="card">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>
-        <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm">
+        <span class="d-inline-flex align-items-center gap-2">
+            <span><i class="bi bi-table me-2 text-primary"></i>Estado Actual de las Tablas</span>
+            <span class="badge hm-badge-count"><?= count($summary) ?></span>
+        </span>
+        <a href="<?= htmlspecialchars($baseUrl . '/configuraciones', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm text-nowrap">
             <i class="bi bi-gear me-1"></i>Ir a Configuraciones
         </a>
     </div>
@@ -453,7 +460,7 @@ ob_start();
                     <tr>
                         <td class="font-monospace small"><?= htmlspecialchars($item['table'], ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-end">
-                            <span class="badge bg-secondary rounded-pill"><?= number_format((int) $item['rows']) ?></span>
+                            <span class="badge hm-badge-count"><?= number_format((int) $item['rows']) ?></span>
                         </td>
                     </tr>
                 <?php endforeach; ?>

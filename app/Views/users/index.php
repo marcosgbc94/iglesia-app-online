@@ -18,10 +18,10 @@ ob_start();
     <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
 <?php endif; ?>
 
-<div class="card shadow-sm border-0">
+<div class="card">
     <div class="table-responsive hm-table-scroll">
         <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>Usuario</th>
                     <th style="min-width: 170px;">Nombre Completo</th>
@@ -40,7 +40,7 @@ ob_start();
                     <tr>
                         <td class="fw-semibold text-nowrap"><?= htmlspecialchars($u['usuario'], ENT_QUOTES, 'UTF-8') ?></td>
                         <td><?= htmlspecialchars($fullName ?: '—', ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="text-nowrap"><span class="badge bg-secondary"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                        <td class="text-nowrap"><span class="badge hm-badge-count"><?= htmlspecialchars($u['rol_nombre'], ENT_QUOTES, 'UTF-8') ?></span></td>
                         <td class="text-nowrap small">
                             <?php if ($lastLogin['relative'] !== ''): ?>
                                 <span class="text-muted"
@@ -56,15 +56,16 @@ ob_start();
                         </td>
                         <td class="text-nowrap">
                             <?php if ((int) $u['activo'] === 1): ?>
-                                <span class="badge bg-success">Activo</span>
+                                <span class="badge hm-badge-status hm-badge-active">Activo</span>
                             <?php else: ?>
-                                <span class="badge bg-danger">Inactivo</span>
+                                <span class="badge hm-badge-status hm-badge-inactive">Inactivo</span>
                             <?php endif; ?>
                         </td>
                         <td class="text-end text-nowrap">
                             <a href="<?= htmlspecialchars($baseUrl . '/users/edit/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
-                               class="btn btn-outline-primary btn-sm">
-                                <i class="bi bi-pencil-square me-1"></i>Editar
+                               class="hm-back-btn hm-back-btn-primary"
+                               title="Editar usuario" aria-label="Editar usuario">
+                                <i class="bi bi-pencil-square"></i>
                             </a>
                         </td>
                     </tr>

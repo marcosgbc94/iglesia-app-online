@@ -162,8 +162,9 @@ $jsonFlags       = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TA
                     <td class="text-end text-nowrap">
                         <button type="button"
                                 class="hm-back-btn"
-                                data-bs-toggle="modal"
+                                data-bs-toggle="offcanvas"
                                 data-bs-target="#myChangesModal"
+                                aria-controls="myChangesModal"
                                 title="Ver mis cambios realizados"
                                 aria-label="Ver mis cambios realizados">
                             <i class="bi bi-clock-history"></i>
@@ -194,78 +195,89 @@ if (empty($myProfiles)) {
       data-confirm-ok="Guardar"
       data-confirm-variant="primary">
     <?= \App\Core\Csrf::field() ?>
-    <div class="card-header fw-semibold d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
-        <span class="d-inline-flex align-items-center">
-            <i class="bi bi-person-badge me-2 text-primary"></i>Mis Perfiles de Acceso
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="d-inline-flex align-items-center gap-2">
+            <span><i class="bi bi-person-badge me-2 text-primary"></i>Mis Perfiles de Acceso</span>
+            <span class="badge hm-badge-count" id="myProfilesCountBadge"><?= count($myProfiles) ?></span>
         </span>
         <button type="button" id="btnAddMyProfileRow" class="btn btn-outline-primary btn-sm text-nowrap">
             <i class="bi bi-plus-lg me-1"></i>Agregar Perfil
         </button>
     </div>
     <div class="card-body">
-        <p class="text-muted small mb-3">
-            Administra tus roles globales y por iglesia. Debes mantener al menos un perfil activo de <strong>Super Administrador</strong>.
+        <p class="text-muted small mb-3" style="line-height: 1.45;">
+            Administra tus roles globales, personales y por iglesia. Debes mantener al menos un perfil activo de <strong>Super Administrador</strong>.
         </p>
 
-        <!-- Encabezados de columnas solo en escritorio -->
-        <div class="d-none d-md-block px-2 mb-1">
-            <div class="row g-2 text-muted fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.04em;">
-                <div class="col-md-4">Rol</div>
-                <div class="col-md-5">Iglesia / Ámbito</div>
-                <div class="col-md-2">Estado</div>
-                <div class="col-md-1 text-end"></div>
-            </div>
-        </div>
-
-        <div id="myProfilesRowsContainer" class="d-flex flex-column gap-2">
-            <?php foreach ($myProfiles as $up): ?>
-                <div class="hm-profile-row border rounded-3 p-2 bg-body">
-                    <div class="row g-2 align-items-center">
-                        <div class="col-12 col-md-4">
-                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Rol</label>
-                            <select name="profile_rol[]" class="form-select form-select-sm js-profile-role" required>
-                                <option value="">Rol...</option>
-                                <?php foreach (($roles ?? []) as $rol): ?>
-                                    <option value="<?= (int) $rol['id'] ?>"
-                                            data-scope="<?= htmlspecialchars(strtoupper((string) ($rol['ambito'] ?? 'IGLESIA')), ENT_QUOTES, 'UTF-8') ?>"
-                                            <?= ((int) ($up['id_rol'] ?? 0) === (int) $rol['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars((string) $rol['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-
-                        <div class="col-12 col-md-5">
-                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Iglesia / Ámbito</label>
-                            <select name="profile_iglesia[]" class="form-select form-select-sm js-profile-church">
-                                <option value="">Seleccione iglesia...</option>
-                                <?php foreach (($churches ?? []) as $ch): ?>
-                                    <option value="<?= (int) $ch['id'] ?>"
-                                            <?= ((int) ($up['id_iglesia'] ?? 0) === (int) $ch['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="form-control form-control-sm bg-body-secondary text-muted d-none align-items-center gap-1 text-truncate js-profile-global-badge">
-                                <i class="bi bi-globe2 text-primary flex-shrink-0"></i>
-                                <span class="text-truncate">Todas las iglesias (Global)</span>
+        <div id="myProfilesRowsContainer" class="row g-3">
+            <?php foreach ($myProfiles as $idx => $up): ?>
+                <?php $isActiveProfile = (int) ($up['activo'] ?? 1) === 1; ?>
+                <div class="col-12 col-xl-6 js-profile-col">
+                    <div class="hm-profile-card h-100<?= $isActiveProfile ? '' : ' is-inactive' ?>">
+                        <div class="hm-profile-card-head">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="hm-profile-scope-pill js-profile-scope-pill" data-scope="IGLESIA">
+                                    <i class="bi bi-buildings"></i>
+                                    <span class="js-profile-scope-text">Iglesia</span>
+                                </span>
+                                <span class="hm-profile-index js-profile-index">Perfil #<?= $idx + 1 ?></span>
                             </div>
-                            <input type="hidden" class="js-profile-church-global" value="" disabled>
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <div class="form-check form-switch d-inline-flex align-items-center gap-2 m-0">
+                                    <input class="form-check-input m-0 js-profile-active-toggle"
+                                           type="checkbox"
+                                           role="switch"
+                                           id="myProfileActiveSwitch_<?= $idx ?>"
+                                           <?= $isActiveProfile ? 'checked' : '' ?>>
+                                    <label class="form-check-label small fw-medium js-profile-active-label mb-0"
+                                           for="myProfileActiveSwitch_<?= $idx ?>"
+                                           style="cursor: pointer;">
+                                        <?= $isActiveProfile ? 'Activo' : 'Inactivo' ?>
+                                    </label>
+                                    <input type="hidden" name="profile_activo[]" class="js-profile-active-val" value="<?= $isActiveProfile ? '1' : '0' ?>">
+                                </div>
+                                <button type="button"
+                                        class="hm-back-btn hm-back-btn-danger js-remove-profile-row"
+                                        style="width: 30px; height: 30px; font-size: 0.88rem;"
+                                        title="Quitar perfil"
+                                        aria-label="Quitar perfil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
                         </div>
 
-                        <div class="col-9 col-md-2">
-                            <label class="form-label d-md-none text-muted fw-semibold mb-1" style="font-size: 0.72rem;">Estado</label>
-                            <select name="profile_activo[]" class="form-select form-select-sm">
-                                <option value="1" <?= ((int) ($up['activo'] ?? 1) === 1) ? 'selected' : '' ?>>Activo</option>
-                                <option value="0" <?= ((int) ($up['activo'] ?? 1) !== 1) ? 'selected' : '' ?>>Inactivo</option>
-                            </select>
-                        </div>
+                        <div class="hm-profile-card-body">
+                            <div>
+                                <label class="form-label hm-profile-field-label">Rol *</label>
+                                <select name="profile_rol[]" class="form-select form-select-sm js-profile-role" required>
+                                    <option value="">Selecciona un rol...</option>
+                                    <?php foreach (($roles ?? []) as $rol): ?>
+                                        <option value="<?= (int) $rol['id'] ?>"
+                                                data-scope="<?= htmlspecialchars(strtoupper((string) ($rol['ambito'] ?? 'IGLESIA')), ENT_QUOTES, 'UTF-8') ?>"
+                                                <?= ((int) ($up['id_rol'] ?? 0) === (int) $rol['id']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) $rol['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
 
-                        <div class="col-3 col-md-1 d-flex flex-column align-items-end justify-content-end">
-                            <span class="form-label d-md-none mb-1" style="font-size: 0.72rem; visibility: hidden;">&nbsp;</span>
-                            <button type="button" class="hm-back-btn hm-back-btn-danger js-remove-profile-row" title="Quitar perfil" aria-label="Quitar perfil">
-                                <i class="bi bi-trash"></i>
-                            </button>
+                            <div>
+                                <label class="form-label hm-profile-field-label js-profile-church-label">Iglesia *</label>
+                                <select name="profile_iglesia[]" class="form-select form-select-sm js-profile-church">
+                                    <option value="">Selecciona una iglesia...</option>
+                                    <?php foreach (($churches ?? []) as $ch): ?>
+                                        <option value="<?= (int) $ch['id'] ?>"
+                                                <?= ((int) ($up['id_iglesia'] ?? 0) === (int) $ch['id']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="hm-profile-scope-banner d-none js-profile-global-badge">
+                                    <i class="bi bi-globe2 text-primary flex-shrink-0"></i>
+                                    <span>Acceso global a todas las iglesias del sistema.</span>
+                                </div>
+                                <input type="hidden" class="js-profile-church-global" value="" disabled>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -282,7 +294,7 @@ if (empty($myProfiles)) {
 <!-- Tarjeta 4: Datos de la Iglesia -->
 <div class="card mt-4">
     <div class="card-header fw-semibold">
-        <i class="bi bi-building me-2 text-primary"></i>Iglesia · Información del Sistema
+        <i class="bi bi-buildings me-2 text-primary"></i>Iglesia · Información del Sistema
     </div>
     <div class="table-responsive hm-table-scroll">
         <table class="table align-middle mb-0 hm-list-table">
@@ -317,33 +329,28 @@ if (empty($myProfiles)) {
 </div>
 <?php endif; ?>
 
-<!-- Modal Historial de Cambios del Usuario -->
-<div class="modal fade" id="myChangesModal" tabindex="-1" aria-labelledby="myChangesModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title h6 fw-bold" id="myChangesModalLabel">
-                    <i class="bi bi-clock-history me-2 text-primary"></i>Mis cambios realizados
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body">
-                <div id="myChangesStatus" class="small text-muted mb-2<?= empty($userChanges) ? ' d-none' : '' ?>">
-                    <?php if (!empty($userChanges)): ?>
-                        <?= count($userChanges) ?> <?= count($userChanges) === 1 ? 'cambio registrado' : 'cambios registrados' ?> (ordenados por fecha descendente).
-                    <?php endif; ?>
-                </div>
-                <div id="myChangesList" class="list-group list-group-flush small border rounded-3"></div>
-                <div id="myChangesPaginationWrap" class="d-none d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3">
-                    <span id="myChangesPaginationInfo" class="small text-muted"></span>
-                    <nav aria-label="Paginación de mis cambios">
-                        <ul id="myChangesPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
-                    </nav>
-                </div>
-            </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-            </div>
+<!-- Offcanvas Historial de Cambios del Usuario -->
+<div class="offcanvas offcanvas-end hm-offcanvas-wide hm-offcanvas-fill" tabindex="-1" id="myChangesModal" aria-labelledby="myChangesModalLabel">
+    <div class="offcanvas-header justify-content-start gap-2">
+        <button type="button" class="hm-back-btn flex-shrink-0" data-bs-dismiss="offcanvas" title="Volver" aria-label="Volver">
+            <i class="bi bi-arrow-left"></i>
+        </button>
+        <h5 class="offcanvas-title h6 fw-bold mb-0 text-truncate" id="myChangesModalLabel">
+            <i class="bi bi-clock-history me-2 text-primary"></i>Mis cambios realizados
+        </h5>
+    </div>
+    <div class="offcanvas-body">
+        <div id="myChangesStatus" class="small text-muted mb-2 flex-shrink-0<?= empty($userChanges) ? ' d-none' : '' ?>">
+            <?php if (!empty($userChanges)): ?>
+                <?= count($userChanges) ?> <?= count($userChanges) === 1 ? 'cambio registrado' : 'cambios registrados' ?> (ordenados por fecha descendente).
+            <?php endif; ?>
+        </div>
+        <div id="myChangesList" class="list-group list-group-flush small border rounded-3 hm-offcanvas-scroll"></div>
+        <div id="myChangesPaginationWrap" class="d-none d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 pt-3 flex-shrink-0">
+            <span id="myChangesPaginationInfo" class="small text-muted"></span>
+            <nav aria-label="Paginación de mis cambios">
+                <ul id="myChangesPagination" class="pagination pagination-sm flex-wrap justify-content-center mb-0"></ul>
+            </nav>
         </div>
     </div>
 </div>
@@ -353,7 +360,7 @@ if (empty($myProfiles)) {
     const BASE_URL       = <?= json_encode($baseUrl, $jsonFlags) ?>;
     const IS_SUPER_ADMIN = <?= json_encode(!empty($isSuperAdmin), $jsonFlags) ?>;
     const allChanges     = <?= json_encode($userChanges, $jsonFlags) ?>;
-    const PAGE_SIZE  = 10;
+    const PAGE_SIZE  = 20;
     const modalEl    = document.getElementById('myChangesModal');
     const listEl     = document.getElementById('myChangesList');
     const pagWrapEl  = document.getElementById('myChangesPaginationWrap');
@@ -463,36 +470,63 @@ if (empty($myProfiles)) {
         renderPagination(total);
     }
 
-    modalEl?.addEventListener('show.bs.modal', () => renderChangesPage(1));
+    modalEl?.addEventListener('show.bs.offcanvas', () => renderChangesPage(1));
     renderChangesPage(1);
 
-    // Gestión dinámica de filas de perfiles (Super Administrador)
+    // Gestión dinámica de tarjetas de perfiles (Super Administrador)
     const profilesContainer = document.getElementById('myProfilesRowsContainer');
     const addProfileBtn     = document.getElementById('btnAddMyProfileRow');
+    const countBadge        = document.getElementById('myProfilesCountBadge');
+    let switchSeq           = 100;
 
-    function syncProfileRow(row) {
-        const roleSelect   = row.querySelector('.js-profile-role');
-        const churchSelect = row.querySelector('.js-profile-church');
-        const globalBadge  = row.querySelector('.js-profile-global-badge');
-        if (!roleSelect || !churchSelect) return;
+    function syncProfileActive(card) {
+        const toggle = card.querySelector('.js-profile-active-toggle');
+        const label  = card.querySelector('.js-profile-active-label');
+        const hidden = card.querySelector('.js-profile-active-val');
+        if (!toggle || !hidden) return;
+        const isActive = Boolean(toggle.checked);
+        hidden.value = isActive ? '1' : '0';
+        if (label) label.textContent = isActive ? 'Activo' : 'Inactivo';
+        card.classList.toggle('is-inactive', !isActive);
+    }
+
+    function syncProfileCard(card) {
+        const roleSelect   = card.querySelector('.js-profile-role');
+        const churchSelect = card.querySelector('.js-profile-church');
+        const churchLabel  = card.querySelector('.js-profile-church-label');
+        const globalBadge  = card.querySelector('.js-profile-global-badge');
+        const scopePill    = card.querySelector('.js-profile-scope-pill');
+        if (!roleSelect) return;
 
         const selectedOpt = roleSelect.options[roleSelect.selectedIndex];
         const scope       = (selectedOpt?.dataset?.scope || 'IGLESIA').toUpperCase();
         const isNoChurch  = scope === 'GLOBAL' || scope === 'PERSONAL';
 
+        if (scopePill) {
+            scopePill.dataset.scope = scope;
+            if (scope === 'GLOBAL') {
+                scopePill.innerHTML = '<i class="bi bi-shield-lock-fill"></i><span class="js-profile-scope-text">Global</span>';
+            } else if (scope === 'PERSONAL') {
+                scopePill.innerHTML = '<i class="bi bi-person-fill"></i><span class="js-profile-scope-text">Personal</span>';
+            } else {
+                scopePill.innerHTML = '<i class="bi bi-buildings"></i><span class="js-profile-scope-text">Iglesia</span>';
+            }
+        }
+
+        if (!churchSelect) return;
         if (isNoChurch) {
             churchSelect.value    = '';
             churchSelect.disabled = true;
             churchSelect.required = false;
             churchSelect.classList.add('d-none');
+            if (churchLabel) churchLabel.textContent = 'Ámbito';
             if (globalBadge) {
                 globalBadge.innerHTML = scope === 'PERSONAL'
-                    ? '<i class="bi bi-person-fill text-success flex-shrink-0"></i><span class="text-truncate">Espacio personal (Sin iglesia)</span>'
-                    : '<i class="bi bi-globe2 text-primary flex-shrink-0"></i><span class="text-truncate">Todas las iglesias (Global)</span>';
+                    ? '<i class="bi bi-person-fill text-success flex-shrink-0"></i><span>Espacio personal independiente (sin iglesia).</span>'
+                    : '<i class="bi bi-globe2 text-primary flex-shrink-0"></i><span>Acceso global a todas las iglesias del sistema.</span>';
                 globalBadge.classList.remove('d-none');
-                globalBadge.classList.add('d-flex');
             }
-            const hidden = row.querySelector('.js-profile-church-global');
+            const hidden = card.querySelector('.js-profile-church-global');
             if (hidden) {
                 hidden.name     = 'profile_iglesia[]';
                 hidden.disabled = false;
@@ -501,11 +535,11 @@ if (empty($myProfiles)) {
             churchSelect.disabled = false;
             churchSelect.required = true;
             churchSelect.classList.remove('d-none');
+            if (churchLabel) churchLabel.textContent = 'Iglesia *';
             if (globalBadge) {
                 globalBadge.classList.add('d-none');
-                globalBadge.classList.remove('d-flex');
             }
-            const hidden = row.querySelector('.js-profile-church-global');
+            const hidden = card.querySelector('.js-profile-church-global');
             if (hidden) {
                 hidden.removeAttribute('name');
                 hidden.disabled = true;
@@ -513,43 +547,56 @@ if (empty($myProfiles)) {
         }
     }
 
-    function updateRemoveButtons() {
+    function refreshProfileCardsMeta() {
         if (!profilesContainer) return;
-        const rows = profilesContainer.querySelectorAll('.hm-profile-row');
-        rows.forEach(row => {
-            const rm = row.querySelector('.js-remove-profile-row');
-            if (rm) rm.disabled = rows.length <= 1;
+        const cols = profilesContainer.querySelectorAll('.js-profile-col');
+        cols.forEach((col, index) => {
+            const idxEl = col.querySelector('.js-profile-index');
+            if (idxEl) idxEl.textContent = `Perfil #${index + 1}`;
+            const rm = col.querySelector('.js-remove-profile-row');
+            if (rm) rm.disabled = cols.length <= 1;
         });
+        if (countBadge) countBadge.textContent = String(cols.length);
     }
 
-    function bindProfileRow(row) {
-        row.querySelector('.js-profile-role')?.addEventListener('change', () => syncProfileRow(row));
-        row.querySelector('.js-remove-profile-row')?.addEventListener('click', () => {
-            if (profilesContainer.querySelectorAll('.hm-profile-row').length > 1) {
-                row.remove();
-                updateRemoveButtons();
+    function bindProfileCol(col) {
+        const card = col.querySelector('.hm-profile-card');
+        if (!card) return;
+        card.querySelector('.js-profile-role')?.addEventListener('change', () => syncProfileCard(card));
+        card.querySelector('.js-profile-active-toggle')?.addEventListener('change', () => syncProfileActive(card));
+        card.querySelector('.js-remove-profile-row')?.addEventListener('click', () => {
+            if (profilesContainer.querySelectorAll('.js-profile-col').length > 1) {
+                col.remove();
+                refreshProfileCardsMeta();
             }
         });
-        syncProfileRow(row);
+        syncProfileCard(card);
+        syncProfileActive(card);
     }
 
     if (profilesContainer) {
-        profilesContainer.querySelectorAll('.hm-profile-row').forEach(bindProfileRow);
-        updateRemoveButtons();
+        profilesContainer.querySelectorAll('.js-profile-col').forEach(bindProfileCol);
+        refreshProfileCardsMeta();
 
         addProfileBtn?.addEventListener('click', () => {
-            const firstRow = profilesContainer.querySelector('.hm-profile-row');
-            if (!firstRow) return;
-            const clone     = firstRow.cloneNode(true);
+            const firstCol = profilesContainer.querySelector('.js-profile-col');
+            if (!firstCol) return;
+            const clone     = firstCol.cloneNode(true);
             const roleSel   = clone.querySelector('.js-profile-role');
             if (roleSel) roleSel.selectedIndex = 0;
             const churchSel = clone.querySelector('.js-profile-church');
             if (churchSel) churchSel.selectedIndex = 0;
-            const actSel    = clone.querySelector('select[name="profile_activo[]"]');
-            if (actSel) actSel.value = '1';
+            const toggle    = clone.querySelector('.js-profile-active-toggle');
+            const label     = clone.querySelector('.js-profile-active-label');
+            const newId     = `myProfileActiveSwitch_${++switchSeq}`;
+            if (toggle) {
+                toggle.checked = true;
+                toggle.id = newId;
+            }
+            if (label) label.setAttribute('for', newId);
             profilesContainer.appendChild(clone);
-            bindProfileRow(clone);
-            updateRemoveButtons();
+            bindProfileCol(clone);
+            refreshProfileCardsMeta();
         });
     }
 

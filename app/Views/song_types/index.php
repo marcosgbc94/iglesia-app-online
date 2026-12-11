@@ -20,7 +20,7 @@ ob_start();
 <div class="row g-4">
     <div class="col-lg-4">
         <form action="<?= htmlspecialchars($baseUrl . '/song-types/store', ENT_QUOTES, 'UTF-8') ?>" method="POST"
-              class="card shadow-sm border-0"
+              class="card"
               data-confirm="¿Registrar este nuevo tipo de canción?"
               data-confirm-title="Guardar tipo"
               data-confirm-ok="Guardar"
@@ -49,16 +49,25 @@ ob_start();
     </div>
 
     <div class="col-lg-8">
-        <div class="card shadow-sm border-0">
+        <div class="card">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <span>Tipos registrados</span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary"><?= count($types ?? []) ?></span>
+                    <span class="badge hm-badge-count" id="typeCatalogCount"><?= count($types ?? []) ?></span>
+                </div>
+                <div class="hm-header-filters">
+                    <div class="hm-pill-search hm-filter-search has-kbd-hint">
+                        <i class="bi bi-search hm-pill-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="typeCatalogSearch" class="form-control form-control-sm" placeholder="Buscar tipo..." data-shortcut-search="true" data-shortcut-action="songs.focus_search" data-shortcut-label="Buscar tipo" aria-label="Buscar tipo">
+                        <button type="button" class="hm-search-kbd-hint d-none d-lg-inline-flex" tabindex="-1" aria-hidden="true" title="Enfocar buscador">
+                            <kbd data-shortcut-badge="songs.focus_search"></kbd>
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="table-responsive hm-table-scroll">
                 <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-sm">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th>Nombre</th>
                             <th class="text-center d-none d-md-table-cell">Canciones</th>
@@ -73,16 +82,16 @@ ob_start();
                             </tr>
                         <?php else: ?>
                             <?php foreach ($types as $t): ?>
-                                <tr>
+                                <tr class="type-catalog-row">
                                     <td class="fw-semibold"><?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-center text-nowrap d-none d-md-table-cell">
-                                        <span class="badge bg-light text-dark border"><?= (int) $t['total_canciones'] ?></span>
+                                        <span class="badge hm-badge-count"><?= (int) $t['total_canciones'] ?></span>
                                     </td>
                                     <td class="text-nowrap">
                                         <?php if ((int) $t['activo'] === 1): ?>
-                                            <span class="badge bg-success">Activo</span>
+                                            <span class="badge hm-badge-status hm-badge-active">Activo</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">Inactivo</span>
+                                            <span class="badge hm-badge-status hm-badge-inactive">Inactivo</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end text-nowrap">
@@ -113,6 +122,9 @@ ob_start();
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="typeCatalogNoMatch" class="d-none">
+                                <td colspan="4" class="text-center text-muted py-4">No se encontraron tipos con ese criterio.</td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
@@ -145,7 +157,7 @@ ob_start();
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
             </div>
         </form>
@@ -164,6 +176,29 @@ document.querySelectorAll('.btn-edit-type').forEach(btn => {
         document.getElementById('edit_type_activo').checked = activo;
     });
 });
+
+(function () {
+    const searchInput = document.getElementById('typeCatalogSearch');
+    const countBadge  = document.getElementById('typeCatalogCount');
+    const noMatchRow  = document.getElementById('typeCatalogNoMatch');
+    if (!searchInput) return;
+
+    const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const rows = Array.from(document.querySelectorAll('tr.type-catalog-row'));
+
+    searchInput.addEventListener('input', () => {
+        const q = normalize(searchInput.value.trim());
+        let visible = 0;
+        rows.forEach((tr) => {
+            const name = normalize(tr.querySelector('td')?.textContent || '');
+            const show = !q || name.includes(q);
+            tr.classList.toggle('d-none', !show);
+            if (show) visible++;
+        });
+        if (countBadge) countBadge.textContent = String(visible);
+        if (noMatchRow) noMatchRow.classList.toggle('d-none', visible > 0);
+    });
+})();
 </script>
 
 <?php

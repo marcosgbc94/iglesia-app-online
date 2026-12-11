@@ -105,12 +105,15 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.id_idioma,
+                    COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
                     GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
                     GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
                     GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
                 LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
@@ -171,12 +174,15 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.id_idioma,
+                    COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
                     GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
                     GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
                     GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
                 LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
@@ -251,12 +257,15 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.id_idioma,
+                    COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
                     GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS autores,
                     GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ", ") AS tags,
                     GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, "::", COALESCE(NULLIF(tg.color, ""), "primary")) ORDER BY tg.nombre SEPARATOR "||") AS tags_meta
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
                 LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
@@ -306,6 +315,7 @@ final class SongRepository
         $sql = "SELECT c.*,
                        ig.nombre AS iglesia_nombre,
                        tc.nombre AS tipo_nombre,
+                       COALESCE(idm.nombre, 'Español') AS idioma_nombre,
                        t.nombre AS tono,
                        u_cre.usuario AS creado_por_usuario,
                        TRIM(CONCAT_WS(' ', u_cre.nombres, u_cre.paterno)) AS creado_por_nombre,
@@ -313,6 +323,7 @@ final class SongRepository
                        TRIM(CONCAT_WS(' ', u_mod.nombres, u_mod.paterno)) AS modificado_por_nombre
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
                 LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre
@@ -502,19 +513,21 @@ final class SongRepository
 
         try {
             $sql = 'INSERT INTO cancion (
-                        id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
+                        uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
                         obs, contenido, version, fecha_cre, usuario_cre,
                         activo, vigencia, editable, eliminable, borrador, visible
                     ) VALUES (
-                        :id_iglesia, :id_tipo_cancion, :id_tono, :codigo, :titulo, :pagina, :numero,
+                        :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :contenido, 1, CURDATE(), :usuario_cre,
                         1, 1, :editable, :eliminable, :borrador, :visible
                     )';
 
             $stmt = $this->db->prepare($sql);
             $stmt->execute([
+                'uuid'            => !empty($data['uuid']) && \App\Core\Uuid::isValid((string) $data['uuid']) ? strtolower((string) $data['uuid']) : \App\Core\Uuid::v4(),
                 'id_iglesia'      => ($data['id_iglesia'] !== null && (int) $data['id_iglesia'] > 0) ? (int) $data['id_iglesia'] : null,
                 'id_tipo_cancion' => $data['id_tipo_cancion'],
+                'id_idioma'       => !empty($data['id_idioma']) ? (int) $data['id_idioma'] : null,
                 'id_tono'         => $data['id_tono'],
                 'codigo'          => $data['codigo'],
                 'titulo'          => $data['titulo'],
@@ -550,6 +563,7 @@ final class SongRepository
         try {
             $sql = 'UPDATE cancion
                     SET id_tipo_cancion = :id_tipo_cancion,
+                        id_idioma       = :id_idioma,
                         id_tono         = :id_tono,
                         codigo          = :codigo,
                         titulo          = :titulo,
@@ -569,6 +583,7 @@ final class SongRepository
             $stmt = $this->db->prepare($sql);
             $stmt->execute([
                 'id_tipo_cancion' => $data['id_tipo_cancion'],
+                'id_idioma'       => !empty($data['id_idioma']) ? (int) $data['id_idioma'] : null,
                 'id_tono'         => $data['id_tono'],
                 'codigo'          => $data['codigo'],
                 'titulo'          => $data['titulo'],
@@ -862,10 +877,13 @@ final class SongRepository
                        c.titulo,
                        t.nombre AS tono,
                        tc.nombre AS tipo_nombre,
+                       c.id_idioma,
+                       COALESCE(idm.nombre, 'Español') AS idioma_nombre,
                        GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ', ') AS autores,
                        GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR '||') AS tags_list
                 FROM cancion c
                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
                 LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
                 LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
                 LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
@@ -922,9 +940,9 @@ final class SongRepository
 
         $stmtInsert = $this->db->prepare(
             'INSERT INTO cancion_mix (
-                id_cancion_mix, id_cancion, titulo_custom, contenido_custom, orden, fecha_cre, usuario_cre, activo, vigencia
+                uuid, id_cancion_mix, id_cancion, titulo_custom, contenido_custom, orden, fecha_cre, usuario_cre, activo, vigencia
             ) VALUES (
-                :id_cancion_mix, :id_cancion, :titulo_custom, :contenido_custom, :orden, CURDATE(), :usuario_cre, 1, 1
+                :uuid, :id_cancion_mix, :id_cancion, :titulo_custom, :contenido_custom, :orden, CURDATE(), :usuario_cre, 1, 1
             )'
         );
 
@@ -948,6 +966,7 @@ final class SongRepository
             }
 
             $stmtInsert->execute([
+                'uuid'             => \App\Core\Uuid::v4(),
                 'id_cancion_mix'   => $mixSongId,
                 'id_cancion'       => $childId,
                 'titulo_custom'    => $tituloCustom,
@@ -1019,19 +1038,21 @@ final class SongRepository
 
         try {
             $sql = 'INSERT INTO cancion (
-                        id_iglesia, id_tipo_cancion, id_tono, codigo, titulo, pagina, numero,
+                        uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
                         obs, contenido, version, vistas, fecha_cre, usuario_cre,
                         activo, vigencia, editable, eliminable, borrador, visible
                     ) VALUES (
-                        :id_iglesia, :id_tipo_cancion, :id_tono, :codigo, :titulo, :pagina, :numero,
+                        :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :contenido, 1, 0, CURDATE(), :usuario_cre,
                         1, 1, :editable, :eliminable, :borrador, :visible
                     )';
 
             $stmt = $this->db->prepare($sql);
             $stmt->execute([
+                'uuid'            => \App\Core\Uuid::v4(),
                 'id_iglesia'      => $resolvedChurchId,
                 'id_tipo_cancion' => (int) $song['id_tipo_cancion'],
+                'id_idioma'       => !empty($song['id_idioma']) ? (int) $song['id_idioma'] : null,
                 'id_tono'         => !empty($song['id_tono']) ? (int) $song['id_tono'] : null,
                 'codigo'          => $targetCode,
                 'titulo'          => (string) $song['titulo'],
@@ -1124,10 +1145,11 @@ final class SongRepository
         }
 
         $ins = $this->db->prepare(
-            'INSERT INTO autor (id_iglesia, nombre, obs, fecha_cre, usuario_cre, activo, vigencia)
-             VALUES (:id_iglesia, :nombre, :obs, CURDATE(), :usuario_cre, 1, 1)'
+            'INSERT INTO autor (uuid, id_iglesia, nombre, obs, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:uuid, :id_iglesia, :nombre, :obs, CURDATE(), :usuario_cre, 1, 1)'
         );
         $ins->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_iglesia'  => ($churchId !== null && $churchId > 0) ? $churchId : null,
             'nombre'      => mb_substr($name, 0, 200, 'UTF-8'),
             'obs'         => $obs !== null ? mb_substr($obs, 0, 200, 'UTF-8') : null,
@@ -1163,10 +1185,11 @@ final class SongRepository
         }
 
         $ins = $this->db->prepare(
-            'INSERT INTO tag (id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
-             VALUES (:id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, 1, 1)'
+            'INSERT INTO tag (uuid, id_iglesia, nombre, color, fecha_cre, usuario_cre, activo, vigencia)
+             VALUES (:uuid, :id_iglesia, :nombre, :color, CURDATE(), :usuario_cre, 1, 1)'
         );
         $ins->execute([
+            'uuid'        => \App\Core\Uuid::v4(),
             'id_iglesia'  => ($churchId !== null && $churchId > 0) ? $churchId : null,
             'nombre'      => mb_substr($name, 0, 64, 'UTF-8'),
             'color'       => TagRepository::normalizeColor($color),

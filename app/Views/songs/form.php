@@ -12,7 +12,8 @@ $isOwner          = $isEdit && $currentUserId !== null && (int) ($song['usuario_
 $isDraft          = $isEdit && (int) ($song['borrador'] ?? 0) === 1;
 $canToggleVisible = !$isEdit || $isAdmin || $isOwner;
 $canDelete        = $isEdit && $canEditRole && ($isAdmin || $isOwner || (int) ($song['eliminable'] ?? 0) === 1);
-$currentToneId   = (int) ($song['id_tono'] ?? 0);
+$currentToneId     = (int) ($song['id_tono'] ?? 0);
+$currentLanguageId = (int) ($song['id_idioma'] ?? ($defaultLanguageId ?? 0));
 $maxChars        = (int) ($maxCharsPerLine ?? 45);
 $projectorConfig = $projectorConfig ?? [
     'bg_color'     => '#0f172a',
@@ -285,7 +286,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                 </div>
                 <div class="card-body d-flex flex-column">
                     <!-- Controles para agregar alabanza existente o nueva -->
-                    <div class="border rounded-3 p-3 bg-light bg-opacity-50 mb-3">
+                    <div class="hm-surface-box mb-3">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <label for="mixSongSearch" class="form-label small fw-semibold mb-0">Agregar alabanza existente</label>
                             <button type="button" id="btnAddCustomMixSong" class="btn btn-outline-primary btn-sm text-nowrap">
@@ -305,7 +306,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <option value="type">Tipo</option>
                                         <option value="content">Contenido</option>
                                     </select>
-                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <span class="input-group-text"><i class="bi bi-search"></i></span>
                                     <input type="search" id="mixSongSearch" class="form-control" placeholder="Buscar por código, título, tono, autor, tópico o tipo..." autocomplete="off" aria-label="Buscar alabanza existente">
                                     <select id="mixSongSearchValueSelect" class="form-select d-none" aria-label="Filtrar por opción"></select>
                                 </div>
@@ -377,7 +378,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
-                        <div class="col-sm-4 col-lg-2">
+                        <div class="col-6 col-sm-4 col-lg-2">
                             <label for="id_tono" class="form-label small fw-semibold">Tono</label>
                             <select class="form-select" id="id_tono" name="id_tono">
                                 <option value="">Sin especificar</option>
@@ -385,6 +386,23 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                     <option value="<?= (int) $t['id'] ?>"
                                         <?= $currentToneId === (int) $t['id'] ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($t['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-6 col-sm-4 col-lg-2">
+                            <label for="id_idioma" class="form-label small fw-semibold">Idioma *</label>
+                            <select class="form-select" id="id_idioma" name="id_idioma" required>
+                                <?php foreach ($languages ?? [] as $lang): ?>
+                                    <?php
+                                    $langId    = (int) ($lang['id'] ?? 0);
+                                    $langName  = (string) ($lang['nombre'] ?? '');
+                                    $isSelectedLang = $currentLanguageId > 0
+                                        ? ($currentLanguageId === $langId)
+                                        : (mb_strtolower(trim($langName), 'UTF-8') === 'español');
+                                    ?>
+                                    <option value="<?= $langId ?>" <?= $isSelectedLang ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($langName, ENT_QUOTES, 'UTF-8') ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -411,7 +429,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                    min="0" step="1" inputmode="numeric"
                                    value="<?= htmlspecialchars((string) ($song['numero'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         </div>
-                        <div class="col-lg-6">
+                        <div class="col-lg-4">
                             <label for="obs" class="form-label small fw-semibold">Observaciones</label>
                             <input type="text" class="form-control" id="obs" name="obs" maxlength="200"
                                    value="<?= htmlspecialchars($song['obs'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -496,7 +514,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                     <div id="selectedAuthorChips" class="hm-author-chips mb-2"></div>
 
                     <div class="input-group input-group-sm mb-3">
-                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
                         <input type="text" id="authorSearch" class="form-control" placeholder="Buscar autor o intérprete...">
                     </div>
 
@@ -546,7 +564,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                     <div id="selectedTagChips" class="hm-author-chips mb-2"></div>
 
                     <div class="input-group input-group-sm mb-3">
-                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
                         <input type="text" id="tagSearch" class="form-control" placeholder="Buscar tópico (ej: infantil, piedad)...">
                     </div>
 
