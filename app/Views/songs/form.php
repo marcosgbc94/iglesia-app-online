@@ -437,18 +437,19 @@ $draftOwnerLabel = $draftOwnerName !== ''
                     <div class="row g-3 mt-1">
                         <div class="col-12">
                             <label for="video_url" class="form-label small fw-semibold">
-                                <i class="bi bi-play-btn me-1 text-primary"></i>Video (URL o ruta local)
+                                <i class="bi bi-play-btn me-1 text-primary"></i>Video o audio (URL o ruta local)
                                 <span class="text-muted fw-normal">(opcional)</span>
                             </label>
                             <input type="text" class="form-control" id="video_url" name="video_url" maxlength="500"
-                                   placeholder="https://www.youtube.com/watch?v=... o enlace/ruta de video (.mp4, .webm)"
+                                   placeholder="https://www.youtube.com/watch?v=... o enlace/ruta (.mp4, .webm, .mp3)"
                                    value="<?= htmlspecialchars((string) ($song['video_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                             <div class="form-text small">
-                                Solo se guarda el enlace o ruta (no se sube el archivo al servidor). Compatible con YouTube, Vimeo, enlaces directos (.mp4/.webm) o ruta local del equipo.
+                                Solo se guarda el enlace o ruta (no se sube el archivo al servidor). Compatible con YouTube, Vimeo, enlaces directos (.mp4/.webm/.mp3) o ruta local del equipo.
                             </div>
                         </div>
                     </div>
 
+                    <?php if (\App\Services\SongAudioService::isEnabled()): ?>
                     <?php
                     $existingAudioPath = trim((string) ($song['audio_path'] ?? ''));
                     $existingAudioUrl  = \App\Services\SongAudioService::resolvePublicUrl($existingAudioPath, $baseUrl);
@@ -527,6 +528,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <?php if ($canToggleVisible): ?>
                         <div class="row g-3 mt-1">

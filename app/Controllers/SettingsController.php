@@ -182,6 +182,7 @@ final class SettingsController extends Controller
             'audioSongs'            => $audioSongs,
             'audioUsage'            => $audioUsage,
             'audioScopeMode'        => $audioScopeMode,
+            'audioSystemEnabled'    => SongAudioService::isEnabled(),
             'users'                 => $users,
             'bibles'                => $bibleService->listBibles(),
             'adminBibles'           => $isSuperAdmin ? $bibleService->listBiblesForAdmin() : [],
@@ -263,6 +264,11 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El máximo de lecturas de Biblia consecutivas debe estar entre 1 y 50.';
                 $this->redirect($redirectUrl);
             }
+        } elseif ($clave === 'AUDIO_SISTEMA_ACTIVO') {
+            if (!in_array($valor, ['0', '1'], true)) {
+                $_SESSION['flash_error'] = 'El estado del sistema de audios debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
         } elseif ($clave === 'AUDIO_MAX_MB') {
             if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 100) {
                 $_SESSION['flash_error'] = 'El tamaño máximo por archivo de audio debe estar entre 1 y 100 MB.';
@@ -301,7 +307,7 @@ final class SettingsController extends Controller
             }
         }
 
-        $isGlobalInfraParam = ($clave === 'HOSTING_CUOTA_MB');
+        $isGlobalInfraParam = in_array($clave, ['HOSTING_CUOTA_MB', 'AUDIO_SISTEMA_ACTIVO'], true);
         $applyAll = $isGlobalInfraParam || (Auth::isSuperAdmin()
             && $scopeChurchId === null
             && !$isSuperPersonalScope
@@ -561,6 +567,10 @@ final class SettingsController extends Controller
         Auth::requireRole(['Administrador']);
 
         $isSuperAdmin   = Auth::isSuperAdmin();
+        if (!SongAudioService::isEnabled() && !$isSuperAdmin) {
+            $_SESSION['flash_error'] = 'El sistema de audios está desactivado por el Super Administrador.';
+            $this->redirect('/configuraciones');
+        }
         $activeChurchId = Auth::activeChurchId();
         $isPersonalView = Auth::isSuperPersonalScope();
         $redirectUrl    = '/configuraciones#hmSongAudiosCard';

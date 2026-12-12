@@ -201,6 +201,9 @@ final class SongService
 
         $hasAudio = is_array($audioFile) && ((int) ($audioFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
         if ($hasAudio) {
+            if (!SongAudioService::isEnabled()) {
+                throw new RuntimeException('El sistema de audios está desactivado por el Super Administrador.');
+            }
             SongAudioService::validateUpload($audioFile, $churchId, $personalOwnerId, null, Auth::isSuperAdmin());
         }
 
@@ -244,6 +247,9 @@ final class SongService
         $prevAudio   = trim((string) ($existing['audio_path'] ?? '')) ?: null;
 
         if ($hasAudio) {
+            if (!SongAudioService::isEnabled()) {
+                throw new RuntimeException('El sistema de audios está desactivado por el Super Administrador.');
+            }
             SongAudioService::validateUpload($audioFile, $churchId, $personalOwnerId, $prevAudio, Auth::isSuperAdmin());
         }
 

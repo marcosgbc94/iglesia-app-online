@@ -101,6 +101,7 @@ ob_start();
                         'MAX_CARACTERES_LINEA'       => 'Máximo de caracteres por línea',
                         'BIBLIA_FONT_SIZE'           => 'Tamaño de fuente',
                         'BIBLIA_MAX_LECTURAS'        => 'Máximo de lecturas simultáneas',
+                        'AUDIO_SISTEMA_ACTIVO'       => 'Sistema de audios de canciones',
                         'AUDIO_MAX_MB'               => 'Tamaño máximo por audio',
                         'AUDIO_CUOTA_MB'             => 'Cuota total de audios',
                         'AUDIO_CUOTA_ARCHIVOS'       => 'Máximo de archivos de audio',
@@ -174,8 +175,9 @@ ob_start();
                                         'HOSTING_CUOTA_MB'     => ['min' => 0, 'max' => 10485760, 'unit' => 'MB'],
                                         default                => null,
                                     };
-                                    $isNumeric     = $numericMeta !== null;
-                                    $isScreensaver = $clave === 'PROYECTOR_SALVAPANTALLAS';
+                                    $isNumeric       = $numericMeta !== null;
+                                    $isScreensaver   = $clave === 'PROYECTOR_SALVAPANTALLAS';
+                                    $isBooleanToggle = $clave === 'AUDIO_SISTEMA_ACTIVO';
                                     $unitSuffix    = $numericMeta['unit'] ?? '';
                                     ?>
                                     <div class="hm-param-row" id="hmParamRow_<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
@@ -229,6 +231,11 @@ ob_start();
                                                                 <span class="hm-param-num-unit"><?= $unitSuffix ?></span>
                                                             <?php endif; ?>
                                                         </div>
+                                                    <?php elseif ($isBooleanToggle): ?>
+                                                        <select name="valor" class="form-select form-select-sm hm-param-select hm-param-value-input" required>
+                                                            <option value="1" <?= $valor === '1' ? 'selected' : '' ?>>Activado</option>
+                                                            <option value="0" <?= $valor === '0' ? 'selected' : '' ?>>Desactivado</option>
+                                                        </select>
                                                     <?php elseif ($isScreensaver && !empty($screensaverOptions)): ?>
                                                         <?php $knownValues = array_column($screensaverOptions, 'value'); ?>
                                                         <select name="valor" class="form-select form-select-sm hm-param-select hm-param-value-input" required>
@@ -1677,12 +1684,17 @@ foreach ($audioSongsList as $asItem) {
     $totalAudioBytes += (int) ($asItem['audio_size'] ?? 0);
 }
 $showAudioScopeCol = in_array($audioMode, ['global', 'all_personal'], true);
+$isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
 ?>
+<?php if ($isAudioSystemOn || !empty($isSuperAdmin)): ?>
 <div class="card mt-4" id="hmSongAudiosCard">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-volume-up me-2 text-primary"></i>Audios de Canciones</span>
             <span class="badge hm-badge-count"><?= count($audioSongsList) ?></span>
+            <?php if (!$isAudioSystemOn): ?>
+                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Desactivado</span>
+            <?php endif; ?>
             <?php if ($audioMode === 'global'): ?>
                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">
                     <i class="bi bi-globe2 me-1"></i>Todos los espacios
@@ -1753,9 +1765,15 @@ $showAudioScopeCol = in_array($audioMode, ['global', 'all_personal'], true);
                 $selectedAudioScopeVal === 'personal' ? 1 : null
             );
         ?>
-        <p class="small text-muted mb-2">
-            Los audios se suben o reemplazan desde el formulario de edición de cada canción (máx. <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes($audioCardMaxBytes), ENT_QUOTES, 'UTF-8') ?> c/u). Desde aquí puedes revisar el espacio ocupado y eliminar audios para liberar cuota.
-        </p>
+        <?php if (!$isAudioSystemOn): ?>
+            <p class="small text-danger mb-2">
+                <i class="bi bi-slash-circle me-1"></i>El sistema de audios está desactivado para todos los usuarios. Como Super Administrador puedes revisar o eliminar los archivos existentes desde aquí.
+            </p>
+        <?php else: ?>
+            <p class="small text-muted mb-2">
+                Los audios se suben o reemplazan desde el formulario de edición de cada canción (máx. <?= htmlspecialchars(\App\Services\SongAudioService::formatBytes($audioCardMaxBytes), ENT_QUOTES, 'UTF-8') ?> c/u). Desde aquí puedes revisar el espacio ocupado y eliminar audios para liberar cuota.
+            </p>
+        <?php endif; ?>
     </div>
     <div class="table-responsive hm-table-scroll">
         <table class="table table-hover align-middle mb-0 hm-list-table hm-list-table-md">
@@ -1870,6 +1888,7 @@ $showAudioScopeCol = in_array($audioMode, ['global', 'all_personal'], true);
         </table>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Sección de Usuarios del Sistema (solo Administrador) -->
 <div class="card mt-4">

@@ -361,6 +361,8 @@ ob_start();
         </div>
     </div>
 
+    <div id="bibleCopyrightNotice" class="small text-muted mt-3 px-1 d-none"></div>
+
     <!-- Modal de búsqueda por versículo y título en la Biblia -->
     <div class="modal fade" id="bibleSearchModal" tabindex="-1" aria-labelledby="bibleSearchModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -487,8 +489,43 @@ ob_start();
     const stageViewport       = document.getElementById('stageViewport');
     const stageVerseMeta      = document.getElementById('stageVerseMeta');
     const stageCounter        = document.getElementById('stageCounter');
-    const stageLyrics         = document.getElementById('stageLyrics');
-    const iconFullscreen      = document.getElementById('iconFullscreen');
+    const stageLyrics          = document.getElementById('stageLyrics');
+    const iconFullscreen       = document.getElementById('iconFullscreen');
+    const bibleCopyrightNotice = document.getElementById('bibleCopyrightNotice');
+
+    function formatBibleVersionTag(code) {
+        const raw = String(code || '').trim();
+        if (!raw) return '';
+        const normalized = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (normalized === 'rv1960' || normalized === 'rvr1960' || normalized === 'rvr60') return 'RVR 1960';
+        if (normalized === 'rvr95' || normalized === 'rv95' || normalized === 'rv1995' || normalized === 'rvr1995') return 'RVR 95';
+        if (normalized === 'dhh') return 'DHH';
+        if (normalized === 'tla') return 'TLA';
+        return raw.toUpperCase();
+    }
+
+    function getBibleCopyrightNotice(code) {
+        const tag = formatBibleVersionTag(code);
+        switch (tag) {
+            case 'RVR 1960':
+                return 'Texto bíblico: Reina-Valera 1960 ™ © Sociedades Bíblicas en América Latina, 1960. Derechos renovados 1988, Sociedades Bíblicas Unidas.';
+            case 'RVR 95':
+                return 'Texto bíblico: Reina-Valera 95® © Sociedades Bíblicas Unidas, 1995.';
+            case 'DHH':
+                return 'Texto bíblico: Dios habla hoy® – Tercera edición © Sociedades Bíblicas Unidas 1966, 1970, 1979, 1983, 1996.';
+            case 'TLA':
+                return 'Texto bíblico: Traducción en lenguaje actual™ © Sociedades Bíblicas Unidas, 2002, 2004.';
+            default:
+                return '';
+        }
+    }
+
+    function updateBibleCopyrightNotice(code) {
+        if (!bibleCopyrightNotice) return;
+        const notice = getBibleCopyrightNotice(code);
+        bibleCopyrightNotice.textContent = notice;
+        bibleCopyrightNotice.classList.toggle('d-none', !notice);
+    }
 
     const bgColorPicker       = document.getElementById('bgColorPicker');
     const textColorPicker     = document.getElementById('textColorPicker');
@@ -795,7 +832,7 @@ ob_start();
             kind: 'verse',
             referencia: `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`,
             subtitulo: v.title || '',
-            version: inst.bible_code.toUpperCase(),
+            version: formatBibleVersionTag(inst.bible_code),
             texto_html: sanitizeVerseHtml(v.content),
             texto: stripHtml(v.content),
         };
@@ -830,7 +867,7 @@ ob_start();
             slide_uid: getVerseUid(inst, inst.currentVerseIndex),
             meta: {
                 title: refLabel,
-                subtitle: `${inst.bible_code.toUpperCase()}${v.title ? ' · ' + v.title : ''}`,
+                subtitle: `${formatBibleVersionTag(inst.bible_code)}${v.title ? ' · ' + v.title : ''}`,
                 current: inst.currentVerseIndex + 1,
                 total: inst.verses.length,
                 can_prev: inst.currentVerseIndex > 0,
@@ -1139,7 +1176,7 @@ ob_start();
             row.innerHTML = `
                 <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
                     <span class="fw-semibold text-truncate">${escapeHtml(inst.book_name)} ${inst.chapter}:${verseNum}</span>
-                    <span class="badge rounded-pill flex-shrink-0 ${isActive ? 'bg-light text-primary' : 'text-bg-light border text-secondary'}" style="font-size: 0.68rem;">${escapeHtml(inst.bible_code.toUpperCase())}</span>
+                    <span class="badge rounded-pill flex-shrink-0 ${isActive ? 'bg-light text-primary' : 'text-bg-light border text-secondary'}" style="font-size: 0.68rem;">${escapeHtml(formatBibleVersionTag(inst.bible_code))}</span>
                 </div>
                 <button type="button" class="btn btn-sm p-0 border-0 bg-transparent flex-shrink-0 hm-instance-close ${isActive ? 'text-white' : 'text-muted'}" title="Cerrar lectura" aria-label="Cerrar" style="width: 24px; height: 24px; line-height: 1;">
                     <i class="bi bi-x-lg" style="font-size: 0.78rem;"></i>
@@ -1261,16 +1298,19 @@ ob_start();
             }
             if (btnCopy) btnCopy.disabled = true;
             if (btnLocate) btnLocate.disabled = true;
+            updateBibleCopyrightNotice(bibleSelect?.value || '');
             applyVerseFontSize();
             return;
         }
 
-        const v   = inst.verses[inst.currentVerseIndex];
-        const ref = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
+        const v      = inst.verses[inst.currentVerseIndex];
+        const ref    = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
+        const verTag = formatBibleVersionTag(inst.bible_code);
 
-        stageVerseMeta.textContent = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+        stageVerseMeta.textContent = `${inst.book_name} ${inst.chapter}:${v.number} (${verTag})`;
         stageCounter.textContent   = `${inst.currentVerseIndex + 1} / ${inst.verses.length}`;
-        stageLyrics.innerHTML      = `<div class="stage-verse"><div class="stage-section-heading">${escapeHtml(ref)} · ${escapeHtml(inst.bible_code.toUpperCase())}</div>${v.title ? `<div class="stage-verse-title">${formatTitleHtml(v.title)}</div>` : ''}<div class="stage-verse-body">${sanitizeVerseHtml(v.content)}</div></div>`;
+        stageLyrics.innerHTML      = `<div class="stage-verse"><div class="stage-section-heading">${escapeHtml(ref)} (${escapeHtml(verTag)})</div>${v.title ? `<div class="stage-verse-title">${formatTitleHtml(v.title)}</div>` : ''}<div class="stage-verse-body">${sanitizeVerseHtml(v.content)}</div></div>`;
+        updateBibleCopyrightNotice(inst.bible_code);
 
         stageLyrics.classList.remove('hm-slide-fade');
         void stageLyrics.offsetWidth;
@@ -1571,6 +1611,7 @@ ob_start();
 
     bibleSelect?.addEventListener('change', async () => {
         const code = bibleSelect.value;
+        updateBibleCopyrightNotice(code);
         if (!code) {
             await loadBooks('', false);
             return;
@@ -1677,7 +1718,7 @@ ob_start();
         const inst = getActiveInstance();
         const v = inst?.verses?.[inst.currentVerseIndex];
         if (!inst || !v) return;
-        const header = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+        const header = `${inst.book_name} ${inst.chapter}:${v.number} (${formatBibleVersionTag(inst.bible_code)})`;
         const body = stripHtml(v.content);
         const text = v.title ? `${header}\n${v.title}\n${body}` : `${header}\n${body}`;
         const copied = await copyToClipboard(text);
@@ -1922,7 +1963,7 @@ ob_start();
             return;
         }
 
-        bibleSimpleTitle.innerHTML = `<i class="bi bi-file-text me-1 text-primary"></i>${escapeHtml(inst.book_name)} ${inst.chapter} · ${escapeHtml(inst.bible_code.toUpperCase())}`;
+        bibleSimpleTitle.innerHTML = `<i class="bi bi-file-text me-1 text-primary"></i>${escapeHtml(inst.book_name)} ${inst.chapter} (${escapeHtml(formatBibleVersionTag(inst.bible_code))})`;
         bibleSimpleBody.innerHTML = '';
 
         let lastSimpleTitle = '';
@@ -1972,7 +2013,7 @@ ob_start();
             const copyBtn = row.querySelector('.hm-bible-simple-copy-btn:not(.hm-bible-simple-fav-btn)');
             copyBtn?.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                const header = `${inst.book_name} ${inst.chapter}:${v.number} (${inst.bible_code.toUpperCase()})`;
+                const header = `${inst.book_name} ${inst.chapter}:${v.number} (${formatBibleVersionTag(inst.bible_code)})`;
                 const body = stripHtml(v.content);
                 const text = v.title ? `${header}\n${v.title}\n${body}` : `${header}\n${body}`;
                 const copied = await copyToClipboard(text);
@@ -2282,7 +2323,7 @@ ob_start();
         const term = norm((bibleFavsFilter?.value || '').trim());
         const filtered = bibleFavorites.filter(f => {
             if (!term) return true;
-            const hay = norm(`${f.libro_nombre} ${f.capitulo}:${f.versiculo} ${f.biblia_codigo} ${f.extracto || ''}`);
+            const hay = norm(`${f.libro_nombre} ${f.capitulo}:${f.versiculo} ${f.biblia_codigo} ${formatBibleVersionTag(f.biblia_codigo)} ${f.extracto || ''}`);
             return hay.includes(term);
         });
 
@@ -2306,7 +2347,7 @@ ob_start();
                 <div class="min-w-0 flex-grow-1">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <strong class="text-primary">${escapeHtml(fav.libro_nombre)} ${fav.capitulo}:${fav.versiculo}</strong>
-                        <span class="badge rounded-pill text-bg-light border text-secondary" style="font-size: 0.68rem;">${escapeHtml(String(fav.biblia_codigo || '').toUpperCase())}</span>
+                        <span class="badge rounded-pill text-bg-light border text-secondary" style="font-size: 0.68rem;">${escapeHtml(formatBibleVersionTag(fav.biblia_codigo))}</span>
                     </div>
                     ${fav.extracto ? `<div class="text-body-secondary">${escapeHtml(fav.extracto)}</div>` : ''}
                 </div>

@@ -21,6 +21,7 @@ final class ParameterRepository
         'BIBLIA_MAX_LECTURAS'        => ['10', 'Lecturas de biblia máxima consecutivas (abiertas simultáneamente)'],
         'PROYECTOR_FONT_SIZE'        => ['68', 'Tamaño base de letra (px) en el proyector (visor externo)'],
         'PROYECTOR_SALVAPANTALLAS'   => ['salvapantallas.svg', 'Imagen o video corto para el salvapantallas del proyector externo (public/assets/img/ o subido)'],
+        'AUDIO_SISTEMA_ACTIVO'       => ['1', 'Activar o desactivar el sistema de audios de canciones en toda la aplicación (1 = activado, 0 = desactivado)'],
         'AUDIO_MAX_MB'               => ['10', 'Tamaño máximo en MB permitido por archivo de audio en canciones'],
         'AUDIO_CUOTA_MB'             => ['150', 'Espacio máximo total en MB para audios de canciones'],
         'AUDIO_CUOTA_ARCHIVOS'       => ['40', 'Cantidad máxima de archivos de audio permitidos'],
@@ -35,6 +36,7 @@ final class ParameterRepository
     ];
 
     public const SUPER_ADMIN_ONLY_KEYS = [
+        'AUDIO_SISTEMA_ACTIVO',
         'AUDIO_MAX_MB',
         'AUDIO_CUOTA_MB',
         'AUDIO_CUOTA_ARCHIVOS',

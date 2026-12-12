@@ -284,6 +284,7 @@ final class ApiSyncController extends Controller
             'parameters'      => $parameters,
             'bible_favorites' => $bibleFavorites,
             'media'           => $media,
+            'audio_enabled'   => SongAudioService::isEnabled(),
             'audio_quota'     => SongAudioService::getScopeUsage($targetChurch, $isPersonal ? $userId : null),
         ]);
     }
@@ -557,6 +558,9 @@ final class ApiSyncController extends Controller
     public function downloadSongAudio(string $uuid): void
     {
         [$user, $profiles] = $this->authenticate();
+        if (!SongAudioService::isEnabled()) {
+            $this->json(['ok' => false, 'error' => 'El sistema de audios está desactivado por el Super Administrador.'], 403);
+        }
         $userId   = (int) $user['id'];
         $cleanUid = strtolower(trim($uuid));
         if (!Uuid::isValid($cleanUid)) {
@@ -613,6 +617,9 @@ final class ApiSyncController extends Controller
     public function uploadSongAudio(string $uuid): void
     {
         [$user, $profiles] = $this->authenticate();
+        if (!SongAudioService::isEnabled()) {
+            $this->json(['ok' => false, 'error' => 'El sistema de audios está desactivado por el Super Administrador.'], 403);
+        }
         $userId   = (int) $user['id'];
         $cleanUid = strtolower(trim($uuid));
         if (!Uuid::isValid($cleanUid)) {

@@ -40,6 +40,15 @@ final class SongAudioService
         ],
     ];
 
+    public static function isEnabled(): bool
+    {
+        try {
+            return (new ParameterRepository())->getInt('AUDIO_SISTEMA_ACTIVO', 1) === 1;
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     public static function publicDir(): string
     {
         return dirname(__DIR__, 2) . '/public';

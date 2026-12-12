@@ -28,6 +28,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
     <title><?= htmlspecialchars($title ?? 'Pantalla de Proyección', ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . '/hymnal-icon.ico', ENT_QUOTES, 'UTF-8') ?>">
     <link rel="shortcut icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . '/hymnal-icon.ico', ENT_QUOTES, 'UTF-8') ?>">
@@ -763,7 +764,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
                 : escapeHtml(item.texto || '');
 
             const subHtml = subLabel ? escapeHtml(subLabel.replace(/\n+/g, ' · ')) : '';
-            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' · ' + escapeHtml(verLabel) : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
+            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' (' + escapeHtml(verLabel) + ')' : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
         } else {
             const sectionLabel = (item.seccion || '').trim();
             const headingHtml  = sectionLabel
@@ -799,6 +800,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     function markProjectorClosed() {
         // No borramos LIVE_STATE_KEY aquí para que recargar/reabrir el proyector recupere la diapositiva activa
         try { localStorage.removeItem(PROJECTOR_OPEN_KEY); } catch {}
+        try { localStorage.removeItem(EXT_VIDEO_STATE_KEY); } catch {}
         try { channel?.postMessage({ type: 'PROJECTOR_STATUS', open: false, timestamp: Date.now() }); } catch {}
     }
 

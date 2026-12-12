@@ -5639,7 +5639,7 @@ body:has(.offcanvas.showing) {
 }
 
 /* ==========================================================================
-   Modal de video asociado a una canción (.hm-video-*)
+   Mini reproductor flotante de video asociado a una canción (.hm-video-*)
    ========================================================================== */
 
 .hm-video-player-wrap {
@@ -5694,6 +5694,229 @@ body:has(.offcanvas.showing) {
     background-color: #162032;
     border-color: #273549;
     color: #e2e8f0;
+}
+
+.hm-video-pip {
+    display: none;
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 1045;
+    width: 340px;
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100vh - 2rem);
+    border-radius: 14px;
+    background-color: var(--hm-surface, #ffffff);
+    border: 1px solid var(--hm-border, #e2e8f0);
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24);
+    overflow: hidden;
+    flex-direction: column;
+    transition: width 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hm-video-pip.is-open {
+    display: flex;
+}
+
+.hm-video-pip.is-expanded {
+    width: 560px;
+    max-width: calc(100vw - 2rem);
+}
+
+.hm-video-pip.is-dragging {
+    transition: none;
+    user-select: none;
+    box-shadow: 0 22px 52px rgba(15, 23, 42, 0.32);
+}
+
+.hm-video-pip.is-dragging iframe,
+.hm-video-pip.is-dragging video {
+    pointer-events: none;
+}
+
+body.has-live-dock .hm-video-pip:not(.is-dragged) {
+    bottom: 5.75rem;
+}
+
+.hm-video-pip-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px solid var(--hm-border, #e2e8f0);
+    background-color: var(--hm-surface-subtle, #f8fafc);
+    cursor: grab;
+    touch-action: none;
+}
+
+.hm-video-pip.is-dragging .hm-video-pip-header {
+    cursor: grabbing;
+}
+
+.hm-video-pip-title {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--hm-ink, #0f172a);
+}
+
+.hm-video-pip-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hm-video-pip-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-shrink: 0;
+}
+
+.hm-video-pip-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--hm-muted, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.hm-video-pip-btn:hover,
+.hm-video-pip-btn:focus-visible {
+    background-color: rgba(15, 23, 42, 0.08);
+    color: var(--hm-ink, #0f172a);
+    outline: none;
+}
+
+.hm-video-pip-body {
+    overflow-y: auto;
+    max-height: calc(100vh - 9.5rem);
+    background-color: var(--hm-surface, #ffffff);
+}
+
+.hm-video-pip .hm-video-player-wrap {
+    border-radius: 0;
+    margin-bottom: 0;
+}
+
+.hm-video-pip-body > .hm-video-local-box,
+.hm-video-pip-body > .alert,
+.hm-video-pip-body > #songVideoProjectedPanel {
+    margin: 0.65rem;
+}
+
+.hm-video-pip-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding: 0.45rem 0.65rem;
+    border-top: 1px solid var(--hm-border, #e2e8f0);
+    background-color: var(--hm-surface-subtle, #f8fafc);
+}
+
+[data-bs-theme="dark"] .hm-video-pip {
+    background-color: #0f172a;
+    border-color: #273549;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+[data-bs-theme="dark"] .hm-video-pip-header,
+[data-bs-theme="dark"] .hm-video-pip-footer {
+    background-color: #162032;
+    border-color: #273549;
+}
+
+[data-bs-theme="dark"] .hm-video-pip-body {
+    background-color: #0f172a;
+}
+
+[data-bs-theme="dark"] .hm-video-pip-title {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .hm-video-pip-btn {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .hm-video-pip-btn:hover,
+[data-bs-theme="dark"] .hm-video-pip-btn:focus-visible {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+}
+
+@media (max-width: 767.98px) {
+    .hm-video-pip {
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: 0.75rem;
+        width: auto !important;
+        max-width: none;
+    }
+
+    body.has-live-dock .hm-video-pip {
+        bottom: 7.75rem;
+    }
+
+    .hm-video-pip-header {
+        cursor: default;
+    }
+
+    #btnToggleVideoPipSize {
+        display: none;
+    }
+}
+
+.hm-video-pip.is-audio-mode {
+    overflow: visible;
+    width: 390px;
+}
+
+.hm-video-pip.is-audio-mode .hm-video-pip-header {
+    border-radius: 13px 13px 0 0;
+}
+
+.hm-video-pip.is-audio-mode .hm-video-pip-body {
+    overflow: visible;
+}
+
+.hm-video-pip.is-audio-mode .hm-video-pip-footer {
+    border-radius: 0 0 13px 13px;
+}
+
+.hm-pip-audio-wrap {
+    padding: 0.75rem 0.85rem 0.85rem;
+}
+
+.hm-pip-audio-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--hm-primary-soft, #eef2ff);
+    color: var(--hm-primary, #4f46e5);
+    font-size: 0.78rem;
+}
+
+[data-bs-theme="dark"] .hm-pip-audio-icon {
+    background-color: rgba(99, 102, 241, 0.22);
+    color: #a5b4fc;
 }
 
 /* ==========================================================================
