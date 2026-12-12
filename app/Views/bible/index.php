@@ -1105,9 +1105,15 @@ ob_start();
     async function loadChapter(bibleCode, bookIndex, chapterIndex, applyToReading = false, targetVerseIdx = 0) {
         if (!bibleCode) return;
         verseSelect.innerHTML = '<option value="">Cargando...</option>';
+        window.hmLoader?.start(false);
 
-        const res  = await fetch(`${BASE_URL}/biblia/api/${encodeURIComponent(bibleCode)}/chapter/${bookIndex}/${chapterIndex}`);
-        const data = await res.json();
+        let res, data;
+        try {
+            res  = await fetch(`${BASE_URL}/biblia/api/${encodeURIComponent(bibleCode)}/chapter/${bookIndex}/${chapterIndex}`);
+            data = await res.json();
+        } finally {
+            window.hmLoader?.done();
+        }
         if (!res.ok || !data.verses) {
             verseSelect.innerHTML = '<option value="">Error</option>';
             return;
@@ -2229,12 +2235,21 @@ ob_start();
             btnRunBibleSearch.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
         }
         if (bibleSearchStatus) {
-            bibleSearchStatus.textContent = 'Buscando...';
+            bibleSearchStatus.textContent = 'Buscando versículos...';
             bibleSearchStatus.classList.remove('d-none');
         }
         bibleSearchAllResults = [];
-        bibleSearchResults?.classList.add('d-none');
         bibleSearchPagWrap?.classList.add('d-none');
+        if (bibleSearchResults) {
+            bibleSearchResults.innerHTML = Array.from({ length: 4 }, () => `
+                <div class="list-group-item placeholder-glow py-2">
+                    <span class="placeholder col-3 rounded-1 mb-1"></span>
+                    <span class="placeholder col-11 rounded-1 d-block mb-1" style="height: 0.78rem;"></span>
+                    <span class="placeholder col-8 rounded-1 d-block" style="height: 0.78rem;"></span>
+                </div>`).join('');
+            bibleSearchResults.classList.remove('d-none');
+        }
+        window.hmLoader?.start(false);
 
         try {
             const res  = await fetch(`${BASE_URL}/biblia/api/${encodeURIComponent(code)}/search?q=${encodeURIComponent(q)}`, {
@@ -2242,6 +2257,7 @@ ob_start();
             });
             const data = await res.json();
             if (!res.ok) {
+                bibleSearchResults?.classList.add('d-none');
                 if (bibleSearchStatus) bibleSearchStatus.textContent = data.error || 'No se pudo realizar la búsqueda.';
                 return;
             }
@@ -2263,6 +2279,7 @@ ob_start();
         } catch {
             if (bibleSearchStatus) bibleSearchStatus.textContent = 'Error de conexión al buscar en la Biblia.';
         } finally {
+            window.hmLoader?.done();
             if (btnRunBibleSearch) {
                 btnRunBibleSearch.disabled = false;
                 btnRunBibleSearch.innerHTML = '<i class="bi bi-search me-1"></i>Buscar';

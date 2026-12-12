@@ -219,14 +219,42 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         .hm-external-fade {
             animation: hmExternalFadeIn 0.28s ease-out both;
         }
+        .hm-external-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 75%);
+            color: #e2e8f0;
+            transition: opacity 0.28s ease, visibility 0.28s ease;
+        }
+        .hm-external-splash.is-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
         @media (prefers-reduced-motion: reduce) {
-            .hm-external-fade {
+            .hm-external-fade,
+            .hm-external-splash {
                 animation: none;
+                transition: none;
             }
         }
     </style>
 </head>
 <body>
+
+<div id="externalSplash" class="hm-external-splash" aria-live="polite">
+    <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="42" height="42" style="object-fit: contain;">
+    <div class="d-flex align-items-center gap-2 small opacity-75">
+        <span class="spinner-border spinner-border-sm text-light" role="status" aria-hidden="true"></span>
+        <span>Conectando pantalla de proyección...</span>
+    </div>
+</div>
 
 <div id="externalStage"
      class="hm-external-stage"
@@ -1314,6 +1342,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     applyColors();
     applyBgMedia(loadSavedBgMedia());
     fitLyrics();
+    const externalSplash = document.getElementById('externalSplash');
+    if (externalSplash) {
+        requestAnimationFrame(() => externalSplash.classList.add('is-hidden'));
+    }
 })();
 </script>
 </body>

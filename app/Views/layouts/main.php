@@ -37,6 +37,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . '/assets/css/app.css?v=' . $cssVersion, ENT_QUOTES, 'UTF-8') ?>">
 </head>
 <body class="min-vh-100 d-flex flex-column">
+<div id="hmTopProgressBar" class="hm-top-progress" aria-hidden="true"></div>
 
 <nav class="navbar navbar-expand-xl hm-navbar sticky-top mb-4">
     <div class="container">
@@ -362,7 +363,27 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
     }
 }
 ?>
-<main class="container pb-5 flex-grow-1">
+<main class="container pb-5 flex-grow-1 position-relative">
+    <div id="hmPageSkeleton" class="hm-page-skeleton d-none" aria-hidden="true">
+        <div class="placeholder-glow mb-4">
+            <span class="placeholder col-4 rounded-2" style="height: 1.75rem;"></span>
+            <span class="placeholder col-2 rounded-2 float-end" style="height: 1.75rem;"></span>
+        </div>
+        <div class="row g-3 mb-4 placeholder-glow">
+            <div class="col-6 col-md-3"><div class="hm-skeleton-card"><span class="placeholder col-6 mb-2 rounded-1"></span><span class="placeholder col-9 rounded-1" style="height: 1.4rem;"></span></div></div>
+            <div class="col-6 col-md-3"><div class="hm-skeleton-card"><span class="placeholder col-5 mb-2 rounded-1"></span><span class="placeholder col-8 rounded-1" style="height: 1.4rem;"></span></div></div>
+            <div class="col-6 col-md-3"><div class="hm-skeleton-card"><span class="placeholder col-7 mb-2 rounded-1"></span><span class="placeholder col-8 rounded-1" style="height: 1.4rem;"></span></div></div>
+            <div class="col-6 col-md-3"><div class="hm-skeleton-card"><span class="placeholder col-5 mb-2 rounded-1"></span><span class="placeholder col-7 rounded-1" style="height: 1.4rem;"></span></div></div>
+        </div>
+        <div class="hm-skeleton-card placeholder-glow">
+            <span class="placeholder col-12 mb-3 rounded-1" style="height: 2rem;"></span>
+            <span class="placeholder col-11 mb-2 rounded-1"></span>
+            <span class="placeholder col-10 mb-2 rounded-1"></span>
+            <span class="placeholder col-12 mb-2 rounded-1"></span>
+            <span class="placeholder col-9 mb-2 rounded-1"></span>
+            <span class="placeholder col-8 rounded-1"></span>
+        </div>
+    </div>
     <?php if (!empty($breadcrumbs) || !empty($backUrl)): ?>
         <div class="d-flex align-items-center gap-2 mb-3">
             <?php if (!empty($backUrl)): ?>
@@ -2050,6 +2071,116 @@ $hmAudioPlayerVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/audi
             }
         });
     }, true);
+
+    // Barra de progreso superior y skeleton de navegación
+    const topProgressBar = document.getElementById('hmTopProgressBar');
+    const pageSkeleton   = document.getElementById('hmPageSkeleton');
+    let loaderActive     = false;
+    let loaderProgress   = 0;
+    let progressTimer    = null;
+    let skeletonTimer    = null;
+
+    function clearLoaderTimers() {
+        if (progressTimer) {
+            clearInterval(progressTimer);
+            progressTimer = null;
+        }
+        if (skeletonTimer) {
+            clearTimeout(skeletonTimer);
+            skeletonTimer = null;
+        }
+    }
+
+    function startLoader(showSkeleton = true) {
+        clearLoaderTimers();
+        loaderActive = true;
+        loaderProgress = 18;
+        if (topProgressBar) {
+            topProgressBar.classList.add('is-active');
+            topProgressBar.style.width = `${loaderProgress}%`;
+        }
+        progressTimer = setInterval(() => {
+            if (!loaderActive) return;
+            const step = loaderProgress < 55 ? 9 : (loaderProgress < 80 ? 4 : 1.5);
+            loaderProgress = Math.min(90, loaderProgress + step);
+            if (topProgressBar) {
+                topProgressBar.style.width = `${loaderProgress}%`;
+            }
+        }, 260);
+
+        if (showSkeleton && pageSkeleton) {
+            skeletonTimer = setTimeout(() => {
+                if (loaderActive) {
+                    pageSkeleton.classList.remove('d-none');
+                }
+            }, 220);
+        }
+    }
+
+    function doneLoader() {
+        clearLoaderTimers();
+        loaderActive = false;
+        if (pageSkeleton) {
+            pageSkeleton.classList.add('d-none');
+        }
+        if (topProgressBar) {
+            topProgressBar.style.width = '100%';
+            setTimeout(() => {
+                if (!loaderActive) {
+                    topProgressBar.classList.remove('is-active');
+                    topProgressBar.style.width = '0%';
+                }
+            }, 220);
+        }
+    }
+
+    function isDownloadPath(urlStr) {
+        return /\/(reporte-ccli|backup\/download|export)\b/i.test(String(urlStr || ''));
+    }
+
+    window.hmLoader = { start: startLoader, done: doneLoader };
+
+    document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target.closest('a[href]');
+        if (!link) return;
+        if (link.dataset.noLoader === '1' || link.hasAttribute('download')) return;
+        const target = (link.getAttribute('target') || '').trim();
+        if (target !== '' && target !== '_self') return;
+        const href = (link.getAttribute('href') || '').trim();
+        if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+        if (isDownloadPath(href)) return;
+
+        try {
+            const dest = new URL(link.href, window.location.href);
+            if (dest.origin !== window.location.origin) return;
+            if (dest.pathname === window.location.pathname && dest.search === window.location.search && dest.hash) return;
+        } catch {
+            return;
+        }
+        startLoader(true);
+    }, false);
+
+    document.addEventListener('submit', (e) => {
+        if (e.defaultPrevented) return;
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.dataset.noLoader === '1') return;
+        const target = (form.getAttribute('target') || '').trim();
+        if (target !== '' && target !== '_self') return;
+        if (isDownloadPath(form.getAttribute('action') || '')) return;
+        startLoader(true);
+    }, false);
+
+    window.addEventListener('pageshow', () => {
+        clearLoaderTimers();
+        loaderActive = false;
+        if (pageSkeleton) pageSkeleton.classList.add('d-none');
+        if (topProgressBar) {
+            topProgressBar.classList.remove('is-active');
+            topProgressBar.style.width = '0%';
+        }
+    });
 })();
 </script>
 </body>
