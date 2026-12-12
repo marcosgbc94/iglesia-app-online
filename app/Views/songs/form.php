@@ -411,7 +411,9 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             <label for="pagina" class="form-label small fw-semibold">
                                 Página
                                 <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   data-bs-title="Extraído desde el himnario físico"
+                                   aria-label="Extraído desde el himnario físico"></i>
                             </label>
                             <input type="number" class="form-control non-negative-int" id="pagina" name="pagina"
                                    min="0" step="1" inputmode="numeric"
@@ -421,7 +423,9 @@ $draftOwnerLabel = $draftOwnerName !== ''
                             <label for="numero" class="form-label small fw-semibold">
                                 N° Himnario
                                 <i class="bi bi-info-circle text-muted ms-1" role="button" tabindex="0"
-                                   title="Extraído desde el himnario físico" aria-label="Extraído desde el himnario físico"></i>
+                                   data-bs-toggle="tooltip" data-bs-placement="top"
+                                   data-bs-title="Extraído desde el himnario físico"
+                                   aria-label="Extraído desde el himnario físico"></i>
                             </label>
                             <input type="number" class="form-control non-negative-int" id="numero" name="numero"
                                    min="0" step="1" inputmode="numeric"
@@ -530,6 +534,53 @@ $draftOwnerLabel = $draftOwnerName !== ''
                     </div>
                     <?php endif; ?>
 
+                    <div class="border-top pt-3 mt-3">
+                        <div class="small fw-semibold text-body-secondary mb-2">
+                            <i class="bi bi-shield-check me-1 text-primary"></i>Derechos de autor y licencia
+                        </div>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="hm-permission-box" for="dominio_publico">
+                                    <div class="d-flex align-items-center justify-content-between gap-3 w-100">
+                                        <span class="small fw-medium d-flex align-items-center gap-1">
+                                            <i class="bi bi-globe2 text-success"></i>
+                                            <span>Dominio público</span>
+                                            <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               data-bs-title="Actívalo solo si la letra es de dominio público (himnos tradicionales sin derechos vigentes). Permite copiar la canción entre iglesias distintas y muestra «Dominio público» en el proyector."
+                                               aria-label="Información sobre Dominio público"
+                                               onclick="event.preventDefault();"></i>
+                                        </span>
+                                        <span class="form-check form-switch m-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="dominio_publico" name="dominio_publico" value="1"
+                                                   <?= ($isEdit && (int) ($song['dominio_publico'] ?? 0) === 1) ? 'checked' : '' ?>>
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                            <div class="col-md-5" id="copyrightFieldWrap">
+                                <label for="copyright" class="form-label small fw-semibold mb-1">Copyright / Editorial</label>
+                                <input type="text"
+                                       class="form-control form-control-sm"
+                                       id="copyright"
+                                       name="copyright"
+                                       maxlength="255"
+                                       placeholder="Ej: © 2018 Good Music Co."
+                                       value="<?= htmlspecialchars((string) ($song['copyright'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-md-3" id="ccliSongFieldWrap">
+                                <label for="ccli_cancion" class="form-label small fw-semibold mb-1">N.º CCLI canción</label>
+                                <input type="text"
+                                       class="form-control form-control-sm font-monospace"
+                                       id="ccli_cancion"
+                                       name="ccli_cancion"
+                                       maxlength="32"
+                                       placeholder="Ej: 7019822"
+                                       value="<?= htmlspecialchars((string) ($song['ccli_cancion'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                        </div>
+                    </div>
+
                     <?php if ($canToggleVisible): ?>
                         <div class="row g-3 mt-1">
                             <div class="col-md-4">
@@ -538,8 +589,10 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Visible para todos</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               title="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."
-                                               aria-label="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."></i>
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               data-bs-title="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."
+                                               aria-label="Si está desactivado, solo el creador y el Administrador podrán ver esta canción en los listados y buscadores (sí contará en estadísticas)."
+                                               onclick="event.preventDefault();"></i>
                                         </span>
                                         <span class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="visible" name="visible"
@@ -554,8 +607,10 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Permitir edición a Editores</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               title="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."
-                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."></i>
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               data-bs-title="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."
+                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán editar esta canción."
+                                               onclick="event.preventDefault();"></i>
                                         </span>
                                         <span class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="editable" name="editable"
@@ -570,8 +625,10 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                         <span class="small fw-medium d-flex align-items-center gap-1">
                                             <span>Permitir eliminación a Editores</span>
                                             <i class="bi bi-info-circle text-muted" role="button" tabindex="0"
-                                               title="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."
-                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."></i>
+                                               data-bs-toggle="tooltip" data-bs-placement="top"
+                                               data-bs-title="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."
+                                               aria-label="Si está desactivado, solo los Administradores y el creador podrán eliminar esta canción."
+                                               onclick="event.preventDefault();"></i>
                                         </span>
                                         <span class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="eliminable" name="eliminable"
@@ -4092,6 +4149,17 @@ $draftOwnerLabel = $draftOwnerName !== ''
     });
 
     renderTagChips();
+
+    const publicDomainToggle = document.getElementById('dominio_publico');
+    const copyrightFieldWrap = document.getElementById('copyrightFieldWrap');
+    const ccliSongFieldWrap  = document.getElementById('ccliSongFieldWrap');
+    function syncPublicDomainFields() {
+        const isPd = !!(publicDomainToggle && publicDomainToggle.checked);
+        copyrightFieldWrap?.classList.toggle('opacity-50', isPd);
+        ccliSongFieldWrap?.classList.toggle('opacity-50', isPd);
+    }
+    publicDomainToggle?.addEventListener('change', syncPublicDomainFields);
+    syncPublicDomainFields();
 })();
 </script>
 

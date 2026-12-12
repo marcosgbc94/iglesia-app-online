@@ -285,6 +285,7 @@ ob_start();
                                 data-code-letter="<?= htmlspecialchars($codeLetter, ENT_QUOTES, 'UTF-8') ?>"
                                 data-is-favorite="<?= $isFav ? '1' : '0' ?>"
                                 data-is-note="<?= $isNote ? '1' : '0' ?>"
+                                data-public-domain="<?= (int) ($s['dominio_publico'] ?? 0) === 1 ? '1' : '0' ?>"
                                 data-search-code="<?= htmlspecialchars((string) ($s['codigo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                 data-search-title="<?= htmlspecialchars($formattedTitle, ENT_QUOTES, 'UTF-8') ?>"
                                 data-search-tone="<?= htmlspecialchars((string) ($s['tono'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
@@ -325,6 +326,11 @@ ob_start();
                                         <?php if ((int) ($s['visible'] ?? 1) === 0): ?>
                                             <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border fw-normal" style="font-size: 0.68rem;" title="Solo visible para el creador y el Administrador">
                                                 <i class="bi bi-eye-slash me-1"></i>Oculta
+                                            </span>
+                                        <?php endif; ?>
+                                        <?php if ((int) ($s['dominio_publico'] ?? 0) === 1): ?>
+                                            <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal" style="font-size: 0.68rem;" title="Obra marcada como Dominio público">
+                                                <i class="bi bi-globe2 me-1"></i>Dominio público
                                             </span>
                                         <?php endif; ?>
 
@@ -639,9 +645,13 @@ ob_start();
                     <label for="transfer_target_church_id" class="form-label small fw-semibold">Destino *</label>
                     <select class="form-select" id="transfer_target_church_id" name="target_church_id" required></select>
                 </div>
-                <div class="alert alert-light border small text-muted mb-0">
+                <div class="alert alert-light border small text-muted mb-2">
                     <i class="bi bi-info-circle me-1 text-primary"></i>
                     Se creará una <strong>copia independiente</strong> en el destino seleccionado (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                </div>
+                <div class="alert alert-warning border-warning-subtle small mb-0 py-2">
+                    <i class="bi bi-shield-exclamation me-1"></i>
+                    <strong>Cumplimiento de licencias (CCLI):</strong> entre dos iglesias distintas solo se permite copiar canciones marcadas como <strong>Dominio público</strong>, ya que las licencias no son transferibles entre congregaciones. Las copias hacia o desde tu <strong>Espacio Personal</strong> siguen habilitadas sin transferir derechos ni licencias.
                 </div>
             </div>
             <div class="modal-footer py-2">

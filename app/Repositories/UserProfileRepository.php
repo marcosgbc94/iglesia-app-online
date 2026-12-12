@@ -140,6 +140,32 @@ final class UserProfileRepository
     }
 
     /**
+     * Cuenta usuarios activos con un rol activo específico dentro de una iglesia.
+     */
+    public function countActiveUsersByChurchAndRole(int $churchId, int $roleId, ?int $excludeUserId = null): int
+    {
+        $sql = 'SELECT COUNT(DISTINCT up.id_usuario)
+                FROM usuario_perfil up
+                INNER JOIN usuario u ON u.id = up.id_usuario AND u.activo = 1 AND u.vigencia = 1
+                WHERE up.id_iglesia = :church_id
+                  AND up.id_rol = :role_id
+                  AND up.activo = 1
+                  AND up.vigencia = 1';
+        $params = [
+            'church_id' => $churchId,
+            'role_id'   => $roleId,
+        ];
+        if ($excludeUserId !== null && $excludeUserId > 0) {
+            $sql .= ' AND up.id_usuario != :exclude_user_id';
+            $params['exclude_user_id'] = $excludeUserId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * Reemplaza todos los perfiles vigentes de un usuario (usado por Super Administrador).
      * @param array<int, array{id_rol:int, id_iglesia:?int, activo:int}> $profiles
      */

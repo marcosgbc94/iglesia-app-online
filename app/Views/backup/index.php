@@ -24,9 +24,11 @@ $diskTooltip     = 'Audios: ' . \App\Services\HostingStatusService::formatBytes(
     . ' (' . number_format($diskMediaFiles) . ')';
 $totalAuthors    = (int) ($stats['total_authors'] ?? 0);
 $totalUsers      = (int) ($stats['total_users'] ?? 0);
-$totalTags       = (int) ($stats['total_tags'] ?? 0);
-$totalChurches   = (int) ($stats['total_churches'] ?? 0);
-$totalViews      = (int) ($stats['total_views'] ?? 0);
+$totalTags              = (int) ($stats['total_tags'] ?? 0);
+$totalChurches          = (int) ($stats['total_churches'] ?? 0);
+$churchesWithLicense    = (int) ($stats['churches_with_license'] ?? 0);
+$churchesWithoutLicense = (int) ($stats['churches_without_license'] ?? 0);
+$totalViews             = (int) ($stats['total_views'] ?? 0);
 $viewsAvailable  = (bool) ($stats['views_available'] ?? false);
 $byType          = $stats['by_type'] ?? [];
 $byTone          = $stats['by_tone'] ?? [];
@@ -215,6 +217,63 @@ ob_start();
 </div>
 
 <?php if ($isGlobalView && (!empty($byChurch) || !empty($personalSummary))): ?>
+<?php
+$totalRegisteredChurches = count($byChurch);
+$personalCcliValue       = trim((string) ($personalSummary['ccli_numero'] ?? ''));
+$personalUsersCount      = (int) ($personalSummary['total_users'] ?? 0);
+?>
+<!-- Resumen de Licencias CCLI (solo Super Administrador en vista global) -->
+<div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Iglesias con Licencia</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($churchesWithLicense) ?></div>
+                    <div class="text-muted" style="font-size: 0.72rem;">de <?= number_format($totalRegisteredChurches) ?> <?= $totalRegisteredChurches === 1 ? 'iglesia registrada' : 'iglesias registradas' ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon bg-warning-subtle text-warning-emphasis">
+                    <i class="bi bi-shield-exclamation"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Iglesias sin Licencia</div>
+                    <div class="h4 fw-bold mb-0"><?= number_format($churchesWithoutLicense) ?></div>
+                    <div class="text-muted" style="font-size: 0.72rem;">de <?= number_format($totalRegisteredChurches) ?> <?= $totalRegisteredChurches === 1 ? 'iglesia registrada' : 'iglesias registradas' ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card hm-kpi-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="hm-kpi-icon <?= $personalCcliValue !== '' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary-emphasis' ?>">
+                    <i class="bi bi-person-check"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small">Espacios Personales</div>
+                    <div class="h6 fw-bold mb-0 text-truncate">
+                        <?php if ($personalCcliValue !== ''): ?>
+                            <span class="text-success">Con licencia</span> <span class="font-monospace small text-muted">#<?= htmlspecialchars($personalCcliValue, ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php else: ?>
+                            <span class="text-muted">Sin licencia</span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="text-muted" style="font-size: 0.72rem;"><?= number_format($personalUsersCount) ?> <?= $personalUsersCount === 1 ? 'cuenta personal' : 'cuentas personales' ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Resumen comparativo por Iglesia y Espacios Personales (solo Super Administrador en vista global) -->
 <div class="card mb-4">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -231,6 +290,7 @@ ob_start();
             <thead>
                 <tr>
                     <th>Espacio / Iglesia</th>
+                    <th class="text-center">Licencia CCLI</th>
                     <th class="text-center">Canciones</th>
                     <th class="text-center">Autores</th>
                     <th class="text-center">Usuarios</th>
@@ -242,6 +302,7 @@ ob_start();
             <tbody>
                 <?php foreach ($byChurch as $ch): ?>
                     <?php
+                    $chCcli      = trim((string) ($ch['ccli_numero'] ?? ''));
                     $chDiskBytes = (int) ($ch['disk_bytes'] ?? 0);
                     $chDiskFiles = (int) ($ch['disk_files'] ?? 0);
                     $chDiskTip   = 'Audios: ' . \App\Services\HostingStatusService::formatBytes((int) ($ch['disk_audios_bytes'] ?? 0))
@@ -255,6 +316,17 @@ ob_start();
                             <?= htmlspecialchars((string) $ch['nombre'], ENT_QUOTES, 'UTF-8') ?>
                             <?php if ((int) ($ch['activo'] ?? 1) === 0): ?>
                                 <span class="badge hm-badge-status hm-badge-inactive ms-1">Inactiva</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <?php if ($chCcli !== ''): ?>
+                                <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle font-monospace fw-normal">
+                                    <i class="bi bi-shield-check me-1"></i>#<?= htmlspecialchars($chCcli, ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            <?php else: ?>
+                                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal">
+                                    Sin licencia
+                                </span>
                             <?php endif; ?>
                         </td>
                         <td class="text-center"><span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><?= number_format((int) $ch['total_songs']) ?></span></td>
@@ -283,6 +355,7 @@ ob_start();
                 <?php endforeach; ?>
                 <?php if (!empty($personalSummary)): ?>
                     <?php
+                    $psCcli      = trim((string) ($personalSummary['ccli_numero'] ?? ''));
                     $psDiskBytes = (int) ($personalSummary['disk_bytes'] ?? 0);
                     $psDiskFiles = (int) ($personalSummary['disk_files'] ?? 0);
                     $psDiskTip   = 'Audios: ' . \App\Services\HostingStatusService::formatBytes((int) ($personalSummary['disk_audios_bytes'] ?? 0))
@@ -294,6 +367,19 @@ ob_start();
                         <td class="fw-semibold">
                             <i class="bi bi-person-fill me-1 text-success"></i>Espacios Personales
                             <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal ms-1" style="font-size: 0.68rem;">Cuentas privadas</span>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <?php if ($psCcli !== ''): ?>
+                                <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle font-monospace fw-normal"
+                                      data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="Parámetro CCLI compartido del ámbito Espacios Personales">
+                                    <i class="bi bi-shield-check me-1"></i>#<?= htmlspecialchars($psCcli, ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            <?php else: ?>
+                                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal"
+                                      data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="Parámetro CCLI compartido del ámbito Espacios Personales">
+                                    Sin licencia
+                                </span>
+                            <?php endif; ?>
                         </td>
                         <td class="text-center"><span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"><?= number_format((int) ($personalSummary['total_songs'] ?? 0)) ?></span></td>
                         <td class="text-center small text-muted"><?= number_format((int) ($personalSummary['total_authors'] ?? 0)) ?></td>

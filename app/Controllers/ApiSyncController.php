@@ -56,7 +56,7 @@ final class ApiSyncController extends Controller
         Logger::info('API v1 login exitoso', [
             'id_usuario' => (int) $user['id'],
             'usuario'    => $username,
-            'ip'         => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+            'ip'         => \App\Core\Request::clientIp(),
         ]);
 
         $this->json([

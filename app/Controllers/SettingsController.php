@@ -238,12 +238,22 @@ final class SettingsController extends Controller
             $this->redirect($redirectUrl);
         }
 
-        if ($valor === '') {
+        if ($valor === '' && $clave !== 'CCLI_NUMERO') {
             $_SESSION['flash_error'] = "El valor del parámetro '{$clave}' no puede estar vacío.";
             $this->redirect($redirectUrl);
         }
 
-        if (str_contains($clave, 'COLOR')) {
+        if ($clave === 'CCLI_NUMERO') {
+            if ($valor !== '' && !preg_match('/^[A-Za-z0-9\-\s]{1,32}$/', $valor)) {
+                $_SESSION['flash_error'] = 'El número de licencia CCLI solo puede contener letras, números, espacios o guiones (máx. 32 caracteres).';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'PROYECTOR_MOSTRAR_CREDITOS') {
+            if (!in_array($valor, ['0', '1'], true)) {
+                $_SESSION['flash_error'] = 'La opción de mostrar créditos en proyección debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
+        } elseif (str_contains($clave, 'COLOR')) {
             if (!preg_match('/^#[0-9a-fA-F]{6}$/', $valor)) {
                 $_SESSION['flash_error'] = "El parámetro '{$clave}' debe ser un color hexadecimal válido (ej: #0f172a).";
                 $this->redirect($redirectUrl);
@@ -267,6 +277,16 @@ final class SettingsController extends Controller
         } elseif ($clave === 'AUDIO_SISTEMA_ACTIVO') {
             if (!in_array($valor, ['0', '1'], true)) {
                 $_SESSION['flash_error'] = 'El estado del sistema de audios debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'REGISTRO_PUBLICO_ACTIVO') {
+            if (!in_array($valor, ['0', '1'], true)) {
+                $_SESSION['flash_error'] = 'El estado del registro público debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
+        } elseif (in_array($clave, ['IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES'], true)) {
+            if (!ctype_digit($valor) || (int) $valor < 0 || (int) $valor > 500) {
+                $_SESSION['flash_error'] = 'El límite de usuarios por rol debe ser un número entero entre 0 (sin límite) y 500.';
                 $this->redirect($redirectUrl);
             }
         } elseif ($clave === 'AUDIO_MAX_MB') {
@@ -307,7 +327,7 @@ final class SettingsController extends Controller
             }
         }
 
-        $isGlobalInfraParam = in_array($clave, ['HOSTING_CUOTA_MB', 'AUDIO_SISTEMA_ACTIVO'], true);
+        $isGlobalInfraParam = in_array($clave, ['HOSTING_CUOTA_MB', 'AUDIO_SISTEMA_ACTIVO', 'REGISTRO_PUBLICO_ACTIVO'], true);
         $applyAll = $isGlobalInfraParam || (Auth::isSuperAdmin()
             && $scopeChurchId === null
             && !$isSuperPersonalScope

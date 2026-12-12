@@ -7,14 +7,18 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Csrf;
+use App\Core\Database;
 use App\Core\Logger;
 use App\Repositories\ChurchRepository;
+use App\Repositories\ParameterRepository;
 use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use Throwable;
 
 final class AuthController extends Controller
 {
+    public const TERMS_VERSION = '1.0';
+
     public function showLogin(): void
     {
         if (Auth::hasActiveProfile()) {
@@ -24,20 +28,277 @@ final class AuthController extends Controller
             $this->redirect('/select-profile');
         }
 
-        $error = $_SESSION['flash_error'] ?? null;
-        unset($_SESSION['flash_error']);
+        $error   = $_SESSION['flash_error'] ?? null;
+        $success = $_SESSION['flash_success'] ?? null;
+        unset($_SESSION['flash_error'], $_SESSION['flash_success']);
 
         $this->view('auth/login', [
-            'titulo' => 'Iniciar Sesión - Himnario',
-            'error'  => $error,
+            'titulo'                    => 'Iniciar Sesión - Himnario',
+            'error'                     => $error,
+            'success'                   => $success,
+            'termsVersion'              => self::TERMS_VERSION,
+            'publicRegistrationEnabled' => $this->isPublicRegistrationEnabled(),
         ]);
+    }
+
+    public function showTerms(): void
+    {
+        $this->view('legal/terms', [
+            'titulo'       => 'Términos de Uso y Derechos de Autor - Himnario',
+            'termsVersion' => self::TERMS_VERSION,
+            'isLoggedIn'   => Auth::check(),
+        ]);
+    }
+
+    private function isPublicRegistrationEnabled(): bool
+    {
+        return (new \App\Repositories\ParameterRepository())->getInt('REGISTRO_PUBLICO_ACTIVO', 1) === 1;
+    }
+
+    public function showRegister(): void
+    {
+        if (Auth::hasActiveProfile()) {
+            $this->redirect(Auth::homePath());
+        }
+        if (Auth::check()) {
+            $this->redirect('/select-profile');
+        }
+        if (!$this->isPublicRegistrationEnabled()) {
+            $_SESSION['flash_error'] = 'El registro público de cuentas se encuentra deshabilitado.';
+            $this->redirect('/login');
+        }
+
+        $error = $_SESSION['flash_error'] ?? null;
+        $old   = is_array($_SESSION['register_old'] ?? null) ? $_SESSION['register_old'] : [];
+        unset($_SESSION['flash_error'], $_SESSION['register_old']);
+
+        $this->view('auth/register', [
+            'titulo'       => 'Crear Cuenta - Himnario',
+            'error'        => $error,
+            'old'          => $old,
+            'termsVersion' => self::TERMS_VERSION,
+        ]);
+    }
+
+    public function register(): void
+    {
+        if (Auth::hasActiveProfile()) {
+            $this->redirect(Auth::homePath());
+        }
+        if (Auth::check()) {
+            $this->redirect('/select-profile');
+        }
+        if (!$this->isPublicRegistrationEnabled()) {
+            $_SESSION['flash_error'] = 'El registro público de cuentas se encuentra deshabilitado.';
+            $this->redirect('/login');
+        }
+
+        $tipoCuenta       = strtolower(trim((string) ($_POST['tipo_cuenta'] ?? 'iglesia')));
+        $tipoCuenta       = in_array($tipoCuenta, ['iglesia', 'personal'], true) ? $tipoCuenta : 'iglesia';
+        $iglesiaNombre    = trim((string) ($_POST['iglesia_nombre'] ?? ''));
+        $iglesiaPastor    = trim((string) ($_POST['iglesia_pastor'] ?? ''));
+        $iglesiaDireccion = trim((string) ($_POST['iglesia_direccion'] ?? ''));
+        $nombres          = trim((string) ($_POST['nombres'] ?? ''));
+        $paterno          = trim((string) ($_POST['paterno'] ?? ''));
+        $materno          = trim((string) ($_POST['materno'] ?? ''));
+        $usuario          = trim((string) ($_POST['usuario'] ?? ''));
+        $clave            = (string) ($_POST['clave'] ?? '');
+        $claveConfirm     = (string) ($_POST['clave_confirm'] ?? '');
+        $aceptarTerminos  = (string) ($_POST['aceptar_terminos'] ?? '') === '1';
+        $ip               = \App\Core\Request::clientIp('');
+        $ip               = $ip !== '' ? $ip : null;
+
+        $old = [
+            'tipo_cuenta'       => $tipoCuenta,
+            'iglesia_nombre'    => $iglesiaNombre,
+            'iglesia_pastor'    => $iglesiaPastor,
+            'iglesia_direccion' => $iglesiaDireccion,
+            'nombres'           => $nombres,
+            'paterno'           => $paterno,
+            'materno'           => $materno,
+            'usuario'           => $usuario,
+            'aceptar_terminos'  => $aceptarTerminos ? '1' : '',
+        ];
+
+        $fail = function (string $msg) use ($old): void {
+            $_SESSION['flash_error']  = $msg;
+            $_SESSION['register_old'] = $old;
+            $this->redirect('/register');
+        };
+
+        if ($tipoCuenta === 'iglesia') {
+            if (mb_strlen($iglesiaNombre, 'UTF-8') < 2) {
+                $fail('Debes ingresar el nombre de la iglesia o ministerio (mínimo 2 caracteres).');
+            }
+            if (mb_strlen($iglesiaNombre, 'UTF-8') > 160) {
+                $fail('El nombre de la iglesia no puede superar los 160 caracteres.');
+            }
+            if (mb_strlen($iglesiaPastor, 'UTF-8') > 160) {
+                $fail('El nombre del pastor o responsable no puede superar los 160 caracteres.');
+            }
+            if (mb_strlen($iglesiaDireccion, 'UTF-8') > 200) {
+                $fail('La dirección o ciudad no puede superar los 200 caracteres.');
+            }
+        }
+
+        if ($nombres === '' || $paterno === '') {
+            $fail('Debes ingresar tu nombre y apellido paterno.');
+        }
+        if (mb_strlen($nombres, 'UTF-8') > 128 || mb_strlen($paterno, 'UTF-8') > 128 || mb_strlen($materno, 'UTF-8') > 128) {
+            $fail('El nombre o los apellidos superan el largo máximo permitido.');
+        }
+
+        if (!preg_match('/^[a-zA-Z0-9._-]{3,32}$/', $usuario)) {
+            $fail('El nombre de usuario debe tener entre 3 y 32 caracteres (solo letras, números, punto, guión o guión bajo).');
+        }
+
+        if (strlen($clave) < 8) {
+            $fail('La contraseña debe tener al menos 8 caracteres.');
+        }
+        if ($clave !== $claveConfirm) {
+            $fail('Las contraseñas ingresadas no coinciden.');
+        }
+
+        if (!$aceptarTerminos) {
+            $fail('Debes leer y aceptar los Términos de Uso y la Política de Derechos de Autor para crear una cuenta.');
+        }
+
+        try {
+            $userRepo = new UserRepository();
+            $userRepo->ensureLegalColumns();
+
+            if ($userRepo->usernameExists($usuario)) {
+                $fail('Ese nombre de usuario ya está en uso. Prueba con otro.');
+            }
+
+            // Instanciar repositorios antes de la transacción para evitar DDL implícito dentro de ella
+            $profileRepo = new UserProfileRepository();
+            $churchRepo  = new ChurchRepository();
+            $paramRepo   = new ParameterRepository();
+
+            $targetScope = $tipoCuenta === 'iglesia' ? 'IGLESIA' : 'PERSONAL';
+            $roles       = $userRepo->getActiveRoles($targetScope);
+            $roleId      = 0;
+
+            if ($tipoCuenta === 'iglesia') {
+                foreach ($roles as $r) {
+                    if (strcasecmp((string) ($r['nombre'] ?? ''), 'Administrador') === 0) {
+                        $roleId = (int) $r['id'];
+                        break;
+                    }
+                }
+            } elseif (!empty($roles)) {
+                $roleId = (int) $roles[0]['id'];
+            }
+
+            if ($roleId <= 0) {
+                Logger::error('Registro público fallido: rol base no encontrado', ['tipo_cuenta' => $tipoCuenta]);
+                $fail('No se pudo completar el registro por configuración de roles. Contacta al administrador.');
+            }
+
+            $db = Database::getConnection();
+            $db->beginTransaction();
+
+            try {
+                $userId = $userRepo->create([
+                    'id_rol'  => $roleId,
+                    'usuario' => $usuario,
+                    'clave'   => password_hash($clave, PASSWORD_DEFAULT),
+                    'nombres' => $nombres,
+                    'paterno' => $paterno,
+                    'materno' => $materno !== '' ? $materno : null,
+                    'obs'     => $tipoCuenta === 'iglesia'
+                        ? 'Registro público (Iglesia / Ministerio)'
+                        : 'Registro público (Espacio Personal)',
+                    'activo'  => 1,
+                ], null);
+
+                $userRepo->recordTermsAcceptance($userId, self::TERMS_VERSION, is_string($ip) ? $ip : null);
+
+                $churchId = null;
+                if ($tipoCuenta === 'iglesia') {
+                    $churchId = $churchRepo->create([
+                        'nombre'    => $iglesiaNombre,
+                        'direccion' => $iglesiaDireccion !== '' ? $iglesiaDireccion : null,
+                        'pastor'    => $iglesiaPastor !== '' ? $iglesiaPastor : null,
+                        'obs'       => null,
+                        'activo'    => 1,
+                    ], $userId);
+                    $paramRepo->ensureDefaultsForChurch($churchId);
+                }
+
+                $profileRepo->syncAllProfiles($userId, [[
+                    'id_rol'     => $roleId,
+                    'id_iglesia' => $churchId,
+                    'activo'     => 1,
+                ]], $userId);
+
+                $db->commit();
+            } catch (Throwable $inner) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                throw $inner;
+            }
+
+            $profiles = $profileRepo->findActiveByUser($userId);
+
+            session_regenerate_id(true);
+            unset($_SESSION['_csrf_token']);
+            Csrf::token();
+
+            $_SESSION['user'] = [
+                'id'                       => $userId,
+                'usuario'                  => $usuario,
+                'nombres'                  => $nombres,
+                'paterno'                  => $paterno,
+                'profile_id'               => null,
+                'id_rol'                   => null,
+                'rol_nombre'               => '',
+                'rol_ambito'               => $targetScope,
+                'id_iglesia'               => null,
+                'iglesia_nombre'           => null,
+                'super_scope_mode'         => 'all',
+                'super_church_filter'      => null,
+                'super_church_filter_name' => null,
+                'profiles_count'           => count($profiles),
+            ];
+
+            $userRepo->incrementLogins($userId);
+
+            if (!empty($profiles)) {
+                Auth::setActiveProfile($profiles[0]);
+            }
+
+            Logger::info('Registro público completado', [
+                'id_usuario'       => $userId,
+                'usuario'          => $usuario,
+                'tipo_cuenta'      => $tipoCuenta,
+                'id_iglesia'       => $churchId,
+                'terminos_version' => self::TERMS_VERSION,
+                'ip'               => $ip ?? 'unknown',
+            ]);
+
+            $_SESSION['flash_success'] = $tipoCuenta === 'iglesia'
+                ? '¡Bienvenido! Tu iglesia "' . $iglesiaNombre . '" quedó registrada con un espacio listo para cargar tus alabanzas.'
+                : '¡Bienvenido! Tu Espacio Personal quedó listo para comenzar a cargar tus alabanzas.';
+
+            $this->redirect(Auth::homePath());
+        } catch (Throwable $e) {
+            Logger::error('Error técnico durante el registro público', [
+                'usuario' => $usuario,
+                'error'   => $e->getMessage(),
+                'archivo' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+            $fail('Ocurrió un error interno al crear la cuenta. Intenta nuevamente en unos momentos.');
+        }
     }
 
     public function login(): void
     {
         $username = trim((string) ($_POST['usuario'] ?? ''));
         $password = (string) ($_POST['clave'] ?? '');
-        $ip       = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $ip       = \App\Core\Request::clientIp();
 
         if ($username === '' || $password === '') {
             Logger::warning('Intento de login con campos vacíos', ['ip' => $ip]);

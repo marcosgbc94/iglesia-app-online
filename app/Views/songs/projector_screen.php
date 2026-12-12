@@ -183,6 +183,22 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             contain: layout style paint;
             transform: translate3d(0, 0, 0);
         }
+        .hm-external-copyright-footer {
+            position: fixed;
+            bottom: 1.1vh;
+            left: 5vw;
+            right: 5vw;
+            z-index: 14;
+            text-align: center;
+            font-size: clamp(0.68rem, 1.05vw, 0.95rem);
+            color: rgba(255, 255, 255, 0.72);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .hm-external-stage.hide-cursor {
             cursor: none;
         }
@@ -238,6 +254,8 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     <div id="externalViewport" class="hm-external-viewport d-none">
         <div id="externalLyrics" class="stage-lyrics"></div>
     </div>
+
+    <div id="externalCopyrightFooter" class="hm-external-copyright-footer d-none" aria-live="off"></div>
 
     <div id="externalVideoLayer" class="hm-external-video-layer d-none">
         <iframe id="externalVideoIframe" class="d-none" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
@@ -332,9 +350,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     const bgVideo     = document.getElementById('externalBgVideo');
     const bgImage     = document.getElementById('externalBgImage');
     const bgOverlay   = document.getElementById('externalBgOverlay');
-    const slideCounterEl = document.getElementById('externalSlideCounter');
-    const viewport       = document.getElementById('externalViewport');
-    const lyricsEl       = document.getElementById('externalLyrics');
+    const slideCounterEl    = document.getElementById('externalSlideCounter');
+    const viewport          = document.getElementById('externalViewport');
+    const lyricsEl          = document.getElementById('externalLyrics');
+    const copyrightFooterEl = document.getElementById('externalCopyrightFooter');
     const videoLayer     = document.getElementById('externalVideoLayer');
     const videoIframe    = document.getElementById('externalVideoIframe');
     const videoEl        = document.getElementById('externalVideoEl');
@@ -663,6 +682,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             slideCounterEl.classList.add('d-none');
             slideCounterEl.textContent = '';
         }
+        if (copyrightFooterEl) {
+            copyrightFooterEl.classList.add('d-none');
+            copyrightFooterEl.textContent = '';
+        }
         document.title = DEFAULT_TITLE;
     }
 
@@ -686,9 +709,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         const slideUid        = String(payload.slide_uid || '');
         const slideCur        = Number(payload.meta?.current || 0);
         const slideTot        = Number(payload.meta?.total || 0);
+        const creditsText     = String(payload.credits || '').trim();
         const contentKey      = String(item.texto_html || item.texto || item.titulo || '');
         const contentStamp    = `${slideUid}|${item.kind || ''}|${contentKey}`;
-        const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}`;
+        const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${creditsText}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}`;
         if (stamp === lastRenderedStamp) return;
         const slideChanged    = contentStamp !== lastContentStamp;
         lastRenderedStamp     = stamp;
@@ -709,6 +733,15 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             } else {
                 slideCounterEl.textContent = '';
                 slideCounterEl.classList.add('d-none');
+            }
+        }
+        if (copyrightFooterEl) {
+            if (creditsText !== '' && item.kind !== 'verse') {
+                copyrightFooterEl.textContent = creditsText;
+                copyrightFooterEl.classList.remove('d-none');
+            } else {
+                copyrightFooterEl.textContent = '';
+                copyrightFooterEl.classList.add('d-none');
             }
         }
 
@@ -971,6 +1004,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         if (slideCounterEl) {
             slideCounterEl.classList.add('d-none');
             slideCounterEl.textContent = '';
+        }
+        if (copyrightFooterEl) {
+            copyrightFooterEl.classList.add('d-none');
+            copyrightFooterEl.textContent = '';
         }
 
         videoLayer.classList.remove('d-none');

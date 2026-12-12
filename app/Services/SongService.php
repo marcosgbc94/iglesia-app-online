@@ -405,6 +405,18 @@ final class SongService
 
         $videoUrl = self::normalizeVideoUrl((string) ($input['video_url'] ?? ''));
 
+        $copyrightRaw = trim((string) ($input['copyright'] ?? ''));
+        if ($copyrightRaw !== '' && mb_strlen($copyrightRaw, 'UTF-8') > 255) {
+            throw new RuntimeException('El campo de copyright / editorial no puede superar los 255 caracteres.');
+        }
+        $copyright = $copyrightRaw !== '' ? $copyrightRaw : null;
+
+        $ccliCancionRaw = trim((string) ($input['ccli_cancion'] ?? ''));
+        if ($ccliCancionRaw !== '' && !preg_match('/^[A-Za-z0-9\-\s]{1,32}$/', $ccliCancionRaw)) {
+            throw new RuntimeException('El número CCLI de la canción solo puede contener letras, números y guiones (máx. 32 caracteres).');
+        }
+        $ccliCancion = $ccliCancionRaw !== '' ? $ccliCancionRaw : null;
+
         return [
             'data' => [
                 'id_tipo_cancion' => $tipoId,
@@ -421,6 +433,9 @@ final class SongService
                 'eliminable'      => isset($input['eliminable']) ? 1 : 0,
                 'borrador'        => 0,
                 'visible'         => isset($input['visible']) ? 1 : 0,
+                'dominio_publico' => isset($input['dominio_publico']) ? 1 : 0,
+                'copyright'       => $copyright,
+                'ccli_cancion'    => $ccliCancion,
             ],
             'author_ids'   => is_array($input['autores'] ?? null) ? $input['autores'] : [],
             'tag_ids'      => is_array($input['tags'] ?? null) ? $input['tags'] : [],
@@ -888,6 +903,8 @@ final class SongService
         $bibleFontSize     = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
         $bibleMaxReadings  = $this->paramRepo->getInt('BIBLIA_MAX_LECTURAS', 10);
         $screensaverImage  = trim(str_replace('\\', '/', (string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
+        $ccliNumero        = trim((string) $this->paramRepo->getValue('CCLI_NUMERO', ''));
+        $showCreditsRaw    = trim((string) $this->paramRepo->getValue('PROYECTOR_MOSTRAR_CREDITOS', '1'));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
@@ -924,6 +941,8 @@ final class SongService
             'bible_max_readings'  => $bibleMaxReadings,
             'projector_font_size' => $projectorFontSize,
             'screensaver_image'   => $screensaverImage,
+            'ccli_numero'         => $ccliNumero,
+            'show_credits'        => $showCreditsRaw !== '0',
         ];
     }
 
@@ -1167,7 +1186,6 @@ final class SongService
 
         $churchTargets = [];
         $hasPersonal   = false;
-        $hasGlobal     = Auth::isSuperAdmin();
 
         $profileRepo = new UserProfileRepository();
         $profiles    = $profileRepo->findActiveByUser($userId);
@@ -1182,7 +1200,6 @@ final class SongService
             }
 
             if ($scope === 'GLOBAL' || strcasecmp($role, 'Super Administrador') === 0) {
-                $hasGlobal = true;
                 continue;
             }
 
@@ -1200,22 +1217,6 @@ final class SongService
                     'id'          => (string) $cid,
                     'nombre'      => (string) ($p['iglesia_nombre'] ?? ''),
                     'rol_nombre'  => $role,
-                    'is_personal' => false,
-                ];
-            }
-        }
-
-        if ($hasGlobal) {
-            $churchRepo = new ChurchRepository();
-            foreach ($churchRepo->findAllActive() as $ch) {
-                $cid = (int) ($ch['id'] ?? 0);
-                if ($cid <= 0 || ($excludeChurchId !== null && $cid === $excludeChurchId) || isset($churchTargets[$cid])) {
-                    continue;
-                }
-                $churchTargets[$cid] = [
-                    'id'          => (string) $cid,
-                    'nombre'      => (string) ($ch['nombre'] ?? ''),
-                    'rol_nombre'  => 'Super Administrador',
                     'is_personal' => false,
                 ];
             }
@@ -1271,6 +1272,9 @@ final class SongService
         }
         if (!$isSourcePersonal && !$isTargetPersonal && $sourceChurchId === $targetChurchId) {
             throw new RuntimeException('La canción ya pertenece a la iglesia seleccionada.');
+        }
+        if (!$isSourcePersonal && !$isTargetPersonal && (int) ($song['dominio_publico'] ?? 0) !== 1) {
+            throw new RuntimeException('Por cumplimiento de derechos de autor (CCLI), entre iglesias distintas solo se pueden copiar canciones marcadas como «Dominio público». Puedes copiar libremente hacia o desde tu Espacio Personal.');
         }
 
         $allowedTargets = $this->getTransferTargetChurches($userId, $sourceChurchId, $isSourcePersonal);
@@ -1370,18 +1374,25 @@ final class SongService
             throw new RuntimeException('No tienes permisos de escritura en el destino seleccionado.');
         }
 
-        $copied  = 0;
-        $skipped = 0;
+        $copied           = 0;
+        $skipped          = 0;
+        $copyrightBlocked = 0;
         foreach ($cleanIds as $songId) {
             try {
                 $this->copySongToChurch($songId, $target, $userId);
                 $copied++;
-            } catch (RuntimeException) {
+            } catch (RuntimeException $e) {
                 $skipped++;
+                if (str_contains($e->getMessage(), 'Dominio público')) {
+                    $copyrightBlocked++;
+                }
             }
         }
 
         if ($copied === 0) {
+            if ($copyrightBlocked > 0) {
+                throw new RuntimeException('Por cumplimiento de derechos de autor (CCLI), entre iglesias distintas solo se pueden copiar canciones marcadas como «Dominio público». Ninguna de las seleccionadas tenía esa marca.');
+            }
             throw new RuntimeException('No se pudo copiar ninguna de las canciones seleccionadas (puede que ya pertenezcan a ese destino).');
         }
 

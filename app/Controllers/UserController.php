@@ -81,8 +81,11 @@ final class UserController extends Controller
             $this->redirect('/users/create');
         }
 
+        $userWillBeActive = isset($_POST['activo']);
+
         try {
             $profiles = $this->parseProfilesInput($_POST, $repo, $isSuperAdmin);
+            $this->assertChurchRoleLimits($profiles, $repo, $profileRepo, null, $userWillBeActive);
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect('/users/create');
@@ -182,8 +185,13 @@ final class UserController extends Controller
 
         $isSharedUser = !$isSuperAdmin && $churchId !== null && $profileRepo->hasProfilesOutsideChurch($targetId, $churchId);
 
+        $userWillBeActive = ($isSuperAdmin || !$isSharedUser)
+            ? isset($_POST['activo'])
+            : ((int) ($targetUser['activo'] ?? 1) === 1);
+
         try {
             $profiles = $this->parseProfilesInput($_POST, $repo, $isSuperAdmin);
+            $this->assertChurchRoleLimits($profiles, $repo, $profileRepo, $targetId, $userWillBeActive);
         } catch (RuntimeException $e) {
             $_SESSION['flash_error'] = $e->getMessage();
             $this->redirect("/users/edit/{$targetId}");
@@ -364,6 +372,73 @@ final class UserController extends Controller
         }
 
         return $profiles;
+    }
+
+    /**
+     * Valida que los perfiles activos de iglesia no superen los cupos por rol configurados.
+     *
+     * @param array<int, array{id_rol:int, id_iglesia:?int, activo:int}> $profiles
+     */
+    private function assertChurchRoleLimits(array $profiles, UserRepository $userRepo, UserProfileRepository $profileRepo, ?int $excludeUserId, bool $userWillBeActive): void
+    {
+        if (!$userWillBeActive) {
+            return;
+        }
+
+        $rolesMeta = [];
+        foreach ($userRepo->getActiveRoles() as $r) {
+            $rolesMeta[(int) $r['id']] = [
+                'nombre' => mb_strtolower(trim((string) ($r['nombre'] ?? '')), 'UTF-8'),
+                'ambito' => strtoupper(trim((string) ($r['ambito'] ?? 'IGLESIA'))),
+            ];
+        }
+
+        $paramRepo = new \App\Repositories\ParameterRepository();
+        $checked   = [];
+
+        foreach ($profiles as $p) {
+            $roleId   = (int) ($p['id_rol'] ?? 0);
+            $churchId = isset($p['id_iglesia']) ? (int) $p['id_iglesia'] : 0;
+            $active   = (int) ($p['activo'] ?? 0);
+
+            if ($active !== 1 || $churchId <= 0 || !isset($rolesMeta[$roleId])) {
+                continue;
+            }
+            if ($rolesMeta[$roleId]['ambito'] !== 'IGLESIA') {
+                continue;
+            }
+
+            $dedupeKey = $churchId . ':' . $roleId;
+            if (isset($checked[$dedupeKey])) {
+                continue;
+            }
+            $checked[$dedupeKey] = true;
+
+            $roleName = $rolesMeta[$roleId]['nombre'];
+            $limitCfg = match ($roleName) {
+                'administrador'             => ['key' => 'IGLESIA_MAX_ADMINISTRADORES', 'default' => 2, 'label' => 'Administradores'],
+                'editor'                    => ['key' => 'IGLESIA_MAX_EDITORES', 'default' => 3, 'label' => 'Editores'],
+                'visualizador', 'visitante' => ['key' => 'IGLESIA_MAX_VISITANTES', 'default' => 20, 'label' => 'Visualizadores / Visitantes'],
+                default                     => null,
+            };
+
+            if ($limitCfg === null) {
+                continue;
+            }
+
+            $maxAllowed = $paramRepo->getInt($limitCfg['key'], $limitCfg['default'], $churchId);
+            if ($maxAllowed <= 0) {
+                continue;
+            }
+
+            $currentActive = $profileRepo->countActiveUsersByChurchAndRole($churchId, $roleId, $excludeUserId);
+            if ($currentActive + 1 > $maxAllowed) {
+                throw new RuntimeException(
+                    "Esta iglesia alcanzó el límite máximo de {$maxAllowed} {$limitCfg['label']} activos ({$currentActive}/{$maxAllowed}). "
+                    . 'Desactiva otro usuario o solicita al Super Administrador aumentar el cupo.'
+                );
+            }
+        }
     }
 
     private function pullFlash(string $key): ?string

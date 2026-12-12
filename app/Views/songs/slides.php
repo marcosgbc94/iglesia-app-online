@@ -39,16 +39,19 @@ $songAudioSize      = $audioSystemEnabled ? (int) ($song['audio_size'] ?? 0) : 0
 $hasSongAudio       = $songAudioUrl !== '';
 
 $songMeta = [
-    'codigo'      => (string) ($song['codigo'] ?? ''),
-    'titulo'      => $formattedTitle,
-    'tipo_nombre' => (string) ($song['tipo_nombre'] ?? ''),
-    'tono'        => (string) ($song['tono'] ?? ''),
-    'numero'      => !empty($song['numero']) ? (int) $song['numero'] : null,
-    'pagina'      => !empty($song['pagina']) ? (int) $song['pagina'] : null,
-    'autores'     => (string) ($formattedSlides[0]['autores'] ?? ''),
-    'es_mix'      => (bool) ($isMix ?? false),
-    'es_nota'     => $isNoteType,
-    'video_url'   => $songVideoUrl,
+    'codigo'          => (string) ($song['codigo'] ?? ''),
+    'titulo'          => $formattedTitle,
+    'tipo_nombre'     => (string) ($song['tipo_nombre'] ?? ''),
+    'tono'            => (string) ($song['tono'] ?? ''),
+    'numero'          => !empty($song['numero']) ? (int) $song['numero'] : null,
+    'pagina'          => !empty($song['pagina']) ? (int) $song['pagina'] : null,
+    'autores'         => (string) ($formattedSlides[0]['autores'] ?? ''),
+    'es_mix'          => (bool) ($isMix ?? false),
+    'es_nota'         => $isNoteType,
+    'video_url'       => $songVideoUrl,
+    'dominio_publico' => (int) ($song['dominio_publico'] ?? 0) === 1,
+    'copyright'       => trim((string) ($song['copyright'] ?? '')),
+    'ccli_cancion'    => trim((string) ($song['ccli_cancion'] ?? '')),
 ];
 
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -430,6 +433,8 @@ if ($simpleAuthors !== '') {
                 <div id="stageLyrics" class="stage-lyrics"></div>
             </div>
 
+            <div id="stageCopyrightFooter" class="hm-stage-copyright-footer d-none" aria-live="off"></div>
+
             <div class="stage-controls hm-stage-controls pt-2">
                 <div class="hm-stage-pill-group hm-stage-nav">
                     <button type="button" id="btnPrev" class="hm-circle-btn" title="Diapositiva anterior" data-shortcut-action="slides.prev" data-shortcut-label="Diapositiva anterior" aria-label="Anterior">
@@ -708,6 +713,30 @@ $modifierLabel = $modifierName !== ''
                                     <span class="text-muted">N° Himnario</span>
                                     <span class="fw-semibold text-end"><?= !empty($song['numero']) ? (int) $song['numero'] : '<span class="text-muted fw-normal">—</span>' ?></span>
                                 </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">Derechos de autor</span>
+                                    <span class="text-end">
+                                        <?php if ((int) ($song['dominio_publico'] ?? 0) === 1): ?>
+                                            <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle fw-normal">
+                                                <i class="bi bi-globe2 me-1"></i>Dominio público
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-muted fw-normal">Protegida / con licencia</span>
+                                        <?php endif; ?>
+                                    </span>
+                                </div>
+                                <?php if (!empty($song['copyright'])): ?>
+                                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                        <span class="text-muted">Copyright / Editorial</span>
+                                        <span class="fw-semibold text-end"><?= htmlspecialchars((string) $song['copyright'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($song['ccli_cancion'])): ?>
+                                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                        <span class="text-muted">N.º CCLI canción</span>
+                                        <span class="fw-semibold font-monospace text-end">CCLI #<?= htmlspecialchars((string) $song['ccli_cancion'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (!empty($song['tags']) && is_array($song['tags'])): ?>
                                     <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
                                         <span class="text-muted">Tags</span>
@@ -861,9 +890,13 @@ $modifierLabel = $modifierName !== ''
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="alert alert-light border small text-muted mb-0">
+                <div class="alert alert-light border small text-muted mb-2">
                     <i class="bi bi-info-circle me-1 text-primary"></i>
                     Se creará una <strong>copia independiente</strong> en el destino seleccionado (letra, tono, autores, tópicos y mix si aplica), asociada a tu usuario. <strong>No</strong> se copian los favoritos ni queda enlazada a la canción original.
+                </div>
+                <div class="alert alert-warning border-warning-subtle small mb-0 py-2">
+                    <i class="bi bi-shield-exclamation me-1"></i>
+                    <strong>Cumplimiento de licencias (CCLI):</strong> entre dos iglesias distintas solo se permite copiar canciones marcadas como <strong>Dominio público</strong>, ya que las licencias no son transferibles entre congregaciones. Las copias hacia o desde tu <strong>Espacio Personal</strong> siguen habilitadas sin transferir derechos ni licencias.
                 </div>
             </div>
             <div class="modal-footer py-2">
@@ -1140,6 +1173,34 @@ $modifierLabel = $modifierName !== ''
     const stageToneBadge            = document.getElementById('stageToneBadge');
     const stageCounter              = document.getElementById('stageCounter');
     const stageLyrics               = document.getElementById('stageLyrics');
+    const stageCopyrightFooter      = document.getElementById('stageCopyrightFooter');
+
+    function buildCreditsText() {
+        if (defaultConfig.show_credits === false || songMeta.es_nota) {
+            return '';
+        }
+        const title   = String(songMeta.titulo || '').trim();
+        const authors = String(songMeta.autores || '').trim();
+        const parts   = [];
+        if (title) parts.push(`«${title}»`);
+        if (authors) parts.push(authors);
+
+        if (songMeta.dominio_publico) {
+            parts.push('Dominio público');
+            return parts.join(' · ');
+        }
+
+        const copyright  = String(songMeta.copyright || '').trim();
+        const ccliSong   = String(songMeta.ccli_cancion || '').trim();
+        const ccliChurch = String(defaultConfig.ccli_numero || '').trim();
+        if (!copyright && !ccliSong && !ccliChurch) {
+            return '';
+        }
+        if (copyright) parts.push(copyright);
+        if (ccliSong) parts.push(`CCLI #${ccliSong}`);
+        if (ccliChurch) parts.push(`Utilizado con permiso · Licencia CCLI #${ccliChurch}`);
+        return parts.join(' · ');
+    }
     const stageAutoplayProgress     = document.getElementById('stageAutoplayProgress');
     const stageAutoplayProgressFill = document.getElementById('stageAutoplayProgressFill');
     const thumbsList                = document.getElementById('thumbsList');
@@ -1301,6 +1362,7 @@ $modifierLabel = $modifierName !== ''
                 can_next: currentIndex < stageSlides.length - 1,
                 url: SONG_URL,
             },
+            credits: buildCreditsText(),
             slide: item,
             style: {
                 bg_color: currentBgColor,
@@ -1545,6 +1607,17 @@ $modifierLabel = $modifierName !== ''
         document.querySelectorAll('#simpleViewBody .hm-simple-block[data-stage-idx]').forEach((el) => {
             el.classList.toggle('is-active', Number(el.dataset.stageIdx) === currentIndex);
         });
+
+        if (stageCopyrightFooter) {
+            const creditsText = buildCreditsText();
+            if (creditsText) {
+                stageCopyrightFooter.textContent = creditsText;
+                stageCopyrightFooter.classList.remove('d-none');
+            } else {
+                stageCopyrightFooter.textContent = '';
+                stageCopyrightFooter.classList.add('d-none');
+            }
+        }
 
         if (shouldBroadcast) {
             broadcastLiveState();

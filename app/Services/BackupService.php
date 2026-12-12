@@ -300,15 +300,18 @@ final class BackupService
         $recentSongs = $stmt->fetchAll();
 
         // Desglose por iglesia y espacios personales (solo en modo Global)
-        $totalChurches   = 0;
-        $byChurch        = [];
-        $personalSummary = null;
+        $totalChurches          = 0;
+        $churchesWithLicense    = 0;
+        $churchesWithoutLicense = 0;
+        $byChurch               = [];
+        $personalSummary        = null;
         if ($churchId === null && $personalOwnerId === null && !$onlyAllPersonal) {
             try {
                 $byChurch = $this->db->query(
-                    'SELECT ig.id,
+                    "SELECT ig.id,
                             ig.nombre,
                             ig.activo,
+                            (SELECT TRIM(p.valor) FROM parametro p WHERE p.id_iglesia = ig.id AND p.clave = 'CCLI_NUMERO' AND p.activo = 1 AND p.vigencia = 1 LIMIT 1) AS ccli_numero,
                             (SELECT COUNT(*) FROM cancion c WHERE c.id_iglesia = ig.id AND c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0) AS total_songs,
                             (SELECT COALESCE(SUM(c.vistas), 0) FROM cancion c WHERE c.id_iglesia = ig.id AND c.activo = 1 AND c.vigencia = 1 AND c.borrador = 0) AS total_views,
                             (SELECT COUNT(*) FROM autor a WHERE a.id_iglesia = ig.id AND a.activo = 1 AND a.vigencia = 1) AS total_authors,
@@ -318,9 +321,15 @@ final class BackupService
                               WHERE up.id_iglesia = ig.id AND up.activo = 1 AND up.vigencia = 1) AS total_users
                      FROM iglesia ig
                      WHERE ig.vigencia = 1
-                     ORDER BY total_songs DESC, ig.nombre ASC'
+                     ORDER BY total_songs DESC, ig.nombre ASC"
                 )->fetchAll();
                 foreach ($byChurch as &$chRow) {
+                    $chRow['ccli_numero'] = trim((string) ($chRow['ccli_numero'] ?? ''));
+                    if ($chRow['ccli_numero'] !== '') {
+                        $churchesWithLicense++;
+                    } else {
+                        $churchesWithoutLicense++;
+                    }
                     $chStorage = HostingStatusService::measureScopeStorage('iglesia_' . (int) $chRow['id']);
                     $chRow['disk_bytes']        = $chStorage['bytes'];
                     $chRow['disk_files']        = $chStorage['files'];
@@ -333,8 +342,14 @@ final class BackupService
 
                 $totalChurches = count(array_filter($byChurch, static fn(array $r): bool => (int) ($r['activo'] ?? 0) === 1));
 
+                $personalCcliRaw = $this->db->query(
+                    "SELECT TRIM(valor) FROM parametro WHERE id_iglesia IS NULL AND clave = 'CCLI_NUMERO' AND activo = 1 AND vigencia = 1 LIMIT 1"
+                )->fetchColumn();
+                $personalCcli = is_string($personalCcliRaw) ? trim($personalCcliRaw) : '';
+
                 $personalStorage = HostingStatusService::measureAllPersonalStorage();
                 $personalSummary = [
+                    'ccli_numero'       => $personalCcli,
                     'total_songs'       => (int) $this->db->query('SELECT COUNT(*) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
                     'total_views'       => (int) $this->db->query('SELECT COALESCE(SUM(vistas), 0) FROM cancion WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1 AND borrador = 0')->fetchColumn(),
                     'total_authors'     => (int) $this->db->query('SELECT COUNT(*) FROM autor WHERE id_iglesia IS NULL AND activo = 1 AND vigencia = 1')->fetchColumn(),
@@ -358,14 +373,16 @@ final class BackupService
         }
 
         return [
-            'total_songs'      => $totalSongs,
-            'songs_with_audio' => $songsWithAudio,
-            'songs_with_video' => $songsWithVideo,
-            'disk_usage'       => $diskUsage,
-            'total_authors'    => $totalAuthors,
-            'total_users'      => $totalUsers,
-            'total_tags'       => $totalTags,
-            'total_churches'   => $totalChurches,
+            'total_songs'              => $totalSongs,
+            'songs_with_audio'         => $songsWithAudio,
+            'songs_with_video'         => $songsWithVideo,
+            'disk_usage'               => $diskUsage,
+            'total_authors'            => $totalAuthors,
+            'total_users'              => $totalUsers,
+            'total_tags'               => $totalTags,
+            'total_churches'           => $totalChurches,
+            'churches_with_license'    => $churchesWithLicense,
+            'churches_without_license' => $churchesWithoutLicense,
             'alabanzas_count'  => $alabanzasCount,
             'coros_count'      => $corosCount,
             'himnos_count'     => $himnosCount,

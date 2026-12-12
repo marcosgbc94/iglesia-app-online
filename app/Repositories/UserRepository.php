@@ -11,6 +11,7 @@ final class UserRepository
 {
     private static bool $activityColumnsChecked = false;
     private static bool $personalRoleChecked = false;
+    private static bool $legalColumnsChecked = false;
     private PDO $db;
 
     public function __construct()
@@ -234,6 +235,50 @@ final class UserRepository
         }
     }
 
+    public function ensureLegalColumns(): void
+    {
+        if (self::$legalColumnsChecked) {
+            return;
+        }
+        self::$legalColumnsChecked = true;
+        try {
+            $hasVersion = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'terminos_version'")->fetch();
+            if ($hasVersion === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `terminos_version` VARCHAR(20) DEFAULT NULL AFTER `ultimo_ingreso`');
+            }
+            $hasAcceptedAt = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'terminos_aceptados_en'")->fetch();
+            if ($hasAcceptedAt === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `terminos_aceptados_en` DATETIME DEFAULT NULL AFTER `terminos_version`');
+            }
+            $hasIp = $this->db->query("SHOW COLUMNS FROM `usuario` LIKE 'terminos_ip'")->fetch();
+            if ($hasIp === false) {
+                $this->db->exec('ALTER TABLE `usuario` ADD COLUMN `terminos_ip` VARCHAR(45) DEFAULT NULL AFTER `terminos_aceptados_en`');
+            }
+        } catch (\Throwable) {
+        }
+    }
+
+    public function recordTermsAcceptance(int $userId, string $version, ?string $ip = null): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $cleanIp = $ip !== null ? mb_substr(trim($ip), 0, 45, 'UTF-8') : null;
+        $stmt    = $this->db->prepare(
+            'UPDATE usuario
+             SET terminos_version = :version,
+                 terminos_aceptados_en = :aceptados_en,
+                 terminos_ip = :ip
+             WHERE id = :id AND vigencia = 1'
+        );
+        $stmt->execute([
+            'version'      => mb_substr(trim($version), 0, 20, 'UTF-8'),
+            'aceptados_en' => date('Y-m-d H:i:s'),
+            'ip'           => $cleanIp !== '' ? $cleanIp : null,
+            'id'           => $userId,
+        ]);
+    }
+
     public function getActiveRoles(?string $scope = null): array
     {
         $this->ensurePersonalRole();
@@ -352,7 +397,7 @@ final class UserRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(array $data, int $createdBy): int
+    public function create(array $data, ?int $createdBy = null): int
     {
         $sql = 'INSERT INTO usuario (
                     uuid, id_rol, usuario, clave, nombres, paterno, materno,

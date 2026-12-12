@@ -97,22 +97,30 @@ ob_start();
                         'PROYECTOR_TEXT_TITLE_COLOR' => 'Color de títulos y secciones',
                         'PROYECTOR_FONT_SIZE'        => 'Tamaño de fuente',
                         'PROYECTOR_SALVAPANTALLAS'   => 'Salvapantallas',
-                        'HIMNARIO_FONT_SIZE'         => 'Tamaño de fuente',
-                        'MAX_CARACTERES_LINEA'       => 'Máximo de caracteres por línea',
-                        'BIBLIA_FONT_SIZE'           => 'Tamaño de fuente',
-                        'BIBLIA_MAX_LECTURAS'        => 'Máximo de lecturas simultáneas',
-                        'AUDIO_SISTEMA_ACTIVO'       => 'Sistema de audios de canciones',
-                        'AUDIO_MAX_MB'               => 'Tamaño máximo por audio',
-                        'AUDIO_CUOTA_MB'             => 'Cuota total de audios',
-                        'AUDIO_CUOTA_ARCHIVOS'       => 'Máximo de archivos de audio',
-                        'MEDIA_IMAGEN_MAX_MB'        => 'Tamaño máximo de imágenes',
-                        'MEDIA_VIDEO_MAX_MB'         => 'Tamaño máximo de videos',
-                        'HOSTING_CUOTA_MB'           => 'Capacidad total del hosting',
+                        'PROYECTOR_MOSTRAR_CREDITOS'  => 'Mostrar créditos y copyright en proyector',
+                        'CCLI_NUMERO'                 => 'N.º de licencia CCLI de la iglesia',
+                        'HIMNARIO_FONT_SIZE'          => 'Tamaño de fuente',
+                        'MAX_CARACTERES_LINEA'        => 'Máximo de caracteres por línea',
+                        'BIBLIA_FONT_SIZE'            => 'Tamaño de fuente',
+                        'BIBLIA_MAX_LECTURAS'         => 'Máximo de lecturas simultáneas',
+                        'REGISTRO_PUBLICO_ACTIVO'     => 'Mostrar formulario de registro público',
+                        'IGLESIA_MAX_ADMINISTRADORES' => 'Máximo de Administradores por iglesia',
+                        'IGLESIA_MAX_EDITORES'        => 'Máximo de Editores por iglesia',
+                        'IGLESIA_MAX_VISITANTES'      => 'Máximo de Visualizadores / Visitantes por iglesia',
+                        'AUDIO_SISTEMA_ACTIVO'        => 'Sistema de audios de canciones',
+                        'AUDIO_MAX_MB'                => 'Tamaño máximo por audio',
+                        'AUDIO_CUOTA_MB'              => 'Cuota total de audios',
+                        'AUDIO_CUOTA_ARCHIVOS'        => 'Máximo de archivos de audio',
+                        'MEDIA_IMAGEN_MAX_MB'         => 'Tamaño máximo de imágenes',
+                        'MEDIA_VIDEO_MAX_MB'          => 'Tamaño máximo de videos',
+                        'HOSTING_CUOTA_MB'            => 'Capacidad total del hosting',
                     ];
                     $paramGroups = [
                         'proyector' => ['label' => 'Proyector y apariencia', 'icon' => 'bi-easel2', 'items' => []],
                         'himnario'  => ['label' => 'Himnario y formato', 'icon' => 'bi-music-note-list', 'items' => []],
                         'biblia'    => ['label' => 'Biblia', 'icon' => 'bi-book', 'items' => []],
+                        'licencias' => ['label' => 'Licencias y derechos de autor', 'icon' => 'bi-shield-check', 'items' => []],
+                        'accesos'   => ['label' => 'Registro y límites de usuarios (Solo Super Admin)', 'icon' => 'bi-people', 'items' => []],
                         'archivos'  => ['label' => 'Archivos y cuotas (Solo Super Admin)', 'icon' => 'bi-hdd', 'items' => []],
                         'otros'     => ['label' => 'General', 'icon' => 'bi-gear', 'items' => []],
                     ];
@@ -120,8 +128,12 @@ ob_start();
                     foreach ($visibleParameters as $paramItem) {
                         $k = (string) ($paramItem['clave'] ?? '');
                         $paramValuesByKey[$k] = (string) ($paramItem['valor'] ?? '');
-                        if (in_array($k, \App\Repositories\ParameterRepository::SUPER_ADMIN_ONLY_KEYS, true)) {
+                        if (in_array($k, ['REGISTRO_PUBLICO_ACTIVO', 'IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES'], true)) {
+                            $paramGroups['accesos']['items'][] = $paramItem;
+                        } elseif (in_array($k, \App\Repositories\ParameterRepository::SUPER_ADMIN_ONLY_KEYS, true)) {
                             $paramGroups['archivos']['items'][] = $paramItem;
+                        } elseif (in_array($k, ['CCLI_NUMERO', 'PROYECTOR_MOSTRAR_CREDITOS'], true)) {
+                            $paramGroups['licencias']['items'][] = $paramItem;
                         } elseif (str_starts_with($k, 'PROYECTOR_')) {
                             $paramGroups['proyector']['items'][] = $paramItem;
                         } elseif (str_starts_with($k, 'BIBLIA_')) {
@@ -141,11 +153,29 @@ ob_start();
                     <?php foreach ($paramGroups as $groupKey => $group): ?>
                         <?php if (empty($group['items'])) continue; ?>
                         <div class="hm-param-group">
-                            <div class="hm-param-group-header">
-                                <span class="hm-param-group-icon">
-                                    <i class="bi <?= htmlspecialchars($group['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                            <div class="hm-param-group-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <span class="d-inline-flex align-items-center gap-2">
+                                    <span class="hm-param-group-icon">
+                                        <i class="bi <?= htmlspecialchars($group['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                    </span>
+                                    <span><?= htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
-                                <span><?= htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php if ($groupKey === 'licencias'): ?>
+                                    <?php
+                                    $ccliExportUrl = $baseUrl . '/estadisticas/reporte-ccli';
+                                    if ($isGlobalParams) {
+                                        $ccliExportUrl .= '?param_church_id=' . ($selectedParamScope === 'personal' ? 'personal' : (int) ($selectedParamChurchId ?? 0));
+                                    }
+                                    ?>
+                                    <a href="<?= htmlspecialchars($ccliExportUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                       class="btn btn-outline-primary btn-sm text-nowrap py-0 px-2"
+                                       style="font-size: 0.78rem;"
+                                       data-bs-toggle="tooltip"
+                                       data-bs-placement="top"
+                                       data-bs-title="Exportar listado de canciones con créditos, dominio público, N.º CCLI y vistas en CSV">
+                                        <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar reporte CCLI (CSV)
+                                    </a>
+                                <?php endif; ?>
                             </div>
                             <div class="hm-param-panel">
                                 <?php if ($groupKey === 'proyector'): ?>
@@ -170,6 +200,7 @@ ob_start();
                                         'AUDIO_MAX_MB'         => ['min' => 1, 'max' => 100, 'unit' => 'MB'],
                                         'AUDIO_CUOTA_MB'       => ['min' => 5, 'max' => 5000, 'unit' => 'MB'],
                                         'AUDIO_CUOTA_ARCHIVOS' => ['min' => 1, 'max' => 1000, 'unit' => 'arch.'],
+                                        'IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES' => ['min' => 0, 'max' => 500, 'unit' => 'usr.'],
                                         'MEDIA_IMAGEN_MAX_MB'  => ['min' => 1, 'max' => 50, 'unit' => 'MB'],
                                         'MEDIA_VIDEO_MAX_MB'   => ['min' => 1, 'max' => 200, 'unit' => 'MB'],
                                         'HOSTING_CUOTA_MB'     => ['min' => 0, 'max' => 10485760, 'unit' => 'MB'],
@@ -177,8 +208,9 @@ ob_start();
                                     };
                                     $isNumeric       = $numericMeta !== null;
                                     $isScreensaver   = $clave === 'PROYECTOR_SALVAPANTALLAS';
-                                    $isBooleanToggle = $clave === 'AUDIO_SISTEMA_ACTIVO';
-                                    $unitSuffix    = $numericMeta['unit'] ?? '';
+                                    $isBooleanToggle = in_array($clave, ['AUDIO_SISTEMA_ACTIVO', 'PROYECTOR_MOSTRAR_CREDITOS', 'REGISTRO_PUBLICO_ACTIVO'], true);
+                                    $isOptionalCcli  = $clave === 'CCLI_NUMERO';
+                                    $unitSuffix      = $numericMeta['unit'] ?? '';
                                     ?>
                                     <div class="hm-param-row" id="hmParamRow_<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
                                         <form action="<?= htmlspecialchars($baseUrl . '/configuraciones/update/' . $param['id'], ENT_QUOTES, 'UTF-8') ?>"
@@ -251,6 +283,13 @@ ob_start();
                                                                 </option>
                                                             <?php endforeach; ?>
                                                         </select>
+                                                    <?php elseif ($isOptionalCcli): ?>
+                                                        <input type="text"
+                                                               name="valor"
+                                                               class="form-control form-control-sm hm-param-text hm-param-value-input"
+                                                               maxlength="32"
+                                                               placeholder="Ej: 123456"
+                                                               value="<?= htmlspecialchars($valor, ENT_QUOTES, 'UTF-8') ?>">
                                                     <?php else: ?>
                                                         <input type="text"
                                                                name="valor"

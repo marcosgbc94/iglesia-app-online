@@ -122,7 +122,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout && !$isApiV1R
             'uri'         => $uri,
             'has_post'    => isset($_POST['_token']),
             'has_session' => isset($_SESSION['_csrf_token']),
-            'ip'          => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+            'ip'          => \App\Core\Request::clientIp(),
         ]);
 
         http_response_code(403);
@@ -138,6 +138,9 @@ $router = new Router();
 $router->get('/', 'AuthController@showLogin');
 $router->get('/login', 'AuthController@showLogin');
 $router->post('/login', 'AuthController@login');
+$router->get('/register', 'AuthController@showRegister');
+$router->post('/register', 'AuthController@register');
+$router->get('/terminos', 'AuthController@showTerms');
 $router->get('/select-profile', 'AuthController@showSelectProfile');
 $router->post('/select-profile', 'AuthController@selectProfile');
 $router->post('/switch-profile', 'AuthController@selectProfile');
@@ -209,6 +212,7 @@ $router->get('/biblia/api/{code}/search', 'BibleController@search');
 $router->post('/biblia/api/favorite', 'BibleController@toggleFavorite');
 
 $router->get('/estadisticas', 'BackupController@index');
+$router->get('/estadisticas/reporte-ccli', 'BackupController@exportCcliCsv');
 $router->get('/backup', 'BackupController@index');
 $router->post('/backup/download', 'BackupController@download');
 

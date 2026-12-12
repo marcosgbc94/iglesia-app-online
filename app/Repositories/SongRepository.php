@@ -53,6 +53,18 @@ final class SongRepository
             if ($hasAudioSha === false) {
                 $db->exec('ALTER TABLE `cancion` ADD COLUMN `audio_sha256` CHAR(64) DEFAULT NULL AFTER `audio_size`');
             }
+            $hasPublicDomain = $db->query("SHOW COLUMNS FROM cancion LIKE 'dominio_publico'")->fetch();
+            if ($hasPublicDomain === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `dominio_publico` TINYINT(1) NOT NULL DEFAULT 0 AFTER `visible`');
+            }
+            $hasCopyright = $db->query("SHOW COLUMNS FROM cancion LIKE 'copyright'")->fetch();
+            if ($hasCopyright === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `copyright` VARCHAR(255) DEFAULT NULL AFTER `dominio_publico`');
+            }
+            $hasCcliSong = $db->query("SHOW COLUMNS FROM cancion LIKE 'ccli_cancion'")->fetch();
+            if ($hasCcliSong === false) {
+                $db->exec('ALTER TABLE `cancion` ADD COLUMN `ccli_cancion` VARCHAR(32) DEFAULT NULL AFTER `copyright`');
+            }
         } catch (Throwable) {
         }
 
@@ -216,6 +228,9 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.dominio_publico,
+                    c.copyright,
+                    c.ccli_cancion,
                     c.id_idioma,
                     COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
@@ -285,6 +300,9 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.dominio_publico,
+                    c.copyright,
+                    c.ccli_cancion,
                     c.id_idioma,
                     COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
@@ -368,6 +386,9 @@ final class SongRepository
                     c.eliminable,
                     c.borrador,
                     c.visible,
+                    c.dominio_publico,
+                    c.copyright,
+                    c.ccli_cancion,
                     c.id_idioma,
                     COALESCE(idm.nombre, "Español") AS idioma_nombre,
                     tc.nombre AS tipo_nombre,
@@ -626,11 +647,13 @@ final class SongRepository
             $sql = 'INSERT INTO cancion (
                         uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
                         obs, video_url, contenido, version, fecha_cre, usuario_cre,
-                        activo, vigencia, editable, eliminable, borrador, visible
+                        activo, vigencia, editable, eliminable, borrador, visible,
+                        dominio_publico, copyright, ccli_cancion
                     ) VALUES (
                         :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :video_url, :contenido, 1, CURDATE(), :usuario_cre,
-                        1, 1, :editable, :eliminable, :borrador, :visible
+                        1, 1, :editable, :eliminable, :borrador, :visible,
+                        :dominio_publico, :copyright, :ccli_cancion
                     )';
 
             $stmt = $this->db->prepare($sql);
@@ -652,6 +675,9 @@ final class SongRepository
                 'eliminable'      => $data['eliminable'],
                 'borrador'        => (int) ($data['borrador'] ?? 0),
                 'visible'         => (int) ($data['visible'] ?? 1),
+                'dominio_publico' => (int) ($data['dominio_publico'] ?? 0),
+                'copyright'       => $data['copyright'] ?? null,
+                'ccli_cancion'    => $data['ccli_cancion'] ?? null,
             ]);
 
             $songId = (int) $this->db->lastInsertId();
@@ -690,7 +716,10 @@ final class SongRepository
                         editable        = :editable,
                         eliminable      = :eliminable,
                         borrador        = :borrador,
-                        visible         = :visible
+                        visible         = :visible,
+                        dominio_publico = :dominio_publico,
+                        copyright       = :copyright,
+                        ccli_cancion    = :ccli_cancion
                     WHERE id = :id AND vigencia = 1';
 
             $stmt = $this->db->prepare($sql);
@@ -710,6 +739,9 @@ final class SongRepository
                 'eliminable'      => $data['eliminable'],
                 'borrador'        => (int) ($data['borrador'] ?? 0),
                 'visible'         => (int) ($data['visible'] ?? 1),
+                'dominio_publico' => (int) ($data['dominio_publico'] ?? 0),
+                'copyright'       => $data['copyright'] ?? null,
+                'ccli_cancion'    => $data['ccli_cancion'] ?? null,
                 'id'              => $songId,
             ]);
 
@@ -1154,11 +1186,13 @@ final class SongRepository
             $sql = 'INSERT INTO cancion (
                         uuid, id_iglesia, id_tipo_cancion, id_idioma, id_tono, codigo, titulo, pagina, numero,
                         obs, video_url, contenido, version, vistas, fecha_cre, usuario_cre,
-                        activo, vigencia, editable, eliminable, borrador, visible
+                        activo, vigencia, editable, eliminable, borrador, visible,
+                        dominio_publico, copyright, ccli_cancion
                     ) VALUES (
                         :uuid, :id_iglesia, :id_tipo_cancion, :id_idioma, :id_tono, :codigo, :titulo, :pagina, :numero,
                         :obs, :video_url, :contenido, 1, 0, CURDATE(), :usuario_cre,
-                        1, 1, :editable, :eliminable, :borrador, :visible
+                        1, 1, :editable, :eliminable, :borrador, :visible,
+                        :dominio_publico, :copyright, :ccli_cancion
                     )';
 
             $stmt = $this->db->prepare($sql);
@@ -1180,6 +1214,9 @@ final class SongRepository
                 'eliminable'      => (int) ($song['eliminable'] ?? 0),
                 'borrador'        => (int) ($song['borrador'] ?? 0),
                 'visible'         => (int) ($song['visible'] ?? 1),
+                'dominio_publico' => (int) ($song['dominio_publico'] ?? 0),
+                'copyright'       => isset($song['copyright']) && trim((string) $song['copyright']) !== '' ? trim((string) $song['copyright']) : null,
+                'ccli_cancion'    => isset($song['ccli_cancion']) && trim((string) $song['ccli_cancion']) !== '' ? trim((string) $song['ccli_cancion']) : null,
             ]);
 
             $newSongId = (int) $this->db->lastInsertId();
@@ -1312,5 +1349,43 @@ final class SongRepository
         ]);
 
         return (int) $this->db->lastInsertId();
+    }
+
+    public function findAllForCcliReport(?int $churchId = null, ?int $personalOwnerId = null, bool $allPersonal = false): array
+    {
+        $where  = 'c.vigencia = 1 AND c.activo = 1 AND c.borrador = 0';
+        $params = [];
+
+        if ($allPersonal) {
+            $where .= ' AND c.id_iglesia IS NULL';
+        } elseif ($churchId !== null && $churchId > 0) {
+            $where .= ' AND c.id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        } elseif ($personalOwnerId !== null && $personalOwnerId > 0) {
+            $where .= ' AND c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        }
+
+        $sql = "SELECT
+                    c.codigo,
+                    c.titulo,
+                    tc.nombre AS tipo_nombre,
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ', ') AS autores,
+                    c.dominio_publico,
+                    c.copyright,
+                    c.ccli_cancion,
+                    c.vistas,
+                    c.fecha_cre
+                FROM cancion c
+                INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1 AND ac.activo = 1
+                LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1 AND a.activo = 1
+                WHERE {$where}
+                GROUP BY c.id
+                ORDER BY c.vistas DESC, c.titulo ASC";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 }
