@@ -1071,6 +1071,7 @@
     // --- Control remoto móvil (/control) — opt-in, cero tráfico cuando está apagado ---
     const REMOTE_ENABLED_KEY   = `himnario_remote_enabled_u${CURRENT_USER_ID}`;
     const REMOTE_HOST_LOCK_KEY = `himnario_remote_host_lock_u${CURRENT_USER_ID}`;
+    const REMOTE_SESSION_ID    = String(cfg.remoteSessionId || '');
     const REMOTE_TAB_ID        = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const remoteSyncUrl        = String(cfg.remoteSyncUrl || '');
     const remotePathUrl        = String(cfg.remoteUrl || '/control');
@@ -1122,7 +1123,12 @@
     }
 
     try {
-        remoteEnabled = localStorage.getItem(REMOTE_ENABLED_KEY) === '1';
+        const storedRemoteVal = localStorage.getItem(REMOTE_ENABLED_KEY) || '';
+        remoteEnabled = Boolean(REMOTE_SESSION_ID && storedRemoteVal === REMOTE_SESSION_ID);
+        if (!remoteEnabled && storedRemoteVal !== '') {
+            localStorage.removeItem(REMOTE_ENABLED_KEY);
+            localStorage.removeItem(REMOTE_HOST_LOCK_KEY);
+        }
     } catch {}
 
     if (remoteUrlInput) {
@@ -1422,8 +1428,14 @@
     }
 
     function setRemoteEnabled(nextVal) {
-        remoteEnabled = Boolean(nextVal);
-        try { localStorage.setItem(REMOTE_ENABLED_KEY, remoteEnabled ? '1' : '0'); } catch {}
+        remoteEnabled = Boolean(nextVal && REMOTE_SESSION_ID);
+        try {
+            if (remoteEnabled) {
+                localStorage.setItem(REMOTE_ENABLED_KEY, REMOTE_SESSION_ID);
+            } else {
+                localStorage.removeItem(REMOTE_ENABLED_KEY);
+            }
+        } catch {}
         updateRemoteUI();
         if (remoteTimerId) {
             clearTimeout(remoteTimerId);
@@ -1437,6 +1449,12 @@
         }
     }
 
+    document.querySelectorAll('form[action*="/logout"]').forEach((logoutForm) => {
+        logoutForm.addEventListener('submit', () => {
+            setRemoteEnabled(false);
+        });
+    });
+
     remoteToggle?.addEventListener('change', () => setRemoteEnabled(remoteToggle.checked));
     remoteCopyBtn?.addEventListener('click', async () => {
         const val = remoteUrlInput?.value || `${window.location.origin}${remotePathUrl}`;
@@ -1449,7 +1467,7 @@
     });
     window.addEventListener('storage', (event) => {
         if (event.key === REMOTE_ENABLED_KEY) {
-            const next = event.newValue === '1';
+            const next = Boolean(REMOTE_SESSION_ID && event.newValue === REMOTE_SESSION_ID);
             if (next !== remoteEnabled) {
                 remoteEnabled = next;
                 updateRemoteUI();

@@ -898,6 +898,7 @@ $hmLiveDockConfig = [
     'stageUrl'           => $baseUrl . '/retorno',
     'remoteUrl'          => $baseUrl . '/control',
     'remoteSyncUrl'      => $baseUrl . '/control/api/host-sync',
+    'remoteSessionId'    => substr(hash('sha256', (string) session_id()), 0, 16),
     'songsUrl'           => $baseUrl . '/songs',
     'slidesUrlBase'      => $baseUrl . '/songs/slides/',
     'bibleUrl'           => $baseUrl . '/biblia',

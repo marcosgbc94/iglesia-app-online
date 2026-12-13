@@ -525,10 +525,17 @@ final class AuthController extends Controller
     public function logout(): void
     {
         if (isset($_SESSION['user'])) {
+            $uid = (int) ($_SESSION['user']['id'] ?? 0);
             Logger::info('Cierre de sesión', [
-                'id_usuario' => $_SESSION['user']['id'],
+                'id_usuario' => $uid,
                 'usuario'    => $_SESSION['user']['usuario'],
             ]);
+            if ($uid > 0) {
+                $remoteFile = dirname(__DIR__, 2) . '/storage/remote/u' . $uid . '.json';
+                if (is_file($remoteFile)) {
+                    @unlink($remoteFile);
+                }
+            }
         }
 
         $_SESSION = [];
