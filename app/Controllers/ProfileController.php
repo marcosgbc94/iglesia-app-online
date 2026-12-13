@@ -31,7 +31,11 @@ final class ProfileController extends Controller
             : null;
         $hideChurchInfo  = $isSuperAdmin || $isPersonal;
 
-        $userProfiles = $isSuperAdmin ? (new UserProfileRepository())->findAllByUser($userId, null) : [];
+        $profileRepo        = new UserProfileRepository();
+        $activeUserProfiles = $profileRepo->findActiveByUser($userId);
+        $_SESSION['user']['profiles_count'] = count($activeUserProfiles);
+
+        $userProfiles = $isSuperAdmin ? $profileRepo->findAllByUser($userId, null) : [];
         $roles        = $isSuperAdmin ? $repo->getActiveRoles(null) : [];
         $churches     = $isSuperAdmin ? (new ChurchRepository())->findAllActive() : [];
 
@@ -40,19 +44,20 @@ final class ProfileController extends Controller
         unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
         $this->view('profile/edit', [
-            'title'          => 'Mi Perfil y Seguridad',
-            'user'           => Auth::user(),
-            'profile'        => $profile,
-            'changes'        => $changes,
-            'church'         => $church,
-            'hideChurchInfo' => $hideChurchInfo,
-            'isSuperAdmin'   => $isSuperAdmin,
-            'activeChurchId' => $activeChurchId,
-            'userProfiles'   => $userProfiles,
-            'roles'          => $roles,
-            'churches'       => $churches,
-            'success'        => $success,
-            'error'          => $error,
+            'title'              => 'Mi Perfil y Seguridad',
+            'user'               => Auth::user(),
+            'profile'            => $profile,
+            'changes'            => $changes,
+            'church'             => $church,
+            'hideChurchInfo'     => $hideChurchInfo,
+            'isSuperAdmin'       => $isSuperAdmin,
+            'activeChurchId'     => $activeChurchId,
+            'activeUserProfiles' => $activeUserProfiles,
+            'userProfiles'       => $userProfiles,
+            'roles'              => $roles,
+            'churches'           => $churches,
+            'success'            => $success,
+            'error'              => $error,
         ]);
     }
 
@@ -201,6 +206,23 @@ final class ProfileController extends Controller
 
         $profileRepo->syncAllProfiles($userId, $profiles, $userId);
         $activeProfiles = $profileRepo->findActiveByUser($userId);
+
+        $curRoleId   = (int) ($_SESSION['user']['id_rol'] ?? 0);
+        $curChurchId = Auth::activeChurchId();
+        $matched     = null;
+        foreach ($activeProfiles as $ap) {
+            $apChurch = isset($ap['id_iglesia']) && (int) $ap['id_iglesia'] > 0 ? (int) $ap['id_iglesia'] : null;
+            if ((int) $ap['id_rol'] === $curRoleId && $apChurch === $curChurchId) {
+                $matched = $ap;
+                break;
+            }
+        }
+        if ($matched === null && !empty($activeProfiles)) {
+            $matched = $activeProfiles[0];
+        }
+        if ($matched !== null) {
+            Auth::setActiveProfile($matched);
+        }
         $_SESSION['user']['profiles_count'] = count($activeProfiles);
 
         $repo->incrementChanges($userId);

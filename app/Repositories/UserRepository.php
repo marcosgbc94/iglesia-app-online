@@ -646,4 +646,30 @@ final class UserRepository
             return $e;
         }, $events);
     }
+
+    /**
+     * Baja lógica de un usuario y sus perfiles asociados (conserva historial de canciones y auditoría).
+     */
+    public function softDelete(int $userId, int $actorId): void
+    {
+        $stmtProfiles = $this->db->prepare(
+            'UPDATE usuario_perfil
+             SET activo = 0, vigencia = 0, fecha_mod = NOW(), usuario_mod = :actor
+             WHERE id_usuario = :id AND vigencia = 1'
+        );
+        $stmtProfiles->execute([
+            'actor' => $actorId,
+            'id'    => $userId,
+        ]);
+
+        $stmtUser = $this->db->prepare(
+            'UPDATE usuario
+             SET activo = 0, vigencia = 0, fecha_mod = NOW(), usuario_mod = :actor
+             WHERE id = :id AND vigencia = 1'
+        );
+        $stmtUser->execute([
+            'actor' => $actorId,
+            'id'    => $userId,
+        ]);
+    }
 }

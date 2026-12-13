@@ -158,6 +158,7 @@ $router->post('/users/store', 'UserController@store');
 $router->get('/users/edit/{id}', 'UserController@edit');
 $router->post('/users/update/{id}', 'UserController@update');
 $router->post('/users/reset-password/{id}', 'UserController@resetPassword');
+$router->post('/users/delete/{id}', 'UserController@delete');
 
 $router->get('/songs', 'SongController@index');
 $router->get('/songs/api/list', 'SongController@listJson');

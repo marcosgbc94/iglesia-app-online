@@ -75,6 +75,23 @@ final class TextFormat
     }
 
     /**
+     * Normaliza letras/contenido para búsqueda ignorando acordes/etiquetas entre corchetes [...],
+     * marcas de repetición (//), signos de puntuación, saltos de línea y tildes.
+     */
+    public static function normalizeLyricsForSearch(string $text): string
+    {
+        // Quitar acordes o etiquetas entre corchetes, ej. [G], [Am7], [x2], [CORO]
+        $clean = preg_replace('/\[[^\]]*\]/u', '', $text) ?? $text;
+        // Reemplazar marcas de repetición (//, /) y puntuación común por espacio
+        $clean = str_replace(['//', '/'], ' ', $clean);
+        $clean = preg_replace('/[¡!¿?.,;:"\'“”‘’()«»—–\-_|*]+/u', ' ', $clean) ?? $clean;
+        // Colapsar espacios y saltos de línea
+        $clean = preg_replace('/\s+/u', ' ', trim($clean)) ?? trim($clean);
+
+        return self::normalizeForSearch($clean);
+    }
+
+    /**
      * Devuelve texto relativo en español ("hace 11 días") y fecha/hora exacta ("05/12/2026 15:00:45").
      *
      * @return array{relative: string, exact: string}

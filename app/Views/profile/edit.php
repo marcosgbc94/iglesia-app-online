@@ -16,6 +16,58 @@ ob_start();
     <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
 <?php endif; ?>
 
+<?php
+$switchableProfiles = $activeUserProfiles ?? [];
+$currentProfileId   = (int) (\App\Core\Auth::activeProfileId() ?? 0);
+?>
+<?php if (count($switchableProfiles) > 1): ?>
+<div class="card mb-4">
+    <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="d-inline-flex align-items-center gap-2">
+            <i class="bi bi-arrow-left-right text-primary"></i>
+            <span>Cambiar Perfil Activo</span>
+            <span class="badge hm-badge-count"><?= count($switchableProfiles) ?></span>
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2">
+            <?php foreach ($switchableProfiles as $sp): ?>
+                <?php
+                $spId       = (int) ($sp['id'] ?? 0);
+                $spScope    = strtoupper((string) ($sp['rol_ambito'] ?? 'IGLESIA'));
+                $spGlobal   = $spScope === 'GLOBAL';
+                $spPersonal = $spScope === 'PERSONAL';
+                $spCurrent  = $spId === $currentProfileId;
+                $spPlace    = $spGlobal ? 'Sistema Global' : ($spPersonal ? 'Mi Espacio Personal' : (string) ($sp['iglesia_nombre'] ?? 'Iglesia'));
+                $spIcon     = $spGlobal ? 'bi-shield-lock-fill text-primary' : ($spPersonal ? 'bi-person-fill text-success' : 'bi-buildings text-info');
+                ?>
+                <div class="col-12 col-md-6 col-xl-4">
+                    <form action="<?= htmlspecialchars($baseUrl . '/switch-profile', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="h-100 m-0">
+                        <?= \App\Core\Csrf::field() ?>
+                        <input type="hidden" name="profile_id" value="<?= $spId ?>">
+                        <input type="hidden" name="return_to" value="/profile">
+                        <button type="submit"
+                                class="btn w-100 h-100 text-start p-3 border rounded-3 d-flex align-items-center gap-3 <?= $spCurrent ? 'border-primary bg-primary-subtle' : 'btn-outline-secondary bg-body' ?>"
+                                <?= $spCurrent ? 'disabled' : '' ?>>
+                            <i class="bi <?= $spIcon ?> fs-4 flex-shrink-0" aria-hidden="true"></i>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="fw-semibold text-body text-truncate"><?= htmlspecialchars((string) ($sp['rol_nombre'] ?? 'Usuario'), ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="small text-muted text-truncate"><?= htmlspecialchars($spPlace, ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
+                            <?php if ($spCurrent): ?>
+                                <span class="badge text-bg-primary flex-shrink-0">Activo</span>
+                            <?php else: ?>
+                                <span class="badge text-bg-secondary flex-shrink-0">Usar</span>
+                            <?php endif; ?>
+                        </button>
+                    </form>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="row g-4">
     <!-- Tarjeta 1: Edición de datos del usuario -->
     <div class="col-md-6">

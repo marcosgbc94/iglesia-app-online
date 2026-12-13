@@ -484,7 +484,15 @@ final class AuthController extends Controller
             return Auth::hasRole(['Administrador']);
         }
 
-        if ($matches('/authors') || $matches('/tags') || $matches('/estadisticas') || $matches('/songs/create') || $matches('/songs/edit')) {
+        if ($matches('/estadisticas/reporte-ccli')) {
+            return Auth::hasRole(['Administrador']);
+        }
+
+        if ($matches('/estadisticas')) {
+            return Auth::hasRole(['Administrador', 'Editor', 'Visualizador', 'Visitante']);
+        }
+
+        if ($matches('/authors') || $matches('/tags') || $matches('/songs/create') || $matches('/songs/edit')) {
             return Auth::hasRole(['Administrador', 'Editor']);
         }
 

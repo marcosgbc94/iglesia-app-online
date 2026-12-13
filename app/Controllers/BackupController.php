@@ -15,11 +15,12 @@ final class BackupController extends Controller
 {
     public function index(): void
     {
-        Auth::requireRole(['Administrador', 'Editor']);
+        Auth::requireRole(['Administrador', 'Editor', 'Visualizador', 'Visitante']);
 
         $isAdmin              = Auth::hasRole(['Administrador']);
         $isSuperAdmin         = Auth::isSuperAdmin();
         $isPersonal           = Auth::isPersonal();
+        $isViewer             = !Auth::hasRole(['Administrador', 'Editor']);
         $isSuperPersonalScope = Auth::isSuperPersonalScope();
         $activeChurchId       = Auth::activeChurchId();
         $personalOwnerId      = Auth::personalOwnerId();
@@ -31,6 +32,7 @@ final class BackupController extends Controller
             'isAdmin'              => $isAdmin,
             'isSuperAdmin'         => $isSuperAdmin,
             'isPersonal'           => $isPersonal,
+            'isViewer'             => $isViewer,
             'isSuperPersonalScope' => $isSuperPersonalScope,
             'superScopeMode'       => Auth::superScopeMode(),
             'activeChurchId'       => $activeChurchId,

@@ -3,6 +3,7 @@ $scriptDir            = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?
 $baseUrl              = ($scriptDir !== '/' && $scriptDir !== '.') ? rtrim($scriptDir, '/') : '';
 $isAdmin              = isset($isAdmin) ? (bool) $isAdmin : \App\Core\Auth::hasRole(['Administrador']);
 $isSuperAdmin         = !empty($isSuperAdmin);
+$isViewer             = isset($isViewer) ? (bool) $isViewer : !\App\Core\Auth::hasRole(['Administrador', 'Editor']);
 $isSuperPersonalScope = !empty($isSuperPersonalScope);
 $activeChurchId       = $activeChurchId ?? null;
 $isGlobalView         = $isSuperAdmin && !$isSuperPersonalScope && $activeChurchId === null;
@@ -101,7 +102,7 @@ ob_start();
 </div>
 
 <!-- Fila 1: Tarjetas KPI principales -->
-<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+<div class="row <?= $isViewer ? 'row-cols-1 row-cols-sm-3' : 'row-cols-2 row-cols-md-4' ?> g-3 mb-4">
     <div class="col">
         <div class="card hm-kpi-card h-100">
             <div class="card-body d-flex align-items-center gap-3">
@@ -130,19 +131,21 @@ ob_start();
         </div>
     </div>
 
-    <div class="col">
-        <div class="card hm-kpi-card h-100">
-            <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-success-subtle text-success">
-                    <i class="bi bi-people-fill"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="text-muted small">Total de Usuarios</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($totalUsers) ?></div>
+    <?php if (!$isViewer): ?>
+        <div class="col">
+            <div class="card hm-kpi-card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="hm-kpi-icon bg-success-subtle text-success">
+                        <i class="bi bi-people-fill"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-muted small">Total de Usuarios</div>
+                        <div class="h4 fw-bold mb-0"><?= number_format($totalUsers) ?></div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    <?php endif; ?>
 
     <div class="col">
         <div class="card hm-kpi-card h-100">
@@ -158,62 +161,64 @@ ob_start();
         </div>
     </div>
 
-    <div class="col">
-        <div class="card hm-kpi-card h-100">
-            <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-info-subtle text-info-emphasis">
-                    <i class="bi bi-eye"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="text-muted small">Vistas Totales</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($totalViews) ?></div>
+    <?php if (!$isViewer): ?>
+        <div class="col">
+            <div class="card hm-kpi-card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="hm-kpi-icon bg-info-subtle text-info-emphasis">
+                        <i class="bi bi-eye"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-muted small">Vistas Totales</div>
+                        <div class="h4 fw-bold mb-0"><?= number_format($totalViews) ?></div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="col">
-        <div class="card hm-kpi-card h-100">
-            <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-primary-subtle text-primary">
-                    <i class="bi bi-volume-up-fill"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="text-muted small">Canciones con Audio</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($songsWithAudio) ?></div>
+        <div class="col">
+            <div class="card hm-kpi-card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="hm-kpi-icon bg-primary-subtle text-primary">
+                        <i class="bi bi-volume-up-fill"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-muted small">Canciones con Audio</div>
+                        <div class="h4 fw-bold mb-0"><?= number_format($songsWithAudio) ?></div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="col">
-        <div class="card hm-kpi-card h-100">
-            <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-danger-subtle text-danger">
-                    <i class="bi bi-play-btn-fill"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="text-muted small">Canciones con Video</div>
-                    <div class="h4 fw-bold mb-0"><?= number_format($songsWithVideo) ?></div>
+        <div class="col">
+            <div class="card hm-kpi-card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="hm-kpi-icon bg-danger-subtle text-danger">
+                        <i class="bi bi-play-btn-fill"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-muted small">Canciones con Video</div>
+                        <div class="h4 fw-bold mb-0"><?= number_format($songsWithVideo) ?></div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="col">
-        <div class="card hm-kpi-card h-100" title="<?= htmlspecialchars($diskTooltip, ENT_QUOTES, 'UTF-8') ?>">
-            <div class="card-body d-flex align-items-center gap-3">
-                <div class="hm-kpi-icon bg-secondary-subtle text-secondary-emphasis">
-                    <i class="bi bi-hdd-fill"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="text-muted small">Espacio en Disco</div>
-                    <div class="h4 fw-bold mb-0 text-nowrap"><?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($diskBytes), ENT_QUOTES, 'UTF-8') ?></div>
-                    <div class="text-muted" style="font-size: 0.72rem;"><?= number_format($diskFiles) ?> <?= $diskFiles === 1 ? 'archivo' : 'archivos' ?></div>
+        <div class="col">
+            <div class="card hm-kpi-card h-100" title="<?= htmlspecialchars($diskTooltip, ENT_QUOTES, 'UTF-8') ?>">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="hm-kpi-icon bg-secondary-subtle text-secondary-emphasis">
+                        <i class="bi bi-hdd-fill"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-muted small">Espacio en Disco</div>
+                        <div class="h4 fw-bold mb-0 text-nowrap"><?= htmlspecialchars(\App\Services\HostingStatusService::formatBytes($diskBytes), ENT_QUOTES, 'UTF-8') ?></div>
+                        <div class="text-muted" style="font-size: 0.72rem;"><?= number_format($diskFiles) ?> <?= $diskFiles === 1 ? 'archivo' : 'archivos' ?></div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($isGlobalView && (!empty($byChurch) || !empty($personalSummary))): ?>

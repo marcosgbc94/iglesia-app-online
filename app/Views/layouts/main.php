@@ -101,7 +101,7 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                     </li>
                 <?php endif; ?>
 
-                <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor'])): ?>
+                <?php if (\App\Core\Auth::hasRole(['Administrador', 'Editor', 'Visualizador', 'Visitante'])): ?>
                     <li class="nav-item">
                         <a class="nav-link <?= ($isNavActive('/estadisticas') || $isNavActive('/backup')) ? 'active' : '' ?>" href="<?= htmlspecialchars($baseUrl . '/estadisticas', ENT_QUOTES, 'UTF-8') ?>">
                             <i class="bi bi-bar-chart-line me-1"></i>Estadísticas
@@ -186,13 +186,15 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                 </div>
 
                 <?php
-                $isSuperAdmin      = \App\Core\Auth::isSuperAdmin();
-                $isPersonal        = \App\Core\Auth::isPersonal();
-                $activeChurchName  = \App\Core\Auth::activeChurchName();
-                $userProfilesCount = (int) ($user['profiles_count'] ?? 1);
-                $userProfilesList  = ($userProfilesCount > 1 && \App\Core\Auth::id() !== null)
+                $isSuperAdmin     = \App\Core\Auth::isSuperAdmin();
+                $isPersonal       = \App\Core\Auth::isPersonal();
+                $activeChurchName = \App\Core\Auth::activeChurchName();
+                $userProfilesList = (\App\Core\Auth::id() !== null)
                     ? (new \App\Repositories\UserProfileRepository())->findActiveByUser((int) \App\Core\Auth::id())
                     : [];
+                if (isset($_SESSION['user']) && is_array($_SESSION['user'])) {
+                    $_SESSION['user']['profiles_count'] = count($userProfilesList);
+                }
                 $roleShortLabel = $isSuperAdmin ? 'Super Admin' : ($isPersonal ? 'Personal' : ($user['rol_nombre'] ?? 'Usuario'));
                 $pillIcon       = $isSuperAdmin ? 'bi-shield-lock-fill text-primary' : ($isPersonal ? 'bi-person-fill text-success' : 'bi-person-circle');
                 $contextLabel   = $isSuperAdmin ? 'Sistema Global' : ($isPersonal ? 'Mi Espacio Personal' : ($activeChurchName ?? 'Iglesia'));
@@ -220,20 +222,14 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                             }
                             ?>
                             <ul class="dropdown-menu dropdown-menu-end hm-profile-dropdown">
-                                <li class="hm-profile-dd-head">
-                                    <span class="hm-profile-avatar" aria-hidden="true"><?= htmlspecialchars($avatarInitials, ENT_QUOTES, 'UTF-8') ?></span>
-                                    <div class="min-w-0 flex-grow-1">
-                                        <div class="hm-profile-dd-name text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
-                                        <div class="hm-profile-dd-context text-truncate"><?= htmlspecialchars($contextLabel, ENT_QUOTES, 'UTF-8') ?></div>
-                                    </div>
-                                </li>
                                 <li>
-                                    <a class="dropdown-item hm-profile-account-link" href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>">
-                                        <span class="d-inline-flex align-items-center gap-2">
-                                            <i class="bi bi-person-gear text-muted"></i>
-                                            <span>Mi Cuenta</span>
-                                        </span>
-                                        <i class="bi bi-chevron-right hm-profile-account-chevron" aria-hidden="true"></i>
+                                    <a class="dropdown-item hm-profile-dd-head" href="<?= htmlspecialchars($baseUrl . '/profile', ENT_QUOTES, 'UTF-8') ?>" title="Ir a Mi Cuenta">
+                                        <span class="hm-profile-avatar" aria-hidden="true"><?= htmlspecialchars($avatarInitials, ENT_QUOTES, 'UTF-8') ?></span>
+                                        <div class="min-w-0 flex-grow-1">
+                                            <div class="hm-profile-dd-name text-truncate"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="hm-profile-dd-context text-truncate"><?= htmlspecialchars($contextLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                                        </div>
+                                        <i class="bi bi-chevron-right hm-profile-account-chevron flex-shrink-0" aria-hidden="true"></i>
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider my-2"></li>
@@ -242,16 +238,25 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                                     <span class="badge hm-badge-count"><?= count($userProfilesList) ?></span>
                                 </li>
                                 <li class="hm-profile-options-list">
+                                    <?php $prevProfileGroup = null; ?>
                                     <?php foreach ($userProfilesList as $up): ?>
                                         <?php
-                                        $upScope    = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA'));
-                                        $upGlobal   = $upScope === 'GLOBAL';
-                                        $upPersonal = $upScope === 'PERSONAL';
-                                        $upCurrent  = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
-                                        $upTitle    = $upGlobal ? 'Sistema Global' : ($upPersonal ? 'Mi Espacio Personal' : (string) ($up['iglesia_nombre'] ?? 'Iglesia'));
-                                        $upIcon     = $upGlobal ? 'bi-shield-lock-fill' : ($upPersonal ? 'bi-person-fill' : 'bi-buildings');
-                                        $upTone     = $upGlobal ? 'is-global' : ($upPersonal ? 'is-personal' : 'is-church');
+                                        $upScope           = strtoupper((string) ($up['rol_ambito'] ?? 'IGLESIA'));
+                                        $upGlobal          = $upScope === 'GLOBAL';
+                                        $upPersonal        = $upScope === 'PERSONAL';
+                                        $upCurrent         = (int) $up['id'] === (int) (\App\Core\Auth::activeProfileId() ?? 0);
+                                        $upTitle           = $upGlobal ? 'Sistema Global' : ($upPersonal ? 'Mi Espacio Personal' : (string) ($up['iglesia_nombre'] ?? 'Iglesia'));
+                                        $upIcon            = $upGlobal ? 'bi-shield-lock-fill' : ($upPersonal ? 'bi-person-fill' : 'bi-buildings');
+                                        $upTone            = $upGlobal ? 'is-global' : ($upPersonal ? 'is-personal' : 'is-church');
+                                        $upGroup           = $upGlobal ? 'GLOBAL' : ($upPersonal ? 'PERSONAL' : 'CHURCH:' . (int) ($up['id_iglesia'] ?? 0));
+                                        $showChurchDivider = $prevProfileGroup !== null
+                                            && $upGroup !== $prevProfileGroup
+                                            && str_starts_with($upGroup, 'CHURCH:');
+                                        $prevProfileGroup  = $upGroup;
                                         ?>
+                                        <?php if ($showChurchDivider): ?>
+                                            <hr class="dropdown-divider my-1">
+                                        <?php endif; ?>
                                         <form action="<?= htmlspecialchars($baseUrl . '/switch-profile', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="m-0">
                                             <?= \App\Core\Csrf::field() ?>
                                             <input type="hidden" name="profile_id" value="<?= (int) $up['id'] ?>">
@@ -448,8 +453,12 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
                     <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="18" height="18" class="flex-shrink-0" style="object-fit: contain;">
                     <span>Himnario &middot; Desarrollado por <strong>Marcos Bustos Castillo</strong></span>
                 </div>
-                <div class="small text-muted mt-1">
-                    &copy; <?= date('Y') ?> Todos los derechos reservados.
+                <div class="small text-muted mt-1 d-flex flex-wrap align-items-center gap-2">
+                    <span>&copy; <?= date('Y') ?> Todos los derechos reservados.</span>
+                    <span aria-hidden="true">&middot;</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-none" data-bs-toggle="modal" data-bs-target="#hmAboutSystemModal">
+                        <i class="bi bi-info-circle me-1"></i>Acerca del sistema
+                    </button>
                 </div>
             </div>
             <button type="button" id="hmFooterScrollTop" class="hm-footer-top-btn flex-shrink-0" title="Subir al inicio" aria-label="Subir al inicio">
@@ -462,6 +471,101 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
         </p>
     </div>
 </footer>
+
+<!-- Modal: Acerca del sistema -->
+<div class="modal fade" id="hmAboutSystemModal" tabindex="-1" aria-labelledby="hmAboutSystemModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 580px;">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-bottom pb-2 pt-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle" style="width: 36px; height: 36px;">
+                        <img src="<?= htmlspecialchars($baseUrl . '/hymnal-32.png', ENT_QUOTES, 'UTF-8') ?>" alt="Himnario" width="22" height="22" style="object-fit: contain;">
+                    </span>
+                    <div>
+                        <h5 class="modal-title h6 fw-bold mb-0" id="hmAboutSystemModalLabel">Acerca de Himnario</h5>
+                        <div class="text-muted" style="font-size: 0.74rem;">Gestión y proyección ministerial de canciones y Biblia</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body py-3 px-4 small">
+                <p class="text-muted mb-3">
+                    <strong>Himnario</strong> es una plataforma web gratuita y sin fines de lucro pensada para apoyar a iglesias, ministerios de alabanza y usuarios individuales en la organización de su repertorio y la proyección en vivo durante cultos y ensayos.
+                </p>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-sm-6">
+                        <div class="px-3 py-2 rounded-3 border bg-body-tertiary h-100">
+                            <div class="fw-semibold mb-1 d-flex align-items-center gap-1">
+                                <i class="bi bi-music-note-list text-primary"></i>
+                                <span>Repertorio y Mixes</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                Canciones por iglesia o espacio personal, autores, tags, favoritos, notas y búsqueda por título, código o letra.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <div class="px-3 py-2 rounded-3 border bg-body-tertiary h-100">
+                            <div class="fw-semibold mb-1 d-flex align-items-center gap-1">
+                                <i class="bi bi-display text-primary"></i>
+                                <span>Proyección y Retorno</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                Pantalla externa personalizable con fondos y salvapantallas, más Pantalla de Retorno con avisos privados al escenario.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <div class="px-3 py-2 rounded-3 border bg-body-tertiary h-100">
+                            <div class="fw-semibold mb-1 d-flex align-items-center gap-1">
+                                <i class="bi bi-book text-primary"></i>
+                                <span>Biblia Integrada</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                Consulta y proyección de versículos en paralelo con el himnario, con soporte para múltiples pestañas y lectura continua.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <div class="px-3 py-2 rounded-3 border bg-body-tertiary h-100">
+                            <div class="fw-semibold mb-1 d-flex align-items-center gap-1">
+                                <i class="bi bi-phone text-primary"></i>
+                                <span>Control Remoto y Listas</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                Control desde el teléfono, planificador de listas de culto/ensayo, atajos de teclado, estadísticas y respaldos.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-3 border bg-body-tertiary">
+                    <div class="d-flex flex-column gap-1">
+                        <div>
+                            <i class="bi bi-code-slash text-primary me-1"></i>
+                            <strong>Desarrollado por:</strong> Marcos Bustos Castillo
+                        </div>
+                        <div>
+                            <i class="bi bi-envelope text-primary me-1"></i>
+                            <strong>Contacto:</strong>
+                            <a href="mailto:marcos.bustos.castillo@gmail.com" class="text-decoration-none">marcos.bustos.castillo@gmail.com</a>
+                        </div>
+                        <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                            <i class="bi bi-heart text-danger me-1"></i>Proyecto independiente de uso ministerial, entregado sin repertorio precargado.
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top py-2 px-4 d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="modal" data-bs-target="#hmUsagePolicyModal">
+                    <i class="bi bi-shield-check me-1"></i>Términos de uso
+                </button>
+                <button type="button" class="btn btn-primary btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Modal: Términos de Uso y Política de Derechos de Autor -->
 <div class="modal fade" id="hmUsagePolicyModal" tabindex="-1" aria-labelledby="hmUsagePolicyModalLabel" aria-hidden="true">

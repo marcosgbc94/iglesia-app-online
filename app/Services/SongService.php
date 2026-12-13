@@ -226,7 +226,15 @@ final class SongService
             ];
         }
 
-        $normQuery  = TextFormat::normalizeForSearch($cleanQuery);
+        $normQuery = TextFormat::normalizeLyricsForSearch($cleanQuery);
+        if (mb_strlen($normQuery, 'UTF-8') < 2) {
+            return [
+                'query'    => $cleanQuery,
+                'ids'      => [],
+                'snippets' => [],
+            ];
+        }
+
         $candidates = $this->repo->searchBySlideContent(
             $cleanQuery,
             Auth::id(),
@@ -241,12 +249,12 @@ final class SongService
             $blocks = $this->splitContentIntoBlocks($rawContent);
             foreach ($blocks as $block) {
                 $slideText = (string) ($block['text'] ?? '');
-                if ($slideText !== '' && str_contains(TextFormat::normalizeForSearch($slideText), $normQuery)) {
+                if ($slideText !== '' && str_contains(TextFormat::normalizeLyricsForSearch($slideText), $normQuery)) {
                     $matchedIds[] = (int) $songId;
                     // Extraer la línea donde aparece la coincidencia como vista previa breve
                     $matchedLine = '';
                     foreach ($block['lines'] as $line) {
-                        if (str_contains(TextFormat::normalizeForSearch($line), $normQuery)) {
+                        if (str_contains(TextFormat::normalizeLyricsForSearch($line), $normQuery)) {
                             $matchedLine = trim($line);
                             break;
                         }

@@ -865,8 +865,19 @@ final class SongRepository
 
     public function searchBySlideContent(string $query, ?int $viewerUserId = null, bool $isAdmin = false, ?int $churchId = null, ?int $personalOwnerId = null): array
     {
-        $like   = '%' . $query . '%';
-        $params = ['term' => $like];
+        $normQuery = \App\Core\TextFormat::normalizeLyricsForSearch($query);
+        $tokens    = array_values(array_unique(array_filter(
+            preg_split('/\s+/u', $normQuery, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            static fn(string $t): bool => $t !== ''
+        )));
+
+        if (empty($tokens)) {
+            return [];
+        }
+
+        // Limitar a 8 tokens para mantener la consulta SQL liviana
+        $tokens = array_slice($tokens, 0, 8);
+        $params = [];
 
         $visDirect = '';
         $visMix    = '';
@@ -896,41 +907,73 @@ final class SongRepository
             $churchMix    = ' AND mix_song.id_iglesia IS NOT NULL';
         }
 
-        $sqlDirect = 'SELECT c.id, c.contenido
-                      FROM cancion c
-                      WHERE c.vigencia = 1
-                        AND c.activo = 1
-                        AND c.borrador = 0' . $churchDirect . $visDirect . '
-                        AND c.contenido COLLATE utf8mb4_unicode_ci LIKE :term';
-
-        $stmt = $this->db->prepare($sqlDirect);
-        $stmt->execute($params);
-        $results = [];
-
-        foreach ($stmt->fetchAll() as $row) {
-            $results[(int) $row['id']] = (string) ($row['contenido'] ?? '');
-        }
-
-        $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id,
-                          COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") AS contenido
-                   FROM cancion_mix cm
-                   INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1 AND mix_song.borrador = 0' . $churchMix . $visMix . '
-                   LEFT JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
-                   WHERE cm.vigencia = 1
-                     AND cm.activo = 1
-                     AND (cm.id_cancion IS NULL OR child.id IS NOT NULL)
-                     AND COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "") COLLATE utf8mb4_unicode_ci LIKE :term';
-
-        $stmtMix = $this->db->prepare($sqlMix);
-        $stmtMix->execute($params);
-        foreach ($stmtMix->fetchAll() as $row) {
-            $mixId = (int) $row['mix_id'];
-            if (!isset($results[$mixId])) {
-                $results[$mixId] = (string) ($row['contenido'] ?? '');
+        $buildTokenConditions = static function (string $expr, array $tokenList, array &$bindParams): string {
+            $parts = [];
+            foreach ($tokenList as $idx => $tok) {
+                $key              = 'term_' . $idx;
+                $bindParams[$key] = '%' . $tok . '%';
+                $parts[]          = $expr . ' COLLATE utf8mb4_unicode_ci LIKE :' . $key;
             }
-        }
+            return implode(' AND ', $parts);
+        };
 
-        return $results;
+        $runSearch = function (bool $useRegex) use ($tokens, $params, $churchDirect, $visDirect, $churchMix, $visMix, $buildTokenConditions): array {
+            $directExpr = $useRegex
+                ? "REGEXP_REPLACE(REPLACE(c.contenido, '//', ' '), '\\\\[[^\\\\]]*\\\\]', '')"
+                : "REPLACE(c.contenido, '//', ' ')";
+            $mixBase    = 'COALESCE(NULLIF(cm.contenido_custom, ""), child.contenido, "")';
+            $mixExpr    = $useRegex
+                ? "REGEXP_REPLACE(REPLACE({$mixBase}, '//', ' '), '\\\\[[^\\\\]]*\\\\]', '')"
+                : "REPLACE({$mixBase}, '//', ' ')";
+
+            $directParams = $params;
+            $directCond   = $buildTokenConditions($directExpr, $tokens, $directParams);
+
+            $sqlDirect = 'SELECT c.id, c.contenido
+                          FROM cancion c
+                          WHERE c.vigencia = 1
+                            AND c.activo = 1
+                            AND c.borrador = 0' . $churchDirect . $visDirect . '
+                            AND ' . $directCond;
+
+            $stmt = $this->db->prepare($sqlDirect);
+            $stmt->execute($directParams);
+            $results = [];
+
+            foreach ($stmt->fetchAll() as $row) {
+                $results[(int) $row['id']] = (string) ($row['contenido'] ?? '');
+            }
+
+            $mixParams = $params;
+            $mixCond   = $buildTokenConditions($mixExpr, $tokens, $mixParams);
+
+            $sqlMix = 'SELECT DISTINCT cm.id_cancion_mix AS mix_id,
+                              ' . $mixBase . ' AS contenido
+                       FROM cancion_mix cm
+                       INNER JOIN cancion mix_song ON mix_song.id = cm.id_cancion_mix AND mix_song.vigencia = 1 AND mix_song.activo = 1 AND mix_song.borrador = 0' . $churchMix . $visMix . '
+                       LEFT JOIN cancion child ON child.id = cm.id_cancion AND child.vigencia = 1 AND child.activo = 1
+                       WHERE cm.vigencia = 1
+                         AND cm.activo = 1
+                         AND (cm.id_cancion IS NULL OR child.id IS NOT NULL)
+                         AND ' . $mixCond;
+
+            $stmtMix = $this->db->prepare($sqlMix);
+            $stmtMix->execute($mixParams);
+            foreach ($stmtMix->fetchAll() as $row) {
+                $mixId = (int) $row['mix_id'];
+                if (!isset($results[$mixId])) {
+                    $results[$mixId] = (string) ($row['contenido'] ?? '');
+                }
+            }
+
+            return $results;
+        };
+
+        try {
+            return $runSearch(true);
+        } catch (Throwable) {
+            return $runSearch(false);
+        }
     }
 
     private function syncAuthors(int $songId, array $authorIds, int $userId): void

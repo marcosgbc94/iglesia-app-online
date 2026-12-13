@@ -244,6 +244,22 @@ final class UserController extends Controller
 
         if ($targetId === Auth::id()) {
             $activeProfiles = $profileRepo->findActiveByUser($targetId);
+            $curRoleId      = (int) ($_SESSION['user']['id_rol'] ?? 0);
+            $curChurchId    = Auth::activeChurchId();
+            $matched        = null;
+            foreach ($activeProfiles as $ap) {
+                $apChurch = isset($ap['id_iglesia']) && (int) $ap['id_iglesia'] > 0 ? (int) $ap['id_iglesia'] : null;
+                if ((int) $ap['id_rol'] === $curRoleId && $apChurch === $curChurchId) {
+                    $matched = $ap;
+                    break;
+                }
+            }
+            if ($matched === null && !empty($activeProfiles)) {
+                $matched = $activeProfiles[0];
+            }
+            if ($matched !== null) {
+                Auth::setActiveProfile($matched);
+            }
             $_SESSION['user']['profiles_count'] = count($activeProfiles);
         }
 
@@ -298,6 +314,52 @@ final class UserController extends Controller
 
         $_SESSION['flash_success'] = 'Contraseña restablecida correctamente.';
         $this->redirect("/users/edit/{$targetId}");
+    }
+
+    public function delete(string $id): void
+    {
+        Auth::requireRole(['Administrador']);
+        $targetId     = (int) $id;
+        $isSuperAdmin = Auth::isSuperAdmin();
+        $churchId     = Auth::activeChurchId();
+
+        if ($targetId <= 0 || $targetId === Auth::id()) {
+            $_SESSION['flash_error'] = 'No puedes eliminar tu propia cuenta mientras tienes sesión activa.';
+            $this->redirect('/configuraciones');
+        }
+
+        $repo        = new UserRepository();
+        $profileRepo = new UserProfileRepository();
+        $targetUser  = $repo->findById($targetId);
+
+        if ($targetUser === null) {
+            $_SESSION['flash_error'] = 'Usuario no encontrado.';
+            $this->redirect('/configuraciones');
+        }
+
+        if (!$isSuperAdmin) {
+            if ($churchId === null || !$profileRepo->userBelongsToChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'No tienes permiso para eliminar este usuario.';
+                $this->redirect('/configuraciones');
+            }
+            if ($profileRepo->hasProfilesOutsideChurch($targetId, $churchId)) {
+                $_SESSION['flash_error'] = 'Este usuario tiene perfiles en otra iglesia o a nivel global; solo un Super Administrador puede eliminarlo.';
+                $this->redirect('/configuraciones');
+            }
+        }
+
+        $repo->softDelete($targetId, (int) Auth::id());
+        $repo->incrementChanges((int) Auth::id());
+
+        Logger::warning('Administrador eliminó usuario', [
+            'usuario_eliminado_id' => $targetId,
+            'usuario_eliminado'    => $targetUser['usuario'] ?? '',
+            'admin_id'             => Auth::id(),
+            'es_super_admin'       => $isSuperAdmin,
+        ]);
+
+        $_SESSION['flash_success'] = 'Usuario eliminado correctamente.';
+        $this->redirect('/configuraciones');
     }
 
     /**

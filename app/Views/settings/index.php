@@ -2065,6 +2065,23 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
                                        aria-label="Editar usuario">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
+                                    <?php if ((int) $u['id'] !== (int) (\App\Core\Auth::id() ?? 0)): ?>
+                                        <form action="<?= htmlspecialchars($baseUrl . '/users/delete/' . $u['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                              method="POST"
+                                              class="m-0 d-inline"
+                                              data-confirm="¿Eliminar al usuario @<?= htmlspecialchars((string) ($u['usuario'] ?? ''), ENT_QUOTES, 'UTF-8') ?> y sus perfiles de acceso?"
+                                              data-confirm-title="Eliminar usuario"
+                                              data-confirm-ok="Eliminar"
+                                              data-confirm-variant="danger">
+                                            <?= \App\Core\Csrf::field() ?>
+                                            <button type="submit"
+                                                    class="hm-back-btn hm-back-btn-danger"
+                                                    title="Eliminar usuario"
+                                                    aria-label="Eliminar usuario">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

@@ -5442,7 +5442,16 @@ body:has(.offcanvas.showing) {
     display: flex;
     align-items: center;
     gap: 0.68rem;
-    padding: 0.48rem 0.55rem 0.65rem;
+    padding: 0.52rem 0.6rem;
+    border-radius: 11px;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+}
+
+.hm-profile-dd-head:hover,
+.hm-profile-dd-head:focus-visible {
+    background-color: var(--hm-surface-subtle, #f1f5f9);
+    color: var(--hm-ink, #0f172a);
 }
 
 .hm-profile-avatar {
@@ -5610,6 +5619,8 @@ body:has(.offcanvas.showing) {
     border-color: rgba(129, 140, 248, 0.35);
 }
 
+[data-bs-theme="dark"] .hm-profile-dd-head:hover,
+[data-bs-theme="dark"] .hm-profile-dd-head:focus-visible,
 [data-bs-theme="dark"] .hm-profile-account-link:hover,
 [data-bs-theme="dark"] .hm-profile-account-link:focus-visible,
 [data-bs-theme="dark"] .hm-profile-option:hover,
