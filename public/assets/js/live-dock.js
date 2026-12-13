@@ -79,7 +79,7 @@
     function checkProjectorStorage() {
         try {
             const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
-            return ts > 0 && (Date.now() - ts) < 18000;
+            return ts > 0 && (Date.now() - ts) < 45000;
         } catch {
             return false;
         }
@@ -225,12 +225,21 @@
 
         let slidesList = Array.isArray(payload.slides_list) ? payload.slides_list : null;
         if (!slidesList) {
-            try {
-                const storedList = JSON.parse(localStorage.getItem(SLIDES_LIST_KEY) || 'null');
-                if (storedList && storedList.uid_prefix === payload.uid_prefix && Array.isArray(storedList.slides_list)) {
-                    slidesList = storedList.slides_list;
-                }
-            } catch {}
+            const candidateKeys = [
+                SLIDES_LIST_KEY,
+                payload.source === 'bible' ? `himnario_remote_last_bible_list_u${CURRENT_USER_ID}` : `himnario_remote_last_song_list_u${CURRENT_USER_ID}`,
+                `himnario_remote_last_list_u${CURRENT_USER_ID}`,
+            ];
+            for (const listKey of candidateKeys) {
+                try {
+                    const storedList = JSON.parse(localStorage.getItem(listKey) || 'null');
+                    if (storedList && storedList.uid_prefix === payload.uid_prefix && Array.isArray(storedList.slides_list)) {
+                        slidesList = storedList.slides_list;
+                        if (listKey !== SLIDES_LIST_KEY) { localStorage.setItem(SLIDES_LIST_KEY, JSON.stringify(storedList)); }
+                        break;
+                    }
+                } catch {}
+            }
         }
         if (!slidesList) return;
 
@@ -294,9 +303,25 @@
         return fallback;
     }
 
+    function getFreshLivePayload() {
+        if (currentLivePayload && currentLivePayload.slide) return currentLivePayload;
+        try {
+            const raw = localStorage.getItem(LIVE_STATE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.slide) {
+                    currentLivePayload = parsed;
+                    return parsed;
+                }
+            }
+        } catch {}
+        return null;
+    }
+
     function changeExternalFontSize(delta) {
-        if (!currentLivePayload || !currentLivePayload.slide) return;
-        const source  = (currentLivePayload.source === 'bible' || currentLivePayload.slide.kind === 'verse') ? 'bible' : 'song';
+        const payload = getFreshLivePayload();
+        if (!payload || !payload.slide) return;
+        const source  = (payload.source === 'bible' || payload.slide.kind === 'verse') ? 'bible' : 'song';
         const isBible = source === 'bible';
         const key     = isBible ? EXT_BIBLE_FONT_KEY : EXT_SONG_FONT_KEY;
         const min     = isBible ? 20 : 24;
@@ -307,9 +332,9 @@
     }
 
     function scrollExternalProjector(direction) {
-        if (!currentLivePayload || !currentLivePayload.slide) return;
-        const source = (currentLivePayload.source === 'bible' || currentLivePayload.slide.kind === 'verse') ? 'bible' : 'song';
-        if (source !== 'bible') return;
+        const payload = getFreshLivePayload();
+        const isBibleLive = Boolean(payload && payload.slide && (payload.source === 'bible' || payload.slide.kind === 'verse'));
+        if (!isBibleLive && !IS_BIBLE_PAGE) return;
         const cmd = {
             type: 'SCROLL_STEP',
             direction: direction > 0 ? 1 : -1,
@@ -318,6 +343,16 @@
         };
         try { localStorage.setItem(SCROLL_CMD_KEY, JSON.stringify(cmd)); } catch {}
         try { dockChannel?.postMessage(cmd); } catch {}
+        try {
+            if (navExternalWin && !navExternalWin.closed) {
+                if (typeof navExternalWin.hmReceiveProjectorMessage === 'function') {
+                    navExternalWin.hmReceiveProjectorMessage(cmd);
+                } else {
+                    navExternalWin.postMessage(cmd, window.location.origin);
+                }
+            }
+        } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:scroll-step', { detail: cmd }));
     }
 
     btnPrev?.addEventListener('click', () => stepLiveSlide(-1));
@@ -928,18 +963,17 @@
             markClosedLocally();
             return;
         }
-        if (!projectorIsOpen) return;
         if (!checkProjectorStorage()) {
-            markClosedLocally();
+            if (projectorIsOpen) markClosedLocally();
             return;
         }
+        if (!projectorIsOpen) {
+            projectorIsOpen = true;
+            window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: true } }));
+            renderDock(currentLivePayload);
+        }
         if (forcePing && dockChannel) {
-            if (pingTimeoutId) clearTimeout(pingTimeoutId);
             try { dockChannel.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
-            pingTimeoutId = setTimeout(() => {
-                pingTimeoutId = null;
-                if (projectorIsOpen) markClosedLocally();
-            }, 1200);
         }
     }
 
@@ -966,6 +1000,8 @@
                 renderDock(currentLivePayload);
             } else if (event.data.type === 'STAGE_ALERT') {
                 syncStageAlertUI();
+            } else if (event.data.type === 'REMOTE_OPEN_SONG' && !IS_BIBLE_PAGE && event.data.url) {
+                handleRemoteOpenSongInSongsTab(String(event.data.url), String(event.data.cmd_id || ''));
             }
         };
     }
@@ -1033,19 +1069,57 @@
     }
 
     // --- Control remoto móvil (/control) — opt-in, cero tráfico cuando está apagado ---
-    const REMOTE_ENABLED_KEY = `himnario_remote_enabled_u${CURRENT_USER_ID}`;
-    const remoteSyncUrl      = String(cfg.remoteSyncUrl || '');
-    const remotePathUrl      = String(cfg.remoteUrl || '/control');
-    const remoteBtn          = document.getElementById('hmDockRemoteBtn');
-    const remoteToggle       = document.getElementById('hmRemoteToggleSwitch');
-    const remoteStatusText   = document.getElementById('hmRemoteStatusText');
-    const remoteUrlInput     = document.getElementById('hmRemoteUrlInput');
-    const remoteCopyBtn      = document.getElementById('hmRemoteCopyUrlBtn');
+    const REMOTE_ENABLED_KEY   = `himnario_remote_enabled_u${CURRENT_USER_ID}`;
+    const REMOTE_HOST_LOCK_KEY = `himnario_remote_host_lock_u${CURRENT_USER_ID}`;
+    const REMOTE_TAB_ID        = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const remoteSyncUrl        = String(cfg.remoteSyncUrl || '');
+    const remotePathUrl        = String(cfg.remoteUrl || '/control');
+    const remoteBtn            = document.getElementById('hmDockRemoteBtn');
+    const remoteToggle         = document.getElementById('hmRemoteToggleSwitch');
+    const remoteStatusText     = document.getElementById('hmRemoteStatusText');
+    const remoteUrlInput       = document.getElementById('hmRemoteUrlInput');
+    const remoteCopyBtn        = document.getElementById('hmRemoteCopyUrlBtn');
 
     let remoteEnabled  = false;
     let remoteTimerId  = null;
     let remoteInFlight = false;
-    let pendingAckIds  = [];
+
+    function tryAcquireRemoteHostLock() {
+        const now = Date.now();
+        const isVisible = document.visibilityState === 'visible';
+        try {
+            const raw = localStorage.getItem(REMOTE_HOST_LOCK_KEY);
+            if (raw) {
+                const lock = JSON.parse(raw);
+                const age = now - Number(lock.ts || 0);
+                if (lock && lock.tabId && lock.tabId !== REMOTE_TAB_ID && age >= 0 && age < 2600) {
+                    // Una pestaña visible siempre tiene prioridad sobre una oculta
+                    if (!(isVisible && !lock.visible)) {
+                        return false;
+                    }
+                }
+            }
+            localStorage.setItem(REMOTE_HOST_LOCK_KEY, JSON.stringify({
+                tabId: REMOTE_TAB_ID,
+                ts: now,
+                visible: isVisible,
+            }));
+            return true;
+        } catch {
+            return true;
+        }
+    }
+
+    function releaseRemoteHostLock() {
+        try {
+            const raw = localStorage.getItem(REMOTE_HOST_LOCK_KEY);
+            if (!raw) return;
+            const lock = JSON.parse(raw);
+            if (lock && lock.tabId === REMOTE_TAB_ID) {
+                localStorage.removeItem(REMOTE_HOST_LOCK_KEY);
+            }
+        } catch {}
+    }
 
     try {
         remoteEnabled = localStorage.getItem(REMOTE_ENABLED_KEY) === '1';
@@ -1068,17 +1142,129 @@
         }
     }
 
-    const REMOTE_LAST_SONG_KEY = `himnario_remote_last_song_url_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_SONG_KEY          = `himnario_remote_last_song_url_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_PAYLOAD_KEY       = `himnario_remote_last_payload_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_SONG_PAYLOAD_KEY  = `himnario_remote_last_song_payload_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_BIBLE_PAYLOAD_KEY = `himnario_remote_last_bible_payload_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_LIST_KEY          = `himnario_remote_last_list_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_SONG_LIST_KEY     = `himnario_remote_last_song_list_u${CURRENT_USER_ID}`;
+    const REMOTE_LAST_BIBLE_LIST_KEY    = `himnario_remote_last_bible_list_u${CURRENT_USER_ID}`;
+    const REMOTE_OPEN_SONG_CMD_KEY      = `himnario_remote_open_song_cmd_u${CURRENT_USER_ID}`;
+    const TAB_ALIVE_SONGS_KEY           = `himnario_tab_alive_songs_u${CURRENT_USER_ID}`;
+    const TAB_ALIVE_BIBLE_KEY           = `himnario_tab_alive_bible_u${CURRENT_USER_ID}`;
+
+    function markThisTabAlive() {
+        try {
+            localStorage.setItem(IS_BIBLE_PAGE ? TAB_ALIVE_BIBLE_KEY : TAB_ALIVE_SONGS_KEY, String(Date.now()));
+        } catch {}
+    }
+    function isOtherTabAlive(target) {
+        try {
+            const ts = Number(localStorage.getItem(target === 'bible' ? TAB_ALIVE_BIBLE_KEY : TAB_ALIVE_SONGS_KEY) || 0);
+            return ts > 0 && (Date.now() - ts) < 9000;
+        } catch {
+            return false;
+        }
+    }
+    markThisTabAlive();
+    setInterval(markThisTabAlive, 3500);
+
+    let lastHandledOpenSongCmdId = '';
+    function handleRemoteOpenSongInSongsTab(url, cmdId = '') {
+        if (IS_BIBLE_PAGE || !url) return;
+        if (cmdId && cmdId === lastHandledOpenSongCmdId) return;
+        if (cmdId) lastHandledOpenSongCmdId = cmdId;
+        releaseRemoteHostLock();
+        window.__hmSkipClearOnUnload = true;
+        window.location.href = url;
+    }
+
+    window.addEventListener('storage', (event) => {
+        if (event.key === REMOTE_OPEN_SONG_CMD_KEY && event.newValue && !IS_BIBLE_PAGE) {
+            try {
+                const cmd = JSON.parse(event.newValue);
+                if (cmd && cmd.url && (!cmd.ts || (Date.now() - Number(cmd.ts)) < 6000)) {
+                    handleRemoteOpenSongInSongsTab(String(cmd.url), String(cmd.cmd_id || ''));
+                }
+            } catch {}
+        }
+    });
+
+    function savePayloadSnapshot(p) {
+        if (!p || p.type !== 'SLIDE_STATE' || !p.slide) return;
+        try {
+            const json = JSON.stringify(p);
+            const isBible = (p.source === 'bible' || p.slide.kind === 'verse');
+            localStorage.setItem(REMOTE_LAST_PAYLOAD_KEY, json);
+            let matchingListRaw = '';
+            try {
+                const rawList = localStorage.getItem(SLIDES_LIST_KEY);
+                if (rawList) {
+                    const parsedList = JSON.parse(rawList);
+                    if (parsedList && parsedList.uid_prefix === p.uid_prefix && Array.isArray(parsedList.slides_list)) {
+                        matchingListRaw = rawList;
+                    }
+                }
+            } catch {}
+            if (matchingListRaw) {
+                localStorage.setItem(REMOTE_LAST_LIST_KEY, matchingListRaw);
+            }
+            if (isBible) {
+                localStorage.setItem(REMOTE_LAST_BIBLE_PAYLOAD_KEY, json);
+                if (matchingListRaw) localStorage.setItem(REMOTE_LAST_BIBLE_LIST_KEY, matchingListRaw);
+            } else if (p.source === 'song') {
+                localStorage.setItem(REMOTE_LAST_SONG_PAYLOAD_KEY, json);
+                if (matchingListRaw) localStorage.setItem(REMOTE_LAST_SONG_LIST_KEY, matchingListRaw);
+                if (p.meta && p.meta.url) {
+                    localStorage.setItem(REMOTE_LAST_SONG_KEY, String(p.meta.url));
+                }
+            }
+        } catch {}
+    }
+
+    function restoreSavedPayload(storageKey, listKey = '') {
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (!raw) return false;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.slide) return false;
+            if (listKey) {
+                const rawList = localStorage.getItem(listKey);
+                if (rawList) {
+                    try {
+                        const parsedList = JSON.parse(rawList);
+                        if (parsedList && parsedList.uid_prefix === parsed.uid_prefix && Array.isArray(parsedList.slides_list)) {
+                            localStorage.setItem(SLIDES_LIST_KEY, rawList);
+                        }
+                    } catch {}
+                }
+            }
+            const restored = { ...parsed, timestamp: Date.now(), from_dock: true };
+            currentLivePayload = restored;
+            localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(restored));
+            try { dockChannel?.postMessage(restored); } catch {}
+            window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: restored }));
+            renderDock(restored);
+            return true;
+        } catch {
+            return false;
+        }
+    }
 
     function buildRemoteHostState() {
-        const p = currentLivePayload;
+        const p = getFreshLivePayload();
         const active = Boolean(p && p.type === 'SLIDE_STATE' && p.slide);
         const meta = (p && p.meta) || {};
-        if (active && p.source === 'song' && meta.url) {
-            try { localStorage.setItem(REMOTE_LAST_SONG_KEY, String(meta.url)); } catch {}
+        if (active) {
+            savePayloadSnapshot(p);
+        }
+        let canResume = false;
+        if (!active) {
+            try { canResume = Boolean(localStorage.getItem(REMOTE_LAST_PAYLOAD_KEY)); } catch {}
         }
         return {
             active,
+            can_resume: canResume,
             source: active ? String(p.source || 'song') : 'idle',
             current_page: IS_BIBLE_PAGE ? 'bible' : 'songs',
             title: active ? String(meta.title || p.slide?.titulo || '') : '',
@@ -1095,42 +1281,64 @@
         const action = String(cmd?.action || '');
         const payload = String(cmd?.payload || '').trim();
         if (action === 'prev') {
-            document.getElementById('hmDockPrev')?.click();
+            stepLiveSlide(-1);
         } else if (action === 'next') {
-            document.getElementById('hmDockNext')?.click();
+            stepLiveSlide(1);
         } else if (action === 'clear') {
-            document.getElementById('hmDockClear')?.click();
+            const live = getFreshLivePayload();
+            if (live) savePayloadSnapshot(live);
+            clearToScreensaver();
+        } else if (action === 'resume') {
+            restoreSavedPayload(REMOTE_LAST_PAYLOAD_KEY, REMOTE_LAST_LIST_KEY);
         } else if (action === 'font_up') {
-            document.getElementById('hmDockFontUp')?.click();
+            changeExternalFontSize(8);
         } else if (action === 'font_down') {
-            document.getElementById('hmDockFontDown')?.click();
+            changeExternalFontSize(-8);
         } else if (action === 'scroll_up') {
-            document.getElementById('hmDockScrollUp')?.click();
+            scrollExternalProjector(-1);
         } else if (action === 'scroll_down') {
-            document.getElementById('hmDockScrollDown')?.click();
+            scrollExternalProjector(1);
         } else if (action === 'open_song') {
             const songId = parseInt(payload, 10);
             const slidesBase = String(cfg.slidesUrlBase || '/songs/slides/');
             if (songId > 0) {
-                window.location.href = `${slidesBase}${encodeURIComponent(String(songId))}?remote_project=1`;
+                const targetUrl = `${slidesBase}${encodeURIComponent(String(songId))}?remote_project=1`;
+                if (!IS_BIBLE_PAGE) {
+                    releaseRemoteHostLock();
+                    window.__hmSkipClearOnUnload = true;
+                    window.location.href = targetUrl;
+                    return 'navigating';
+                }
+                // Si estamos en la pestaña de Biblia, NO la sobrescribimos: delegamos a la pestaña de Himnario
+                const openCmd = {
+                    type: 'REMOTE_OPEN_SONG',
+                    url: targetUrl,
+                    cmd_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    ts: Date.now(),
+                };
+                try { localStorage.setItem(REMOTE_OPEN_SONG_CMD_KEY, JSON.stringify(openCmd)); } catch {}
+                try { dockChannel?.postMessage(openCmd); } catch {}
+                if (!isOtherTabAlive('songs')) {
+                    try { window.open(targetUrl, 'himnario_canciones_tab'); } catch {}
+                }
             }
         } else if (action === 'switch_view') {
             if (payload === 'bible') {
-                const bibleUrl = String(cfg.bibleUrl || '/biblia');
-                if (!IS_BIBLE_PAGE) {
-                    window.location.href = bibleUrl;
+                const restoredBible = restoreSavedPayload(REMOTE_LAST_BIBLE_PAYLOAD_KEY, REMOTE_LAST_BIBLE_LIST_KEY);
+                try { dockChannel?.postMessage({ type: 'REMOTE_ACTIVATE_VIEW', target: 'bible', timestamp: Date.now() }); } catch {}
+                if (IS_BIBLE_PAGE) {
+                    window.dispatchEvent(new CustomEvent('himnario:activate-bible'));
+                } else if (!isOtherTabAlive('bible') && !restoredBible) {
+                    const bibleUrl = String(cfg.bibleUrl || '/biblia');
+                    const sep = bibleUrl.includes('?') ? '&' : '?';
+                    try { window.open(`${bibleUrl}${sep}remote_project=1`, 'himnario_biblia_tab'); } catch {}
                 }
             } else if (payload === 'songs') {
-                const songsUrl = String(cfg.songsUrl || '/songs');
-                let targetUrl = songsUrl;
-                try {
-                    const savedSongUrl = localStorage.getItem(REMOTE_LAST_SONG_KEY);
-                    if (savedSongUrl && savedSongUrl.includes('/songs/slides/')) {
-                        targetUrl = savedSongUrl;
-                    }
-                } catch {}
-                if (IS_BIBLE_PAGE) {
-                    window.location.href = targetUrl;
+                const restoredSong = restoreSavedPayload(REMOTE_LAST_SONG_PAYLOAD_KEY, REMOTE_LAST_SONG_LIST_KEY);
+                try { dockChannel?.postMessage({ type: 'REMOTE_ACTIVATE_VIEW', target: 'songs', timestamp: Date.now() }); } catch {}
+                if (IS_BIBLE_PAGE && !restoredSong && !isOtherTabAlive('songs')) {
+                    const songsUrl = String(cfg.songsUrl || '/songs');
+                    try { window.open(songsUrl, 'himnario_canciones_tab'); } catch {}
                 }
             }
         } else if (action === 'stage_alert') {
@@ -1147,15 +1355,33 @@
             } catch {}
             syncStageAlertUI();
         }
+        return 'ok';
+    }
+
+    function scheduleRemoteLoop() {
+        if (remoteTimerId) {
+            clearTimeout(remoteTimerId);
+            remoteTimerId = null;
+        }
+        if (!remoteEnabled) return;
+        const delay = document.visibilityState === 'visible' ? 900 : 1500;
+        remoteTimerId = setTimeout(async () => {
+            await syncRemoteHost();
+            scheduleRemoteLoop();
+        }, delay);
     }
 
     async function syncRemoteHost() {
-        if (!remoteEnabled || !remoteSyncUrl || remoteInFlight || document.visibilityState === 'hidden') return;
+        if (!remoteEnabled || !remoteSyncUrl || remoteInFlight) return;
+        if (!tryAcquireRemoteHostLock()) return;
         remoteInFlight = true;
-        const ackBatch = pendingAckIds.slice();
+        let ranCommands = false;
+        let navigating = false;
         try {
             const res = await fetch(remoteSyncUrl, {
                 method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': String(cfg.csrfToken || ''),
@@ -1163,25 +1389,35 @@
                 },
                 body: JSON.stringify({
                     state: buildRemoteHostState(),
-                    ack_ids: ackBatch,
                 }),
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+                releaseRemoteHostLock();
+                if (remoteStatusText && (res.status === 401 || res.status === 403 || res.status === 419)) {
+                    remoteStatusText.textContent = 'Sesión/token vencido · recarga esta pestaña';
+                }
+                return;
+            }
             const data = await res.json();
-            if (ackBatch.length) {
-                const ackSet = new Set(ackBatch);
-                pendingAckIds = pendingAckIds.filter((id) => !ackSet.has(id));
+            if (remoteStatusText && remoteEnabled) {
+                remoteStatusText.textContent = 'Activo · conectado y escuchando comandos';
             }
             const cmds = Array.isArray(data.commands) ? data.commands : [];
             for (const cmd of cmds) {
-                const cid = String(cmd.id || '');
-                if (!cid || pendingAckIds.includes(cid)) continue;
-                pendingAckIds.push(cid);
-                executeRemoteCommand(cmd);
+                ranCommands = true;
+                const outcome = executeRemoteCommand(cmd);
+                if (outcome === 'navigating') {
+                    navigating = true;
+                    break;
+                }
             }
         } catch {
+            releaseRemoteHostLock();
         } finally {
             remoteInFlight = false;
+            if (ranCommands && !navigating && remoteEnabled) {
+                setTimeout(syncRemoteHost, 150);
+            }
         }
     }
 
@@ -1190,12 +1426,14 @@
         try { localStorage.setItem(REMOTE_ENABLED_KEY, remoteEnabled ? '1' : '0'); } catch {}
         updateRemoteUI();
         if (remoteTimerId) {
-            clearInterval(remoteTimerId);
+            clearTimeout(remoteTimerId);
             remoteTimerId = null;
         }
         if (remoteEnabled) {
             syncRemoteHost();
-            remoteTimerId = setInterval(syncRemoteHost, 1800);
+            scheduleRemoteLoop();
+        } else {
+            releaseRemoteHostLock();
         }
     }
 
@@ -1209,15 +1447,34 @@
             remoteUrlInput?.select();
         }
     });
+    window.addEventListener('storage', (event) => {
+        if (event.key === REMOTE_ENABLED_KEY) {
+            const next = event.newValue === '1';
+            if (next !== remoteEnabled) {
+                remoteEnabled = next;
+                updateRemoteUI();
+                if (remoteEnabled) {
+                    syncRemoteHost();
+                    scheduleRemoteLoop();
+                } else {
+                    if (remoteTimerId) { clearTimeout(remoteTimerId); remoteTimerId = null; }
+                    releaseRemoteHostLock();
+                }
+            }
+        }
+    });
+    window.addEventListener('beforeunload', releaseRemoteHostLock);
+    window.addEventListener('pagehide', releaseRemoteHostLock);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && remoteEnabled) {
             syncRemoteHost();
+            scheduleRemoteLoop();
         }
     });
 
     updateRemoteUI();
     if (remoteEnabled) {
         syncRemoteHost();
-        remoteTimerId = setInterval(syncRemoteHost, 1800);
+        scheduleRemoteLoop();
     }
 })();

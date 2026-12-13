@@ -15,6 +15,7 @@ final class RemoteController extends Controller
         'prev',
         'next',
         'clear',
+        'resume',
         'font_up',
         'font_down',
         'scroll_up',
@@ -43,6 +44,8 @@ final class RemoteController extends Controller
     {
         Auth::requireLogin();
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
 
         $userId = (int) Auth::id();
         $raw    = file_get_contents('php://input');
@@ -51,23 +54,15 @@ final class RemoteController extends Controller
             $input = $_POST;
         }
 
-        $stateIn = is_array($input['state'] ?? null) ? $input['state'] : [];
-        $ackIds  = is_array($input['ack_ids'] ?? null) ? array_map('strval', $input['ack_ids']) : [];
+        $stateIn        = is_array($input['state'] ?? null) ? $input['state'] : [];
+        $poppedCommands = [];
 
-        $data = $this->updateStateFile($userId, static function (array $current) use ($stateIn, $ackIds): array {
-            $now = time();
+        $this->updateStateFile($userId, static function (array $current) use ($stateIn, &$poppedCommands): array {
+            $now      = time();
             $commands = is_array($current['commands'] ?? null) ? $current['commands'] : [];
 
-            if (!empty($ackIds)) {
-                $ackSet   = array_flip($ackIds);
-                $commands = array_values(array_filter(
-                    $commands,
-                    static fn (array $c): bool => !isset($ackSet[(string) ($c['id'] ?? '')])
-                ));
-            }
-
-            // Descartar comandos viejos (> 30s)
-            $commands = array_values(array_filter(
+            // Extraer comandos recientes (<= 30s) y vaciar la cola atómicamente para que nunca se repitan
+            $poppedCommands = array_values(array_filter(
                 $commands,
                 static fn (array $c): bool => ($now - (int) ($c['ts'] ?? 0)) <= 30
             ));
@@ -75,6 +70,7 @@ final class RemoteController extends Controller
             $current['updated_at'] = $now;
             $current['state'] = [
                 'active'       => !empty($stateIn['active']),
+                'can_resume'   => !empty($stateIn['can_resume']),
                 'source'       => substr((string) ($stateIn['source'] ?? 'idle'), 0, 20),
                 'current_page' => substr((string) ($stateIn['current_page'] ?? 'songs'), 0, 20),
                 'title'        => mb_substr((string) ($stateIn['title'] ?? ''), 0, 140, 'UTF-8'),
@@ -86,14 +82,14 @@ final class RemoteController extends Controller
                 'font_size'    => (int) ($stateIn['font_size'] ?? 0),
                 'stage_alert'  => mb_substr((string) ($stateIn['stage_alert'] ?? ''), 0, 160, 'UTF-8'),
             ];
-            $current['commands'] = $commands;
+            $current['commands'] = [];
 
             return $current;
         });
 
         echo json_encode([
             'ok'       => true,
-            'commands' => $data['commands'] ?? [],
+            'commands' => $poppedCommands,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
@@ -102,6 +98,8 @@ final class RemoteController extends Controller
     {
         Auth::requireLogin();
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
 
         $userId = (int) Auth::id();
         $data   = $this->readStateFile($userId);
@@ -109,7 +107,7 @@ final class RemoteController extends Controller
 
         echo json_encode([
             'ok'             => true,
-            'host_connected' => $age >= 0 && $age <= 8,
+            'host_connected' => $age >= 0 && $age <= 12,
             'updated_at'     => (int) ($data['updated_at'] ?? 0),
             'state'          => $data['state'] ?? [
                 'active'      => false,
@@ -131,6 +129,8 @@ final class RemoteController extends Controller
     {
         Auth::requireLogin();
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
 
         $raw   = file_get_contents('php://input');
         $input = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
@@ -180,6 +180,8 @@ final class RemoteController extends Controller
     {
         Auth::requireLogin();
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
 
         $q       = trim((string) ($_GET['q'] ?? ''));
         $service = new SongService();

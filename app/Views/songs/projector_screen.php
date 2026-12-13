@@ -793,6 +793,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         currentKind = item.kind || 'lyric';
         viewport.classList.toggle('is-scrollable', currentKind === 'verse');
         viewport.scrollTop = 0;
+        scrollTargetTop = null;
 
         if (item.kind === 'intro') {
             const metaPills = [];
@@ -866,15 +867,32 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     }
 
     let lastScrollCmdId = '';
+    let scrollTargetTop = null;
+    let scrollResetTimer = null;
     function scrollViewportBy(direction, cmdId = '') {
         if (cmdId && cmdId === lastScrollCmdId) return;
         if (cmdId) lastScrollCmdId = cmdId;
         if (!viewport || !viewport.classList.contains('is-scrollable')) return;
         const maxScroll = viewport.scrollHeight - viewport.clientHeight;
         if (maxScroll <= 0) return;
-        const step   = Math.max(60, Math.round(viewport.clientHeight * 0.28));
-        const target = Math.max(0, Math.min(maxScroll, viewport.scrollTop + Number(direction || 0) * step));
+        const step = Math.max(60, Math.round(viewport.clientHeight * 0.28));
+        const base = (typeof scrollTargetTop === 'number') ? scrollTargetTop : viewport.scrollTop;
+        const target = Math.max(0, Math.min(maxScroll, base + Number(direction || 0) * step));
+        scrollTargetTop = target;
+        clearTimeout(scrollResetTimer);
+        scrollResetTimer = setTimeout(() => { scrollTargetTop = null; }, 500);
         viewport.scrollTo({ top: target, behavior: 'smooth' });
+    }
+
+    function checkPendingScrollCmd() {
+        try {
+            const raw = localStorage.getItem(SCROLL_CMD_KEY);
+            if (!raw) return;
+            const cmd = JSON.parse(raw);
+            if (!cmd || cmd.type !== 'SCROLL_STEP' || !cmd.cmd_id) return;
+            if (cmd.timestamp && (Date.now() - Number(cmd.timestamp)) > 4000) return;
+            scrollViewportBy(cmd.direction, cmd.cmd_id);
+        } catch {}
     }
 
     let isVideoActive = false;
@@ -1132,6 +1150,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     let lastRawStorage = '__INIT__';
     function syncFromStorage(allowScreensaverFallback = false, force = false) {
         if (isVideoActive) return;
+        checkPendingScrollCmd();
         try {
             const raw = localStorage.getItem(LIVE_STATE_KEY);
             if (!force && raw === lastRawStorage) return;

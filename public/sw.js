@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'hm-static-v1';
+const STATIC_CACHE = 'hm-static-v6';
 const BIBLE_CACHE  = 'hm-bible-v1';
 
 const PRECACHE_URLS = [

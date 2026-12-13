@@ -3494,14 +3494,14 @@ $modifierLabel = $modifierName !== ''
 
     window.addEventListener('beforeunload', () => {
         stopAutoplay();
-        clearExternalScreenIfThisSongLive();
+        if (!window.__hmSkipClearOnUnload) clearExternalScreenIfThisSongLive();
         if (localVideoPreviewUrl) {
             try { URL.revokeObjectURL(localVideoPreviewUrl); } catch {}
         }
     });
     window.addEventListener('pagehide', () => {
         stopAutoplay();
-        clearExternalScreenIfThisSongLive();
+        if (!window.__hmSkipClearOnUnload) clearExternalScreenIfThisSongLive();
         if (localVideoPreviewUrl) {
             try { URL.revokeObjectURL(localVideoPreviewUrl); } catch {}
         }
@@ -3642,7 +3642,7 @@ $modifierLabel = $modifierName !== ''
     renderThumbs();
     setViewMode(currentViewMode);
     const remoteAutoProject = new URLSearchParams(window.location.search).get('remote_project') === '1';
-    updateStage(currentViewMode === 'presentation' || (remoteAutoProject && isExternalProjectorOpen()));
+    updateStage(currentViewMode === 'presentation' || remoteAutoProject);
 })();
 </script>
 

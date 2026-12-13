@@ -845,16 +845,14 @@ ob_start();
         if (!v) return;
 
         const uidPrefix = getVersePrefix(inst);
-        if (lastSavedListUid !== uidPrefix) {
-            lastSavedListUid = uidPrefix;
-            try {
-                const slidesList = inst.verses.map(item => buildVerseSlidePayload(inst, item));
-                localStorage.setItem(SLIDES_LIST_KEY, JSON.stringify({
-                    uid_prefix: uidPrefix,
-                    slides_list: slidesList,
-                }));
-            } catch {}
-        }
+        lastSavedListUid = uidPrefix;
+        try {
+            const slidesList = inst.verses.map(item => buildVerseSlidePayload(inst, item));
+            localStorage.setItem(SLIDES_LIST_KEY, JSON.stringify({
+                uid_prefix: uidPrefix,
+                slides_list: slidesList,
+            }));
+        } catch {}
 
         const refLabel     = `${inst.book_name.toUpperCase()} ${inst.chapter}:${v.number}`;
         const currentSlide = buildVerseSlidePayload(inst, v);
@@ -1494,7 +1492,29 @@ ob_start();
         } catch {}
     }
 
+    let suppressScrollSyncUntil = 0;
+    let lastLocalScrollCmdId = '';
+    let localScrollTargetTop = null;
+    let localScrollResetTimer = null;
+
+    function applyLocalScrollStep(direction, cmdId = '') {
+        if (cmdId && cmdId === lastLocalScrollCmdId) return;
+        if (cmdId) lastLocalScrollCmdId = cmdId;
+        if (!stageViewport) return;
+        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
+        if (maxScroll <= 0) return;
+        const step = Math.max(48, Math.round(stageViewport.clientHeight * 0.28));
+        const base = (typeof localScrollTargetTop === 'number') ? localScrollTargetTop : stageViewport.scrollTop;
+        const target = Math.max(0, Math.min(maxScroll, base + Number(direction || 0) * step));
+        localScrollTargetTop = target;
+        suppressScrollSyncUntil = Date.now() + 650;
+        clearTimeout(localScrollResetTimer);
+        localScrollResetTimer = setTimeout(() => { localScrollTargetTop = null; }, 550);
+        stageViewport.scrollTo({ top: target, behavior: 'smooth' });
+    }
+
     function broadcastScrollPosition() {
+        if (Date.now() < suppressScrollSyncUntil) return;
         if (!stageViewport) return;
         const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
         if (maxScroll <= 0) return;
@@ -1507,13 +1527,10 @@ ob_start();
     function scrollStageBy(direction) {
         if (isBibleLiveOnExternal()) {
             sendExternalScrollStep(direction);
+            applyLocalScrollStep(direction);
             return;
         }
-        if (!stageViewport) return;
-        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
-        if (maxScroll <= 0) return;
-        const step = Math.max(48, Math.round(stageViewport.clientHeight * 0.28));
-        stageViewport.scrollTop = Math.max(0, Math.min(maxScroll, stageViewport.scrollTop + direction * step));
+        applyLocalScrollStep(direction);
     }
 
     stageViewport?.addEventListener('scroll', broadcastScrollPosition);
@@ -1566,6 +1583,10 @@ ob_start();
                 if (shouldAnswer) broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'SCROLL_STEP') {
+                applyLocalScrollStep(event.data.direction, event.data.cmd_id || '');
+            } else if (event.data.type === 'REMOTE_ACTIVATE_VIEW' && event.data.target === 'bible') {
+                broadcastLiveState();
             } else if (event.data.type === 'CLEAR_SCREEN') {
                 syncLiveHighlight(null);
             } else if (event.data.type === 'PROJECTOR_STATUS') {
@@ -1578,6 +1599,12 @@ ob_start();
     }
 
     window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:activate-bible', () => broadcastLiveState());
+    window.addEventListener('himnario:scroll-step', (e) => {
+        if (e.detail && e.detail.type === 'SCROLL_STEP') {
+            applyLocalScrollStep(e.detail.direction, e.detail.cmd_id || '');
+        }
+    });
     window.addEventListener('himnario:clear-screen', () => syncLiveHighlight(null));
     window.addEventListener('himnario:projector-status', () => {
         try {
@@ -1586,6 +1613,15 @@ ob_start();
         } catch { syncLiveHighlight(null); }
     });
     window.addEventListener('storage', (event) => {
+        if (event.key === SCROLL_CMD_KEY && event.newValue) {
+            try {
+                const cmd = JSON.parse(event.newValue);
+                if (cmd && cmd.type === 'SCROLL_STEP') {
+                    applyLocalScrollStep(cmd.direction, cmd.cmd_id || '');
+                }
+            } catch {}
+            return;
+        }
         if (event.key === LIVE_STATE_KEY) {
             if (!event.newValue) {
                 syncLiveHighlight(null);
@@ -2071,8 +2107,12 @@ ob_start();
         applyBibleSimpleFontSize();
     });
 
-    window.addEventListener('beforeunload', clearExternalScreenIfBibleLive);
-    window.addEventListener('pagehide', clearExternalScreenIfBibleLive);
+    window.addEventListener('beforeunload', () => {
+        if (!window.__hmSkipClearOnUnload) clearExternalScreenIfBibleLive();
+    });
+    window.addEventListener('pagehide', () => {
+        if (!window.__hmSkipClearOnUnload) clearExternalScreenIfBibleLive();
+    });
 
     // --- Búsqueda de versículos y títulos en modal (agrega como nueva lectura) ---
     const bibleSearchModalEl = document.getElementById('bibleSearchModal');
@@ -2497,9 +2537,10 @@ ob_start();
     setBibleViewMode(currentViewMode);
     syncBibleFavoritesUI();
 
+    const remoteAutoProject = new URLSearchParams(window.location.search).get('remote_project') === '1';
     const restored = getActiveInstance();
     if (restored) {
-        updateStage(false);
+        updateStage(remoteAutoProject);
         syncSelectorsToInstance(restored);
     } else {
         startNewReading(true);

@@ -366,7 +366,7 @@ $csrfToken = Csrf::token();
         <div class="btn-row">
             <button type="button" class="ctrl-btn" data-action="font_down">A −</button>
             <button type="button" class="ctrl-btn" data-action="font_up">A +</button>
-            <button type="button" class="ctrl-btn ctrl-btn-warn" data-action="clear">Salvapantallas</button>
+            <button type="button" id="btnScreenToggle" class="ctrl-btn ctrl-btn-warn" data-action="clear">Salvapantallas</button>
         </div>
         <div id="bibleScrollRow" class="btn-row-2 d-none">
             <button type="button" class="ctrl-btn" data-action="scroll_up">▲ Subir texto</button>
@@ -414,6 +414,7 @@ $csrfToken = Csrf::token();
     const nowSubtitle  = document.getElementById('nowSubtitle');
     const btnPrev      = document.getElementById('btnPrev');
     const btnNext      = document.getElementById('btnNext');
+    const btnScreenTgl = document.getElementById('btnScreenToggle');
     const bibleRow     = document.getElementById('bibleScrollRow');
     const btnModeSongs = document.getElementById('btnModeSongs');
     const btnModeBible = document.getElementById('btnModeBible');
@@ -437,6 +438,8 @@ $csrfToken = Csrf::token();
         try {
             const res = await fetch(`${BASE_URL}/control/api/command`, {
                 method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': CSRF_TOKEN,
@@ -448,7 +451,8 @@ $csrfToken = Csrf::token();
             if (res.ok && data.ok) {
                 if (navigator.vibrate) navigator.vibrate(18);
                 showToast(action === 'stage_alert' ? (payload ? 'Aviso enviado' : 'Aviso quitado') : 'Comando enviado');
-                setTimeout(fetchState, 350);
+                setTimeout(fetchState, 500);
+                setTimeout(fetchState, 1250);
             } else {
                 showToast(data.error || 'Error al enviar');
             }
@@ -484,20 +488,33 @@ $csrfToken = Csrf::token();
             nowCounter.classList.add('d-none');
         }
 
-        nowTitle.textContent = isActive ? (st.title || 'Proyectando') : 'Pantalla en espera';
-        nowSubtitle.textContent = isActive ? (st.subtitle || '') : 'Usa el PC para iniciar una canción o versículo.';
-        btnPrev.disabled = isActive && !st.can_prev;
-        btnNext.disabled = isActive && !st.can_next;
+        nowTitle.textContent = isActive ? (st.title || 'Proyectando') : 'Pantalla en salvapantallas';
+        nowSubtitle.textContent = isActive ? (st.subtitle || '') : (st.can_resume ? 'Toca "Reanudar" para volver a la diapositiva anterior.' : 'Busca una canción abajo o elige Himnario / Biblia.');
+        btnPrev.disabled = !isActive || !st.can_prev;
+        btnNext.disabled = !isActive || !st.can_next;
+        if (btnScreenTgl) {
+            if (!isActive && st.can_resume) {
+                btnScreenTgl.dataset.action = 'resume';
+                btnScreenTgl.textContent = '▶ Reanudar';
+            } else {
+                btnScreenTgl.dataset.action = 'clear';
+                btnScreenTgl.textContent = 'Salvapantallas';
+            }
+        }
         const isBibleMode = (isActive && src === 'bible') || (!isActive && st.current_page === 'bible');
         btnModeSongs?.classList.toggle('is-active', !isBibleMode);
         btnModeBible?.classList.toggle('is-active', isBibleMode);
-        bibleRow.classList.toggle('d-none', !(isActive && src === 'bible'));
+        bibleRow.classList.toggle('d-none', !isBibleMode);
     }
 
     async function fetchState() {
         if (document.visibilityState === 'hidden') return;
         try {
-            const res = await fetch(`${BASE_URL}/control/api/state`, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(`${BASE_URL}/control/api/state?_=${Date.now()}`, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' },
+            });
             if (!res.ok) return;
             const data = await res.json();
             renderState(data);
@@ -604,7 +621,7 @@ $csrfToken = Csrf::token();
     });
 
     fetchState();
-    setInterval(fetchState, 2000);
+    setInterval(fetchState, 1500);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') fetchState();
     });
