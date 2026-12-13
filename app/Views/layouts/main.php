@@ -18,6 +18,12 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
     <?php $faviconFile = $isNavActive('/biblia') ? '/bible-icon.ico' : '/hymnal-icon.ico'; ?>
     <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . $faviconFile, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="shortcut icon" type="image/x-icon" href="<?= htmlspecialchars($baseUrl . $faviconFile, ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="manifest" href="<?= htmlspecialchars($baseUrl . '/manifest.json', ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="apple-touch-icon" href="<?= htmlspecialchars($baseUrl . '/assets/img/icon-192.png', ENT_QUOTES, 'UTF-8') ?>">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Himnario">
     <script>
         (() => {
             const key = 'himnario_theme_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
@@ -156,6 +162,18 @@ $isNavActive = static fn(string $prefix): bool => $currentUri === $prefix || str
                                 title="Abrir pantalla externa (Salvapantallas)" aria-label="Abrir pantalla externa">
                             <i class="bi bi-display"></i>
                         </button>
+
+                        <button type="button" id="hmNavOpenStage"
+                                class="hm-back-btn d-none d-lg-inline-flex flex-shrink-0"
+                                title="Abrir pantalla de retorno (Escenario)" aria-label="Abrir pantalla de retorno">
+                            <i class="bi bi-person-video3"></i>
+                        </button>
+
+                        <a href="<?= htmlspecialchars($baseUrl . '/control', ENT_QUOTES, 'UTF-8') ?>"
+                           class="hm-back-btn d-inline-flex d-lg-none flex-shrink-0 <?= $isNavActive('/control') ? 'active' : '' ?>"
+                           title="Control remoto móvil" aria-label="Control remoto móvil">
+                            <i class="bi bi-phone"></i>
+                        </a>
                     <?php endif; ?>
 
                     <?php if (\App\Core\Auth::hasRole(['Administrador'])): ?>
@@ -530,13 +548,16 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
                     </div>
                     <span id="hmDockDivFont" class="hm-dock-divider" aria-hidden="true"></span>
 
-                    <!-- Escena: fondo, texto suelto y salvapantallas -->
+                    <!-- Escena: fondo, texto suelto, aviso escenario y salvapantallas -->
                     <div class="d-flex align-items-center gap-1">
                         <button type="button" id="hmDockBgMedia" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmBgMediaModal" title="Fondo animado o imagen en pantalla externa" aria-label="Fondo animado">
                             <i class="bi bi-film"></i>
                         </button>
                         <button type="button" id="hmDockCustomText" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmCustomSlideModal" title="Publicar texto personalizado en pantalla externa" aria-label="Texto personalizado">
                             <i class="bi bi-chat-square-text"></i>
+                        </button>
+                        <button type="button" id="hmDockStageAlert" class="hm-dock-btn" data-bs-toggle="modal" data-bs-target="#hmStageAlertModal" title="Enviar aviso privado al escenario (solo Pantalla de Retorno)" aria-label="Aviso al escenario">
+                            <i class="bi bi-megaphone"></i>
                         </button>
                         <button type="button" id="hmDockClear" class="hm-dock-btn" title="Mostrar salvapantallas en pantalla externa" aria-label="Salvapantallas">
                             <i class="bi bi-image"></i>
@@ -549,6 +570,12 @@ if (!isset($backUrl) && count($breadcrumbs) >= 2) {
                         <a id="hmDockGoSource" href="#" class="hm-dock-btn text-decoration-none d-none d-md-inline-flex" title="Ir al visor origen">
                             <i class="bi bi-box-arrow-up-right"></i>
                         </a>
+                        <button type="button" id="hmDockRemoteBtn" class="hm-dock-btn d-none d-sm-inline-flex" data-bs-toggle="modal" data-bs-target="#hmRemoteControlModal" title="Control remoto móvil (/control)" aria-label="Control remoto móvil">
+                            <i class="bi bi-phone"></i>
+                        </button>
+                        <button type="button" id="hmDockOpenStage" class="hm-dock-btn d-none d-lg-inline-flex" title="Abrir o enfocar Pantalla de Retorno (Escenario)" aria-label="Pantalla de Retorno">
+                            <i class="bi bi-person-video3"></i>
+                        </button>
                         <button type="button" id="hmDockOpenExternal" class="hm-dock-btn hm-dock-btn-live" title="Abrir o enfocar Pantalla Externa" aria-label="Pantalla Externa">
                             <i class="bi bi-display"></i>
                         </button>
@@ -786,1015 +813,135 @@ $activeScreensaver   = \App\Services\ProjectorMediaService::resolveScreensaverAs
     </div>
 </div>
 
-<script>
-(() => {
-    const IS_BIBLE_PAGE      = <?= json_encode($isNavActive('/biblia')) ?>;
-    if (!window.name || window.name === 'himnario_canciones_tab' || window.name === 'himnario_biblia_tab') {
-        window.name = IS_BIBLE_PAGE ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
-    }
-
-    const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
-    const CHANNEL_NAME       = 'himnario_proyector_sync';
-    const LIVE_STATE_KEY     = 'himnario_projector_live_state';
-    const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
-    const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
-    const PREFS_STORAGE_KEY  = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
-    const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
-    const EXT_BIBLE_FONT_KEY  = `himnario_external_bible_font_size_u${CURRENT_USER_ID}`;
-    const EXT_BG_MEDIA_KEY    = `himnario_external_bg_media_u${CURRENT_USER_ID}`;
-    const EXT_SCREENSAVER_KEY = `himnario_external_screensaver_u${CURRENT_USER_ID}`;
-    const SCROLL_CMD_KEY      = 'himnario_projector_scroll_cmd';
-    const CLOSE_CMD_KEY       = 'himnario_projector_close_cmd';
-    const MEDIA_CSRF_TOKEN    = <?= json_encode(\App\Core\Csrf::token()) ?>;
-    const IS_CHURCH_CONTEXT   = <?= $mediaChurchId !== null ? 'true' : 'false' ?>;
-    const CAN_MANAGE_MEDIA    = <?= $canManageMedia ? 'true' : 'false' ?>;
-    const DEFAULT_SCREENSAVER = <?= json_encode($activeScreensaver, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    const MEDIA_ENDPOINTS     = {
-        bgUpload: <?= json_encode($baseUrl . '/media/backgrounds/upload', JSON_UNESCAPED_SLASHES) ?>,
-        bgDelete: <?= json_encode($baseUrl . '/media/backgrounds/delete', JSON_UNESCAPED_SLASHES) ?>,
-        ssUpload: <?= json_encode($baseUrl . '/media/screensavers/upload', JSON_UNESCAPED_SLASHES) ?>,
-        ssSelect: <?= json_encode($baseUrl . '/media/screensavers/select', JSON_UNESCAPED_SLASHES) ?>,
-        ssDelete: <?= json_encode($baseUrl . '/media/screensavers/delete', JSON_UNESCAPED_SLASHES) ?>,
-    };
-<?php
-    $dockParamRepo      = new \App\Repositories\ParameterRepository();
-    $dockDefaultExtFont = max(20, min(140, $dockParamRepo->getInt('PROYECTOR_FONT_SIZE', 68)));
-    $dockDefaultBg      = trim((string) $dockParamRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
-    $dockDefaultText    = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
-    $dockDefaultAccent  = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
-    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultBg)) {
-        $dockDefaultBg = '#0f172a';
-    }
-    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultText)) {
-        $dockDefaultText = '#f8fafc';
-    }
-    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultAccent)) {
-        $dockDefaultAccent = '#fbbf24';
-    }
-?>
-    const DEFAULT_EXT_FONT     = <?= (int) $dockDefaultExtFont ?>;
-    const DEFAULT_BG_COLOR     = <?= json_encode($dockDefaultBg) ?>;
-    const DEFAULT_TEXT_COLOR   = <?= json_encode($dockDefaultText) ?>;
-    const DEFAULT_ACCENT_COLOR = <?= json_encode($dockDefaultAccent) ?>;
-    const PROJECTOR_URL        = <?= json_encode($baseUrl . '/proyector', JSON_UNESCAPED_SLASHES) ?>;
-
-    const dock          = document.getElementById('hmLiveDock');
-    const badgeEl       = document.getElementById('hmDockSourceBadge');
-    const titleEl       = document.getElementById('hmDockTitle');
-    const subtitleEl    = document.getElementById('hmDockSubtitle');
-    const counterEl     = document.getElementById('hmDockCounter');
-    const btnPrev       = document.getElementById('hmDockPrev');
-    const btnNext       = document.getElementById('hmDockNext');
-    const scrollGroup   = document.getElementById('hmDockScrollGroup');
-    const divScroll     = document.getElementById('hmDockDivScroll');
-    const btnScrollUp   = document.getElementById('hmDockScrollUp');
-    const btnScrollDown = document.getElementById('hmDockScrollDown');
-    const fontGroup     = document.getElementById('hmDockFontGroup');
-    const divFont       = document.getElementById('hmDockDivFont');
-    const btnFontDown = document.getElementById('hmDockFontDown');
-    const btnFontUp   = document.getElementById('hmDockFontUp');
-    const fontLabelEl = document.getElementById('hmDockFontLabel');
-    const btnNavOpenExternal = document.getElementById('hmNavOpenProjector');
-    const btnClear           = document.getElementById('hmDockClear');
-    const linkSource         = document.getElementById('hmDockGoSource');
-    const btnExternal        = document.getElementById('hmDockOpenExternal');
-    const btnCloseExternal   = document.getElementById('hmDockCloseExternal');
-    const customSlideModalEl = document.getElementById('hmCustomSlideModal');
-    const customSlideForm    = document.getElementById('hmCustomSlideForm');
-    const customSlideHeading = document.getElementById('hmCustomSlideHeading');
-    const customSlideBody    = document.getElementById('hmCustomSlideBody');
-
-    if (!dock) return;
-
-    const dockChannel = (typeof BroadcastChannel !== 'undefined')
-        ? new BroadcastChannel(CHANNEL_NAME)
-        : null;
-
-    let currentLivePayload = null;
-    let projectorIsOpen    = false;
-
-    function checkProjectorStorage() {
-        try {
-            const ts = Number(localStorage.getItem(PROJECTOR_OPEN_KEY) || 0);
-            return ts > 0 && (Date.now() - ts) < 18000;
-        } catch {
-            return false;
-        }
-    }
-
-    function syncNavProjectorBtn() {
-        if (!btnNavOpenExternal) return;
-        btnNavOpenExternal.classList.toggle('is-projector-open', projectorIsOpen);
-        btnNavOpenExternal.title = projectorIsOpen
-            ? 'Pantalla externa abierta · Clic para ir a ella'
-            : 'Abrir pantalla externa (Salvapantallas)';
-        btnNavOpenExternal.setAttribute('aria-label', projectorIsOpen ? 'Ir a pantalla externa' : 'Abrir pantalla externa');
-    }
-
-    function hideDock() {
-        dock.classList.add('d-none');
-        document.body.classList.remove('has-live-dock');
-        syncNavProjectorBtn();
-    }
-
-    function renderDock(payload) {
-        if (payload !== undefined) {
-            currentLivePayload = payload;
-        }
-        syncNavProjectorBtn();
-        if (!projectorIsOpen) {
-            hideDock();
-            return;
-        }
-
-        // Pantalla externa abierta pero sin diapositiva activa: mostrar estado Salvapantallas
-        if (!currentLivePayload || currentLivePayload.type !== 'SLIDE_STATE' || !currentLivePayload.slide) {
-            badgeEl.textContent    = 'SALVAPANTALLAS';
-            badgeEl.className      = 'badge rounded-pill text-bg-secondary';
-            titleEl.textContent    = 'Pantalla en espera';
-            subtitleEl.textContent = 'Mostrando imagen de salvapantallas';
-            counterEl.textContent  = '';
-            btnPrev.disabled = true;
-            btnNext.disabled = true;
-            if (scrollGroup) {
-                scrollGroup.classList.add('d-none');
-                scrollGroup.classList.remove('d-flex');
-            }
-            if (divScroll) divScroll.classList.add('d-none');
-            if (fontGroup) fontGroup.classList.add('d-none');
-            if (divFont) divFont.classList.add('d-none');
-            if (btnClear) btnClear.classList.add('d-none');
-            if (linkSource) {
-                linkSource.classList.add('d-none');
-                linkSource.classList.remove('d-md-inline-flex');
-            }
-            dock.classList.remove('d-none');
-            document.body.classList.add('has-live-dock');
-            return;
-        }
-
-        const source   = currentLivePayload.source || (currentLivePayload.slide.kind === 'verse' ? 'bible' : 'song');
-        const meta     = currentLivePayload.meta || {};
-        const slide    = currentLivePayload.slide;
-        const isBible  = source === 'bible';
-        const isCustom = source === 'custom';
-
-        badgeEl.textContent = isBible ? 'BIBLIA EN VIVO' : (isCustom ? 'TEXTO EN VIVO' : 'CANCIÓN EN VIVO');
-        badgeEl.className   = 'badge rounded-pill text-bg-success';
-
-        const displayTitle = meta.title
-            || slide.referencia
-            || slide.titulo
-            || 'Proyectando';
-        const displaySub = meta.subtitle
-            || (slide.seccion ? slide.seccion : (slide.subtitulo || ''));
-
-        titleEl.textContent    = displayTitle;
-        subtitleEl.textContent = displaySub;
-
-        if (!isCustom && meta.current && meta.total) {
-            counterEl.textContent = `${meta.current} / ${meta.total}`;
-            btnPrev.disabled = !meta.can_prev;
-            btnNext.disabled = !meta.can_next;
-        } else {
-            counterEl.textContent = '';
-            btnPrev.disabled = true;
-            btnNext.disabled = true;
-        }
-
-        if (scrollGroup) {
-            scrollGroup.classList.toggle('d-none', !isBible);
-            scrollGroup.classList.toggle('d-flex', isBible);
-        }
-        if (divScroll) divScroll.classList.toggle('d-none', !isBible);
-        if (fontGroup) fontGroup.classList.remove('d-none');
-        if (divFont) divFont.classList.remove('d-none');
-        if (fontLabelEl) {
-            fontLabelEl.textContent = `${getExternalFontSize(isBible ? 'bible' : 'song')}px`;
-        }
-        if (btnClear) btnClear.classList.remove('d-none');
-        if (linkSource) {
-            let isAlreadyOnSource = false;
-            if (meta.url) {
-                try {
-                    const targetPath  = new URL(meta.url, window.location.origin).pathname.replace(/\/+$/, '');
-                    const currentPath = window.location.pathname.replace(/\/+$/, '');
-                    isAlreadyOnSource = targetPath === currentPath;
-                } catch {}
-            }
-            if (meta.url && !isAlreadyOnSource) {
-                linkSource.href = meta.url;
-                const targetTab = isBible ? 'himnario_biblia_tab' : 'himnario_canciones_tab';
-                if (window.name === targetTab) {
-                    linkSource.removeAttribute('target');
-                } else {
-                    linkSource.target = targetTab;
-                }
-                linkSource.classList.remove('d-none');
-                linkSource.classList.add('d-md-inline-flex');
-            } else {
-                linkSource.classList.add('d-none');
-                linkSource.classList.remove('d-md-inline-flex');
-            }
-        }
-
-        dock.classList.remove('d-none');
-        document.body.classList.add('has-live-dock');
-    }
-
-    function clearToScreensaver() {
-        currentLivePayload = null;
-        try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
-        try { dockChannel?.postMessage({ type: 'CLEAR_SCREEN', timestamp: Date.now() }); } catch {}
-        window.dispatchEvent(new CustomEvent('himnario:clear-screen'));
-        renderDock(null);
-    }
-
-    // Avanza o retrocede directamente desde el estado vivo compartido (funciona desde cualquier página)
-    function stepLiveSlide(delta) {
-        let payload = currentLivePayload;
-        try {
-            const raw = localStorage.getItem(LIVE_STATE_KEY);
-            if (raw) payload = JSON.parse(raw);
-        } catch {}
-
-        if (!payload || typeof payload.current_index !== 'number') {
-            return;
-        }
-
-        let slidesList = Array.isArray(payload.slides_list) ? payload.slides_list : null;
-        if (!slidesList) {
-            try {
-                const storedList = JSON.parse(localStorage.getItem(SLIDES_LIST_KEY) || 'null');
-                if (storedList && storedList.uid_prefix === payload.uid_prefix && Array.isArray(storedList.slides_list)) {
-                    slidesList = storedList.slides_list;
-                }
-            } catch {}
-        }
-        if (!slidesList) return;
-
-        const total   = slidesList.length;
-        const nextIdx = payload.current_index + delta;
-        if (nextIdx < 0 || nextIdx >= total) return;
-
-        const nextSlide = slidesList[nextIdx];
-        const isBible   = payload.source === 'bible';
-        const nextUid   = isBible
-            ? `${payload.uid_prefix || 'bible'}:${nextIdx}`
-            : `${payload.uid_prefix || 'song'}:${nextIdx}`;
-
-        let nextTitle = payload.meta?.title || '';
-        let nextSub   = '';
-
-        if (isBible) {
-            nextTitle = nextSlide.referencia || nextTitle;
-            nextSub   = `${nextSlide.version || ''}${nextSlide.subtitulo ? ' · ' + nextSlide.subtitulo : ''}`;
-        } else {
-            nextTitle = nextSlide.titulo || nextTitle;
-            nextSub   = nextSlide.kind === 'intro'
-                ? 'Portada inicial'
-                : (nextSlide.kind === 'outro' ? 'Fin' : ((nextSlide.seccion || '').trim() || `Diapositiva ${nextIdx + 1}`));
-        }
-
-        const updated = {
-            ...payload,
-            timestamp: Date.now(),
-            from_dock: true,
-            current_index: nextIdx,
-            slide_uid: nextUid,
-            slide: nextSlide,
-            meta: {
-                ...(payload.meta || {}),
-                title: nextTitle,
-                subtitle: nextSub,
-                current: nextIdx + 1,
-                total: total,
-                can_prev: nextIdx > 0,
-                can_next: nextIdx < total - 1,
-            },
-        };
-
-        currentLivePayload = updated;
-        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(updated)); } catch {}
-        try { dockChannel?.postMessage(updated); } catch {}
-        window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: updated }));
-        renderDock(updated);
-    }
-
-    function getExternalFontSize(source) {
-        const isBible = source === 'bible';
-        const key = isBible ? EXT_BIBLE_FONT_KEY : EXT_SONG_FONT_KEY;
-        const fallback = DEFAULT_EXT_FONT || 68;
-        const min = isBible ? 20 : 24;
-        try {
-            const parsed = Number(localStorage.getItem(key) || 0);
-            if (parsed >= min && parsed <= 140) return parsed;
-        } catch {}
-        return fallback;
-    }
-
-    function changeExternalFontSize(delta) {
-        if (!currentLivePayload || !currentLivePayload.slide) return;
-        const source  = (currentLivePayload.source === 'bible' || currentLivePayload.slide.kind === 'verse') ? 'bible' : 'song';
-        const isBible = source === 'bible';
-        const key     = isBible ? EXT_BIBLE_FONT_KEY : EXT_SONG_FONT_KEY;
-        const min     = isBible ? 20 : 24;
-        const next    = Math.max(min, Math.min(140, getExternalFontSize(source) + delta));
-        try { localStorage.setItem(key, String(next)); } catch {}
-        if (fontLabelEl) fontLabelEl.textContent = `${next}px`;
-        try { dockChannel?.postMessage({ type: 'EXTERNAL_FONT_SIZE', source, font_size: next, timestamp: Date.now() }); } catch {}
-    }
-
-    function scrollExternalProjector(direction) {
-        if (!currentLivePayload || !currentLivePayload.slide) return;
-        const source = (currentLivePayload.source === 'bible' || currentLivePayload.slide.kind === 'verse') ? 'bible' : 'song';
-        if (source !== 'bible') return;
-        const cmd = {
-            type: 'SCROLL_STEP',
-            direction: direction > 0 ? 1 : -1,
-            cmd_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            timestamp: Date.now(),
-        };
-        try { localStorage.setItem(SCROLL_CMD_KEY, JSON.stringify(cmd)); } catch {}
-        try { dockChannel?.postMessage(cmd); } catch {}
-    }
-
-    btnPrev?.addEventListener('click', () => stepLiveSlide(-1));
-    btnNext?.addEventListener('click', () => stepLiveSlide(1));
-    btnScrollUp?.addEventListener('click', () => scrollExternalProjector(-1));
-    btnScrollDown?.addEventListener('click', () => scrollExternalProjector(1));
-    btnFontDown?.addEventListener('click', () => changeExternalFontSize(-4));
-    btnFontUp?.addEventListener('click', () => changeExternalFontSize(4));
-    function computeDockAccent(textHex) {
-        const clean = String(textHex || '').replace('#', '');
-        if (clean.length !== 6) return '#e2e8f0';
-        const r = parseInt(clean.slice(0, 2), 16);
-        const g = parseInt(clean.slice(2, 4), 16);
-        const b = parseInt(clean.slice(4, 6), 16);
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        const rn = r / 255, gn = g / 255, bn = b / 255;
-        const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-        let h = 0, s = 0;
-        const l = ((max + min) / 2) * 100;
-        if (max !== min) {
-            const d = max - min;
-            s = (l > 50 ? d / (2 - max - min) : d / (max + min)) * 100;
-            if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
-            else if (max === gn) h = ((bn - rn) / d + 2) * 60;
-            else h = ((rn - gn) / d + 4) * 60;
-        }
-        const isDark = lum < 0.5;
-        if (s > 20) {
-            const nextL = isDark ? Math.max(8, l - 12) : Math.min(95, l + 12);
-            return `hsl(${Math.round(h)}, ${Math.round(Math.min(100, s + 6))}%, ${Math.round(nextL)}%)`;
-        }
-        if (isDark) {
-            return l <= 15 ? '#1e293b' : `hsl(222, 20%, ${Math.round(Math.max(8, l - 12))}%)`;
-        }
-        return l >= 94 ? '#e2e8f0' : `hsl(210, 20%, ${Math.round(Math.min(96, l + 12))}%)`;
-    }
-
-    function publishCustomSlide(heading, body) {
-        let prefs = null;
-        try { prefs = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || 'null'); } catch {}
-        const bgColor     = prefs?.bg_color || DEFAULT_BG_COLOR || '#0f172a';
-        const textColor   = prefs?.text_color || DEFAULT_TEXT_COLOR || '#f8fafc';
-        const accentColor = /^#[0-9a-f]{6}$/i.test(prefs?.accent_color || '')
-            ? prefs.accent_color
-            : (/^#[0-9a-f]{6}$/i.test(DEFAULT_ACCENT_COLOR || '') ? DEFAULT_ACCENT_COLOR : computeDockAccent(textColor));
-        const fontFamily      = prefs?.font_family || 'system';
-        const textShadow      = Boolean(prefs?.text_shadow);
-        const textShadowColor = /^#[0-9a-f]{6}$/i.test(prefs?.text_shadow_color || '') ? prefs.text_shadow_color : '#000000';
-        const textStroke      = Boolean(prefs?.text_stroke);
-        const textStrokeColor = /^#[0-9a-f]{6}$/i.test(prefs?.text_stroke_color || '') ? prefs.text_stroke_color : '#000000';
-        const rawStrokeW      = Number(prefs?.text_stroke_width);
-        const textStrokeWidth = (Number.isFinite(rawStrokeW) && rawStrokeW >= 1 && rawStrokeW <= 8) ? Math.round(rawStrokeW) : 2;
-        const textBold        = prefs?.text_bold !== false;
-        const firstLine   = body.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
-        const uid         = `custom:${Date.now()}`;
-
-        const payload = {
-            type: 'SLIDE_STATE',
-            timestamp: Date.now(),
-            source: 'custom',
-            uid_prefix: 'custom',
-            current_index: 0,
-            slide_uid: uid,
-            meta: {
-                title: heading || 'Texto personalizado',
-                subtitle: firstLine,
-                current: 1,
-                total: 1,
-                can_prev: false,
-                can_next: false,
-                url: '',
-            },
-            slide: {
-                kind: 'lyric',
-                seccion: heading,
-                texto: body,
-                titulo: heading || 'Texto personalizado',
-            },
-            style: {
-                bg_color: bgColor,
-                text_color: textColor,
-                font_size: getExternalFontSize('song'),
-                font_family: fontFamily,
-                accent_color: accentColor,
-                text_shadow: textShadow,
-                text_shadow_color: textShadowColor,
-                text_stroke: textStroke,
-                text_stroke_color: textStrokeColor,
-                text_stroke_width: textStrokeWidth,
-                text_bold: textBold,
-            },
-        };
-
-        currentLivePayload = payload;
-        try { localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(payload)); } catch {}
-        try { dockChannel?.postMessage(payload); } catch {}
-        window.dispatchEvent(new CustomEvent('himnario:live-state', { detail: payload }));
-        renderDock(payload);
-    }
-
-    customSlideModalEl?.addEventListener('shown.bs.modal', () => {
-        customSlideBody?.focus();
-    });
-
-    customSlideForm?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const heading = (customSlideHeading?.value || '').trim();
-        const body    = (customSlideBody?.value || '').trim();
-        if (!body) return;
-        publishCustomSlide(heading, body);
-        if (typeof bootstrap !== 'undefined' && customSlideModalEl) {
-            bootstrap.Modal.getInstance(customSlideModalEl)?.hide();
-        }
-    });
-
-    let navExternalWin = null;
-    function openOrFocusExternalProjector(clearIfOpening = false) {
-        const alreadyOpen = checkProjectorStorage();
-        if (navExternalWin && !navExternalWin.closed) {
-            navExternalWin.focus();
-            return;
-        }
-        if (alreadyOpen) {
-            const existing = window.open('', 'himnario_proyector_externo');
-            if (existing) {
-                navExternalWin = existing;
-                try {
-                    if (!existing.location.href || existing.location.href === 'about:blank') {
-                        existing.location.href = PROJECTOR_URL;
-                    }
-                } catch {}
-                existing.focus();
-                return;
-            }
-        }
-        if (clearIfOpening && !alreadyOpen) {
-            currentLivePayload = null;
-            try { localStorage.removeItem(LIVE_STATE_KEY); } catch {}
-            window.dispatchEvent(new CustomEvent('himnario:clear-screen'));
-        }
-        const win = window.open(PROJECTOR_URL, 'himnario_proyector_externo', 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no');
-        if (!win) {
-            window.hmToast?.('El navegador bloqueó la ventana del proyector externo. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.', 'warning');
-            return;
-        }
-        navExternalWin = win;
-        win.focus();
-        projectorIsOpen = true;
-        renderDock(alreadyOpen ? currentLivePayload : null);
-    }
-
-    const bgOverlayRange  = document.getElementById('hmBgOverlayRange');
-    const bgOverlayColor  = document.getElementById('hmBgOverlayColor');
-    const bgOverlayLabel  = document.getElementById('hmBgOverlayLabel');
-    const bgBlurRange     = document.getElementById('hmBgBlurRange');
-    const bgBlurLabel     = document.getElementById('hmBgBlurLabel');
-    const bgMediaList     = document.getElementById('hmBgMediaList');
-    const bgUploadForm    = document.getElementById('hmBgUploadForm');
-    const bgUploadInput   = document.getElementById('hmBgUploadInput');
-    const bgUploadBtn     = document.getElementById('hmBgUploadBtn');
-    const bgUploadError   = document.getElementById('hmBgUploadError');
-    const screensaverList = document.getElementById('hmScreensaverList');
-    const ssUploadForm    = document.getElementById('hmSsUploadForm');
-    const ssUploadInput   = document.getElementById('hmSsUploadInput');
-    const ssUploadBtn     = document.getElementById('hmSsUploadBtn');
-    const ssUploadError   = document.getElementById('hmSsUploadError');
-
-    function escMediaHtml(str) {
-        const d = document.createElement('div');
-        d.textContent = String(str ?? '');
-        return d.innerHTML;
-    }
-
-    function loadExternalBgMedia() {
-        try {
-            const raw = localStorage.getItem(EXT_BG_MEDIA_KEY);
-            return raw ? JSON.parse(raw) : null;
-        } catch {
-            return null;
-        }
-    }
-
-    function loadExternalScreensaver() {
-        try {
-            const raw = localStorage.getItem(EXT_SCREENSAVER_KEY);
-            const parsed = raw ? JSON.parse(raw) : null;
-            if (parsed && parsed.value && parsed.url) return parsed;
-        } catch {}
-        return DEFAULT_SCREENSAVER || null;
-    }
-
-    function syncBgMediaModalUI() {
-        const current         = loadExternalBgMedia();
-        const activeVal       = current?.value || current?.file || '';
-        const overlayVal      = typeof current?.overlay === 'number' ? current.overlay : 35;
-        const overlayColorVal = /^#[0-9a-f]{6}$/i.test(current?.overlay_color || '') ? current.overlay_color : '#020617';
-        const blurVal         = typeof current?.blur === 'number' ? current.blur : 0;
-        if (bgOverlayRange) bgOverlayRange.value = String(overlayVal);
-        if (bgOverlayColor) bgOverlayColor.value = overlayColorVal;
-        if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlayVal}%`;
-        if (bgBlurRange) bgBlurRange.value = String(blurVal);
-        if (bgBlurLabel) bgBlurLabel.textContent = `${blurVal}px`;
-        bgMediaList?.querySelectorAll('.hm-bg-media-option').forEach(el => {
-            const optVal = el.dataset.bgValue || el.dataset.bgFile || '';
-            const isSelected = optVal === activeVal;
-            el.classList.toggle('active', isSelected);
-            el.querySelector('.hm-bg-media-check')?.classList.toggle('d-none', !isSelected);
-        });
-
-        const activeSs    = loadExternalScreensaver();
-        const activeSsVal = activeSs?.value || '';
-        screensaverList?.querySelectorAll('.hm-ss-option').forEach(el => {
-            const isSelected = (el.dataset.ssValue || '') === activeSsVal;
-            el.classList.toggle('active', isSelected);
-            el.querySelector('.hm-ss-check')?.classList.toggle('d-none', !isSelected);
-        });
-    }
-
-    function saveAndBroadcastBgMedia(media) {
-        try {
-            if (media && media.url) {
-                localStorage.setItem(EXT_BG_MEDIA_KEY, JSON.stringify(media));
-            } else {
-                localStorage.removeItem(EXT_BG_MEDIA_KEY);
-            }
-        } catch {}
-        try { dockChannel?.postMessage({ type: 'EXTERNAL_BG_MEDIA', media: media || null, timestamp: Date.now() }); } catch {}
-        syncBgMediaModalUI();
-    }
-
-    function saveAndBroadcastScreensaver(asset) {
-        try {
-            if (asset && asset.url) {
-                localStorage.setItem(EXT_SCREENSAVER_KEY, JSON.stringify(asset));
-            } else {
-                localStorage.removeItem(EXT_SCREENSAVER_KEY);
-            }
-        } catch {}
-        try { dockChannel?.postMessage({ type: 'EXTERNAL_SCREENSAVER', asset: asset || null, timestamp: Date.now() }); } catch {}
-        syncBgMediaModalUI();
-    }
-
-    function buildMediaOptionNode(item, kind) {
-        const isBg = kind === 'bg';
-        const row  = document.createElement('div');
-        row.className = `hm-media-card ${isBg ? 'hm-bg-media-option' : 'hm-ss-option'}`;
-        row.setAttribute('role', 'button');
-        row.setAttribute('tabindex', '0');
-        if (isBg) {
-            row.dataset.bgFile  = item.file;
-            row.dataset.bgValue = item.value;
-            row.dataset.bgType  = item.type;
-            row.dataset.bgUrl   = item.url;
-        } else {
-            row.dataset.ssFile  = item.file;
-            row.dataset.ssValue = item.value;
-            row.dataset.ssType  = item.type;
-            row.dataset.ssUrl   = item.url;
-        }
-        const isVideo   = item.type === 'video';
-        const thumbBody = isVideo
-            ? `<i class="bi bi-play-circle-fill"></i><span style="font-size: 0.68rem; opacity: 0.85;">Video animado</span>`
-            : `<img src="${escMediaHtml(item.url)}" alt="${escMediaHtml(item.file)}" loading="lazy">`;
-        row.innerHTML = `
-            <div class="hm-media-thumb ${isVideo ? 'hm-media-thumb-video' : ''}">
-                ${thumbBody}
-                <span class="hm-media-badges">
-                    <span class="hm-media-badge">${escMediaHtml(item.ext)}</span>
-                    <span class="hm-media-badge hm-media-badge-custom">Propio</span>
-                </span>
-                <span class="hm-media-check-badge ${isBg ? 'hm-bg-media-check' : 'hm-ss-check'} d-none"><i class="bi bi-check-lg"></i></span>
+<!-- Modal para enviar un aviso privado solo a la Pantalla de Retorno (escenario) -->
+<div class="modal fade" id="hmStageAlertModal" tabindex="-1" aria-labelledby="hmStageAlertModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="hmStageAlertForm" class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title h6 fw-bold mb-0" id="hmStageAlertModalLabel">
+                        <i class="bi bi-megaphone me-2 text-warning"></i>Aviso privado al escenario
+                    </h5>
+                    <div class="text-muted" style="font-size: 0.74rem;">Solo se muestra en la Pantalla de Retorno, nunca en el proyector.</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="hm-media-card-footer">
-                <span class="hm-media-card-title" title="${escMediaHtml(item.file)}">${escMediaHtml(item.file)}</span>
-                <button type="button" class="btn btn-outline-danger btn-sm hm-media-delete-btn ${isBg ? 'hm-bg-delete-btn' : 'hm-ss-delete-btn'}"
-                        data-delete-file="${escMediaHtml(item.file)}" title="Eliminar archivo subido" aria-label="Eliminar">
-                    <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <div class="form-label small fw-semibold mb-1">Mensajes rápidos</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Repetir coro">Repetir coro</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Última vuelta">Última vuelta</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Pasar al puente">Pasar al puente</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Subir intensidad">Subir intensidad</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Bajar volumen">Bajar volumen</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm hm-stage-preset-btn" data-preset="Finalizar suave">Finalizar suave</button>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label for="hmStageAlertInput" class="form-label small fw-semibold">Mensaje para músicos / directores *</label>
+                    <input type="text" id="hmStageAlertInput" class="form-control" maxlength="140" required placeholder="Ej: Repetimos coro 2 veces y terminamos suave">
+                </div>
+                <div id="hmStageAlertActiveBox" class="alert alert-warning py-2 px-3 small mb-0 d-none">
+                    <strong>Activo ahora:</strong> <span id="hmStageAlertActiveText"></span>
+                </div>
+            </div>
+            <div class="modal-footer d-flex justify-content-between">
+                <button type="button" id="hmStageAlertClearBtn" class="btn btn-outline-danger btn-sm d-none">
+                    <i class="bi bi-x-circle me-1"></i>Quitar aviso
                 </button>
+                <div class="d-flex gap-2 ms-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning btn-sm fw-semibold">
+                        <i class="bi bi-send me-1"></i>Enviar al escenario
+                    </button>
+                </div>
             </div>
-        `;
-        return row;
-    }
+        </form>
+    </div>
+</div>
 
-    bgMediaList?.addEventListener('click', async (e) => {
-        const delBtn = e.target.closest('.hm-bg-delete-btn');
-        if (delBtn) {
-            e.stopPropagation();
-            const file = delBtn.dataset.deleteFile || '';
-            if (!file) return;
-            const row = delBtn.closest('.hm-bg-media-option');
-            delBtn.disabled = true;
-            try {
-                const fd = new FormData();
-                fd.append('_token', MEDIA_CSRF_TOKEN);
-                fd.append('file', file);
-                const res  = await fetch(MEDIA_ENDPOINTS.bgDelete, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
-                const data = await res.json();
-                if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo eliminar.');
-                const cur = loadExternalBgMedia();
-                if (cur && (cur.file === file || cur.value === row?.dataset.bgValue)) {
-                    saveAndBroadcastBgMedia(null);
-                }
-                row?.remove();
-                window.hmToast?.('Fondo eliminado.', 'success');
-            } catch (err) {
-                delBtn.disabled = false;
-                window.hmToast?.(err.message || 'No se pudo eliminar el fondo.', 'danger');
-            }
-            return;
-        }
-
-        const opt = e.target.closest('.hm-bg-media-option');
-        if (!opt) return;
-        const file  = opt.dataset.bgFile || '';
-        const value = opt.dataset.bgValue || file;
-        const type  = opt.dataset.bgType || '';
-        const url   = opt.dataset.bgUrl || '';
-        if (!file || !url) {
-            saveAndBroadcastBgMedia(null);
-            return;
-        }
-        const overlay       = Number(bgOverlayRange?.value ?? 35);
-        const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor?.value || '') ? bgOverlayColor.value : '#020617';
-        const blur          = Number(bgBlurRange?.value ?? 0);
-        saveAndBroadcastBgMedia({ file, value, type, url, overlay, overlay_color, blur });
-    });
-
-    bgUploadForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const file = bgUploadInput?.files?.[0];
-        if (!file) return;
-        bgUploadError?.classList.add('d-none');
-        if (bgUploadBtn) bgUploadBtn.disabled = true;
-        try {
-            const fd = new FormData();
-            fd.append('_token', MEDIA_CSRF_TOKEN);
-            fd.append('media_file', file);
-            const res  = await fetch(MEDIA_ENDPOINTS.bgUpload, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
-            const data = await res.json();
-            if (!res.ok || !data.ok || !data.item) throw new Error(data.error || 'No se pudo subir el archivo.');
-            const node = buildMediaOptionNode(data.item, 'bg');
-            const firstStatic = bgMediaList?.querySelector('.hm-bg-media-option');
-            if (firstStatic && firstStatic.nextSibling) {
-                bgMediaList.insertBefore(node, firstStatic.nextSibling);
-            } else {
-                bgMediaList?.appendChild(node);
-            }
-            bgUploadForm.reset();
-            const overlay       = Number(bgOverlayRange?.value ?? 35);
-            const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor?.value || '') ? bgOverlayColor.value : '#020617';
-            const blur          = Number(bgBlurRange?.value ?? 0);
-            saveAndBroadcastBgMedia({ file: data.item.file, value: data.item.value, type: data.item.type, url: data.item.url, overlay, overlay_color, blur });
-            window.hmToast?.('Fondo subido y aplicado.', 'success');
-        } catch (err) {
-            if (bgUploadError) {
-                bgUploadError.textContent = err.message || 'No se pudo subir el archivo.';
-                bgUploadError.classList.remove('d-none');
-            }
-        } finally {
-            if (bgUploadBtn) bgUploadBtn.disabled = false;
-        }
-    });
-
-    screensaverList?.addEventListener('click', async (e) => {
-        const delBtn = e.target.closest('.hm-ss-delete-btn');
-        if (delBtn) {
-            e.stopPropagation();
-            const file = delBtn.dataset.deleteFile || '';
-            if (!file) return;
-            const row = delBtn.closest('.hm-ss-option');
-            delBtn.disabled = true;
-            try {
-                const fd = new FormData();
-                fd.append('_token', MEDIA_CSRF_TOKEN);
-                fd.append('file', file);
-                const res  = await fetch(MEDIA_ENDPOINTS.ssDelete, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
-                const data = await res.json();
-                if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo eliminar.');
-                const cur = loadExternalScreensaver();
-                if (cur && cur.value === (row?.dataset.ssValue || '')) {
-                    saveAndBroadcastScreensaver(data.fallback_asset || DEFAULT_SCREENSAVER);
-                }
-                row?.remove();
-                window.hmToast?.('Salvapantallas eliminado.', 'success');
-            } catch (err) {
-                delBtn.disabled = false;
-                window.hmToast?.(err.message || 'No se pudo eliminar el salvapantallas.', 'danger');
-            }
-            return;
-        }
-
-        const opt = e.target.closest('.hm-ss-option');
-        if (!opt) return;
-        const value = opt.dataset.ssValue || '';
-        const type  = opt.dataset.ssType || 'image';
-        const url   = opt.dataset.ssUrl || '';
-        if (!value || !url) return;
-        saveAndBroadcastScreensaver({ value, type, url });
-        if (CAN_MANAGE_MEDIA && IS_CHURCH_CONTEXT) {
-            try {
-                const fd = new FormData();
-                fd.append('_token', MEDIA_CSRF_TOKEN);
-                fd.append('value', value);
-                await fetch(MEDIA_ENDPOINTS.ssSelect, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
-            } catch {}
-        }
-        window.hmToast?.('Salvapantallas actualizado.', 'success');
-    });
-
-    ssUploadForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const file = ssUploadInput?.files?.[0];
-        if (!file) return;
-        ssUploadError?.classList.add('d-none');
-        if (ssUploadBtn) ssUploadBtn.disabled = true;
-        try {
-            const fd = new FormData();
-            fd.append('_token', MEDIA_CSRF_TOKEN);
-            fd.append('media_file', file);
-            const res  = await fetch(MEDIA_ENDPOINTS.ssUpload, { method: 'POST', headers: { 'X-CSRF-Token': MEDIA_CSRF_TOKEN }, body: fd });
-            const data = await res.json();
-            if (!res.ok || !data.ok || !data.item) throw new Error(data.error || 'No se pudo subir el salvapantallas.');
-            const node = buildMediaOptionNode(data.item, 'ss');
-            screensaverList?.prepend(node);
-            ssUploadForm.reset();
-            saveAndBroadcastScreensaver({ value: data.item.value, type: data.item.type, url: data.item.url });
-            window.hmToast?.('Salvapantallas subido y activado.', 'success');
-        } catch (err) {
-            if (ssUploadError) {
-                ssUploadError.textContent = err.message || 'No se pudo subir el salvapantallas.';
-                ssUploadError.classList.remove('d-none');
-            }
-        } finally {
-            if (ssUploadBtn) ssUploadBtn.disabled = false;
-        }
-    });
-
-    bgOverlayRange?.addEventListener('input', () => {
-        const overlay = Number(bgOverlayRange.value || 0);
-        if (bgOverlayLabel) bgOverlayLabel.textContent = `${overlay}%`;
-        const current = loadExternalBgMedia();
-        if (current && current.url) {
-            saveAndBroadcastBgMedia({ ...current, overlay });
-        }
-    });
-
-    bgOverlayColor?.addEventListener('input', () => {
-        const overlay_color = /^#[0-9a-f]{6}$/i.test(bgOverlayColor.value || '') ? bgOverlayColor.value : '#020617';
-        const current = loadExternalBgMedia();
-        if (current && current.url) {
-            saveAndBroadcastBgMedia({ ...current, overlay_color });
-        }
-    });
-
-    bgBlurRange?.addEventListener('input', () => {
-        const blur = Number(bgBlurRange.value || 0);
-        if (bgBlurLabel) bgBlurLabel.textContent = `${blur}px`;
-        const current = loadExternalBgMedia();
-        if (current && current.url) {
-            saveAndBroadcastBgMedia({ ...current, blur });
-        }
-    });
-
-    document.getElementById('hmBgMediaModal')?.addEventListener('show.bs.modal', syncBgMediaModalUI);
-    syncBgMediaModalUI();
-
-    function closeExternalProjector() {
-        const stamp = Date.now();
-        try { dockChannel?.postMessage({ type: 'CLOSE_PROJECTOR', timestamp: stamp }); } catch {}
-        try { localStorage.setItem(CLOSE_CMD_KEY, String(stamp)); } catch {}
-        if (navExternalWin && !navExternalWin.closed) {
-            try { navExternalWin.close(); } catch {}
-        }
-        navExternalWin = null;
-        markClosedLocally();
-    }
-
-    btnNavOpenExternal?.addEventListener('click', () => openOrFocusExternalProjector(true));
-    btnClear?.addEventListener('click', clearToScreensaver);
-    btnExternal?.addEventListener('click', () => openOrFocusExternalProjector(false));
-    btnCloseExternal?.addEventListener('click', closeExternalProjector);
-
-    let pingTimeoutId = null;
-
-    function markClosedLocally() {
-        if (pingTimeoutId) {
-            clearTimeout(pingTimeoutId);
-            pingTimeoutId = null;
-        }
-        projectorIsOpen = false;
-        try { localStorage.removeItem(PROJECTOR_OPEN_KEY); } catch {}
-        window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: false } }));
-        renderDock(currentLivePayload);
-    }
-
-    function verifyProjectorAlive(forcePing = false) {
-        if (navExternalWin && navExternalWin.closed) {
-            navExternalWin = null;
-            markClosedLocally();
-            return;
-        }
-        if (!projectorIsOpen) return;
-        if (!checkProjectorStorage()) {
-            markClosedLocally();
-            return;
-        }
-        if (forcePing && dockChannel) {
-            if (pingTimeoutId) clearTimeout(pingTimeoutId);
-            try { dockChannel.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
-            pingTimeoutId = setTimeout(() => {
-                pingTimeoutId = null;
-                if (projectorIsOpen) markClosedLocally();
-            }, 1200);
-        }
-    }
-
-    if (dockChannel) {
-        dockChannel.onmessage = (event) => {
-            if (!event.data) return;
-            if (event.data.type === 'PROJECTOR_STATUS') {
-                if (pingTimeoutId) {
-                    clearTimeout(pingTimeoutId);
-                    pingTimeoutId = null;
-                }
-                projectorIsOpen = Boolean(event.data.open);
-                if (!projectorIsOpen) {
-                    navExternalWin = null;
-                }
-                window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: projectorIsOpen } }));
-                renderDock(currentLivePayload);
-            } else if (event.data.type === 'SLIDE_STATE') {
-                projectorIsOpen = projectorIsOpen || checkProjectorStorage();
-                renderDock(event.data);
-            } else if (event.data.type === 'CLEAR_SCREEN') {
-                renderDock(null);
-            } else if (event.data.type === 'EXTERNAL_FONT_SIZE') {
-                renderDock(currentLivePayload);
-            }
-        };
-    }
-
-    window.addEventListener('storage', (event) => {
-        if (event.key === PROJECTOR_OPEN_KEY) {
-            projectorIsOpen = checkProjectorStorage();
-            if (!projectorIsOpen && pingTimeoutId) {
-                clearTimeout(pingTimeoutId);
-                pingTimeoutId = null;
-            }
-            window.dispatchEvent(new CustomEvent('himnario:projector-status', { detail: { open: projectorIsOpen } }));
-            renderDock(currentLivePayload);
-        } else if (event.key === EXT_SONG_FONT_KEY || event.key === EXT_BIBLE_FONT_KEY) {
-            renderDock(currentLivePayload);
-        } else if (event.key === LIVE_STATE_KEY) {
-            projectorIsOpen = checkProjectorStorage();
-            if (!event.newValue) {
-                renderDock(null);
-                return;
-            }
-            try {
-                renderDock(JSON.parse(event.newValue));
-            } catch {
-                renderDock(null);
-            }
-        }
-    });
-
-    window.addEventListener('himnario:live-state', (event) => {
-        if (event.detail) {
-            projectorIsOpen = projectorIsOpen || checkProjectorStorage();
-            renderDock(event.detail);
-        }
-    });
-
-    window.addEventListener('himnario:clear-screen', () => {
-        renderDock(null);
-    });
-
-    window.addEventListener('focus', () => verifyProjectorAlive(true));
-    window.addEventListener('pageshow', () => verifyProjectorAlive(true));
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-            verifyProjectorAlive(true);
-        }
-    });
-    setInterval(() => {
-        if (projectorIsOpen) verifyProjectorAlive(false);
-    }, 4000);
-
-    // Estado inicial: solo mostrar el dock si la pantalla externa realmente está abierta
-    projectorIsOpen = checkProjectorStorage();
-    try {
-        const saved = localStorage.getItem(LIVE_STATE_KEY);
-        if (saved) currentLivePayload = JSON.parse(saved);
-    } catch {}
-    renderDock(currentLivePayload);
-
-    if (projectorIsOpen) {
-        verifyProjectorAlive(true);
-    } else {
-        try { dockChannel?.postMessage({ type: 'PING_PROJECTOR' }); } catch {}
-    }
-})();
-</script>
+<?php
+$dockParamRepo      = new \App\Repositories\ParameterRepository();
+$dockDefaultExtFont = max(20, min(140, $dockParamRepo->getInt('PROYECTOR_FONT_SIZE', 68)));
+$dockDefaultBg      = trim((string) $dockParamRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+$dockDefaultText    = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+$dockDefaultAccent  = trim((string) $dockParamRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
+if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultBg)) {
+    $dockDefaultBg = '#0f172a';
+}
+if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultText)) {
+    $dockDefaultText = '#f8fafc';
+}
+if (!preg_match('/^#[0-9a-fA-F]{6}$/', $dockDefaultAccent)) {
+    $dockDefaultAccent = '#fbbf24';
+}
+$hmLiveDockConfig = [
+    'isBiblePage'        => $isNavActive('/biblia'),
+    'userId'             => (int) (\App\Core\Auth::id() ?? 0),
+    'csrfToken'          => \App\Core\Csrf::token(),
+    'isChurchContext'    => $mediaChurchId !== null,
+    'canManageMedia'     => $canManageMedia,
+    'defaultScreensaver' => $activeScreensaver,
+    'mediaEndpoints'     => [
+        'bgUpload' => $baseUrl . '/media/backgrounds/upload',
+        'bgDelete' => $baseUrl . '/media/backgrounds/delete',
+        'ssUpload' => $baseUrl . '/media/screensavers/upload',
+        'ssSelect' => $baseUrl . '/media/screensavers/select',
+        'ssDelete' => $baseUrl . '/media/screensavers/delete',
+    ],
+    'defaultExtFont'     => (int) $dockDefaultExtFont,
+    'defaultBgColor'     => $dockDefaultBg,
+    'defaultTextColor'   => $dockDefaultText,
+    'defaultAccentColor' => $dockDefaultAccent,
+    'projectorUrl'       => $baseUrl . '/proyector',
+    'stageUrl'           => $baseUrl . '/retorno',
+    'remoteUrl'          => $baseUrl . '/control',
+    'remoteSyncUrl'      => $baseUrl . '/control/api/host-sync',
+    'songsUrl'           => $baseUrl . '/songs',
+    'slidesUrlBase'      => $baseUrl . '/songs/slides/',
+    'bibleUrl'           => $baseUrl . '/biblia',
+];
+$hmLiveDockVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/live-dock.js') ?: '1';
+?>
+<!-- Modal: Control remoto móvil (/control) -->
+<div class="modal fade" id="hmRemoteControlModal" tabindex="-1" aria-labelledby="hmRemoteControlModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title h6 fw-bold mb-0" id="hmRemoteControlModalLabel">
+                    <i class="bi bi-phone me-2 text-primary"></i>Control remoto móvil
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center justify-content-between gap-2 p-3 rounded border bg-body-tertiary mb-3">
+                    <div>
+                        <div class="fw-semibold small">Escuchar comandos desde teléfono</div>
+                        <div id="hmRemoteStatusText" class="small text-muted">Apagado · sin consumo en segundo plano</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="hmRemoteToggleSwitch" style="width: 2.6em; height: 1.35em; cursor: pointer;">
+                    </div>
+                </div>
+                <p class="small text-muted mb-2">
+                    Abre esta dirección en tu teléfono (con la misma sesión iniciada) para avanzar diapositivas, activar el salvapantallas o enviar avisos al escenario:
+                </p>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" id="hmRemoteUrlInput" class="form-control font-monospace" readonly value="">
+                    <button type="button" id="hmRemoteCopyUrlBtn" class="btn btn-outline-primary">
+                        <i class="bi bi-clipboard me-1"></i>Copiar
+                    </button>
+                    <a href="<?= htmlspecialchars($baseUrl . '/control', ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary" title="Abrir control remoto">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>window.HM_LIVE_DOCK_CONFIG = <?= json_encode($hmLiveDockConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
 <?php endif; ?>
-
-<script>
-(() => {
-    const THEME_KEY  = 'himnario_theme_u<?= (int) (\App\Core\Auth::id() ?? 0) ?>';
-    const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-    const iconEl     = document.getElementById('hmThemeIcon');
-    const labelEl    = document.getElementById('hmThemeLabel');
-    const options    = document.querySelectorAll('.hm-theme-option');
-
-    const META = {
-        light:  { icon: 'bi-sun-fill',        label: 'Tema: Claro' },
-        dark:   { icon: 'bi-moon-stars-fill', label: 'Tema: Oscuro' },
-        system: { icon: 'bi-circle-half',     label: 'Tema: Sistema' },
-    };
-
-    function getSavedMode() {
-        try {
-            const val = localStorage.getItem(THEME_KEY);
-            if (val === 'light' || val === 'dark' || val === 'system') return val;
-        } catch {}
-        return 'system';
-    }
-
-    function applyTheme(mode, persist = false) {
-        const safeMode = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : 'system';
-        if (persist) {
-            try { localStorage.setItem(THEME_KEY, safeMode); } catch {}
-        }
-
-        const resolved = safeMode === 'system'
-            ? (mediaQuery && mediaQuery.matches ? 'dark' : 'light')
-            : safeMode;
-
-        document.documentElement.setAttribute('data-bs-theme', resolved);
-        document.documentElement.dataset.themeMode = safeMode;
-
-        const info = META[safeMode] || META.system;
-        if (iconEl) iconEl.className = `bi ${info.icon}`;
-        if (labelEl) labelEl.textContent = info.label;
-
-        options.forEach(btn => {
-            const isActive = btn.dataset.themeValue === safeMode;
-            btn.classList.toggle('active', isActive);
-            btn.querySelector('.hm-theme-check')?.classList.toggle('d-none', !isActive);
-        });
-    }
-
-    options.forEach(btn => {
-        btn.addEventListener('click', () => {
-            applyTheme(btn.dataset.themeValue || 'system', true);
-        });
-    });
-
-    if (mediaQuery && mediaQuery.addEventListener) {
-        mediaQuery.addEventListener('change', () => {
-            if (getSavedMode() === 'system') {
-                applyTheme('system', false);
-            }
-        });
-    }
-
-    window.addEventListener('storage', (event) => {
-        if (event.key === THEME_KEY) {
-            applyTheme(getSavedMode(), false);
-        }
-    });
-
-    applyTheme(getSavedMode(), false);
-
-    document.getElementById('hmFooterScrollTop')?.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-})();
-</script>
 
 <!-- Modal global de confirmación -->
 <div class="modal fade hm-confirm-modal" id="hmConfirmModal" tabindex="-1" aria-labelledby="hmConfirmTitle" aria-hidden="true">
@@ -1858,330 +1005,17 @@ $hmAudioPlayerVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/audi
 <script>window.HM_SHORTCUTS = <?= json_encode($hmShortcutsPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
 <script src="<?= htmlspecialchars($baseUrl . '/assets/js/shortcuts.js?v=' . $hmShortcutsVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="<?= htmlspecialchars($baseUrl . '/assets/js/audio-player.js?v=' . $hmAudioPlayerVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
-<script>
-(() => {
-    if (typeof bootstrap !== 'undefined' && typeof bootstrap.Tooltip === 'function') {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
-            bootstrap.Tooltip.getOrCreateInstance(el);
-        });
-    }
-
-    const toastContainer = document.getElementById('hmToastContainer');
-    const TOAST_META = {
-        success: { icon: 'bi-check-circle-fill',        cls: 'hm-toast-success', title: 'Listo' },
-        danger:  { icon: 'bi-exclamation-triangle-fill', cls: 'hm-toast-danger',  title: 'Error' },
-        error:   { icon: 'bi-exclamation-triangle-fill', cls: 'hm-toast-danger',  title: 'Error' },
-        warning: { icon: 'bi-exclamation-circle-fill',  cls: 'hm-toast-warning', title: 'Atención' },
-        info:    { icon: 'bi-info-circle-fill',         cls: 'hm-toast-info',    title: 'Información' },
-    };
-
-    window.hmToast = function (message, type = 'success', options = {}) {
-        if (!toastContainer || !message) return null;
-        const meta  = TOAST_META[type] || TOAST_META.info;
-        const delay = typeof options.delay === 'number' ? options.delay : (type === 'danger' || type === 'error' ? 5500 : 4000);
-
-        const toastEl = document.createElement('div');
-        toastEl.className = `toast hm-toast ${meta.cls} border-0`;
-        toastEl.setAttribute('role', 'status');
-        toastEl.setAttribute('aria-live', 'polite');
-        toastEl.setAttribute('aria-atomic', 'true');
-
-        const bodyWrap = document.createElement('div');
-        bodyWrap.className = 'd-flex align-items-center gap-2 p-3';
-
-        const iconEl = document.createElement('i');
-        iconEl.className = `bi ${meta.icon} hm-toast-icon flex-shrink-0`;
-
-        const textEl = document.createElement('div');
-        textEl.className = 'small fw-medium flex-grow-1 min-w-0';
-        textEl.textContent = String(message);
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'btn-close ms-2 flex-shrink-0';
-        closeBtn.setAttribute('data-bs-dismiss', 'toast');
-        closeBtn.setAttribute('aria-label', 'Cerrar');
-
-        bodyWrap.appendChild(iconEl);
-        bodyWrap.appendChild(textEl);
-        bodyWrap.appendChild(closeBtn);
-        toastEl.appendChild(bodyWrap);
-        toastContainer.appendChild(toastEl);
-
-        toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
-
-        if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
-            const inst = new bootstrap.Toast(toastEl, { autohide: true, delay });
-            inst.show();
-            return inst;
-        }
-        toastEl.classList.add('show');
-        setTimeout(() => toastEl.remove(), delay);
-        return null;
-    };
-
-    // Convertir alertas flash principales de página en notificaciones Toast
-    document.querySelectorAll('main > .alert.alert-success, main > .alert.alert-danger').forEach(alertEl => {
-        if (alertEl.classList.contains('d-none')) return;
-        const msg = (alertEl.textContent || '').trim();
-        if (!msg) return;
-        const isError = alertEl.classList.contains('alert-danger');
-        alertEl.classList.add('d-none');
-        window.hmToast(msg, isError ? 'danger' : 'success');
-    });
-
-    // Modal global de confirmación (reemplaza confirm() del navegador)
-    const confirmModalEl = document.getElementById('hmConfirmModal');
-    const confirmTitleEl = document.getElementById('hmConfirmTitle');
-    const confirmMsgEl   = document.getElementById('hmConfirmMessage');
-    const confirmIconEl  = document.getElementById('hmConfirmIcon');
-    const confirmWrapEl  = document.getElementById('hmConfirmIconWrap');
-    const confirmOkBtn   = document.getElementById('hmConfirmOkBtn');
-    const confirmCancel  = document.getElementById('hmConfirmCancelBtn');
-
-    const CONFIRM_META = {
-        danger:  { btn: 'btn-danger',  icon: 'bi-trash3',                  wrap: 'hm-confirm-icon-danger',  ok: 'Eliminar',   title: 'Confirmar eliminación' },
-        warning: { btn: 'btn-warning', icon: 'bi-exclamation-triangle',    wrap: 'hm-confirm-icon-warning', ok: 'Continuar',  title: 'Confirmar acción' },
-        success: { btn: 'btn-success', icon: 'bi-arrow-counterclockwise',  wrap: 'hm-confirm-icon-success', ok: 'Restablecer',title: 'Confirmar acción' },
-        primary: { btn: 'btn-primary', icon: 'bi-check2-circle',           wrap: 'hm-confirm-icon-primary', ok: 'Guardar',    title: 'Confirmar guardado' },
-    };
-
-    window.hmConfirm = function (opts = {}) {
-        const config = typeof opts === 'string' ? { message: opts } : (opts || {});
-        const variant = CONFIRM_META[config.variant] ? config.variant : 'primary';
-        const meta    = CONFIRM_META[variant];
-
-        if (!confirmModalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
-            return Promise.resolve(window.confirm(config.message || '¿Confirmas esta acción?'));
-        }
-
-        confirmTitleEl.textContent = config.title || meta.title;
-        confirmMsgEl.textContent   = config.message || '¿Deseas continuar con esta acción?';
-        confirmOkBtn.textContent   = config.confirmText || meta.ok;
-        confirmCancel.textContent  = config.cancelText || 'Cancelar';
-        confirmOkBtn.className     = `btn ${meta.btn} btn-sm px-4`;
-        confirmWrapEl.className    = `hm-confirm-icon ${meta.wrap} mx-auto mb-3`;
-        confirmIconEl.className    = `bi ${config.icon || meta.icon}`;
-
-        return new Promise((resolve) => {
-            let resolved = false;
-            const modal = bootstrap.Modal.getOrCreateInstance(confirmModalEl);
-
-            const cleanup = () => {
-                confirmOkBtn.removeEventListener('click', onConfirm);
-                confirmModalEl.removeEventListener('hidden.bs.modal', onHidden);
-                confirmModalEl.removeEventListener('shown.bs.modal', onShown);
-            };
-            const onShown = () => {
-                // Si hay otro modal abierto debajo, elevar el backdrop de este confirmador
-                const backdrops = document.querySelectorAll('.modal-backdrop');
-                if (backdrops.length > 1) {
-                    backdrops[backdrops.length - 1].style.zIndex = '1080';
-                }
-                confirmOkBtn.focus();
-            };
-            const onConfirm = () => {
-                resolved = true;
-                cleanup();
-                modal.hide();
-                resolve(true);
-            };
-            const onHidden = () => {
-                if (!resolved) {
-                    cleanup();
-                    resolve(false);
-                }
-            };
-
-            confirmOkBtn.addEventListener('click', onConfirm);
-            confirmModalEl.addEventListener('hidden.bs.modal', onHidden);
-            confirmModalEl.addEventListener('shown.bs.modal', onShown);
-            modal.show();
-        });
-    };
-
-    // Interceptar botones submit con data-confirm (incluidos los que usan form="...")
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-confirm], input[type="submit"][data-confirm]');
-        if (!btn) return;
-        if (btn.dataset.hmConfirmed === '1') {
-            delete btn.dataset.hmConfirmed;
-            return;
-        }
-        const form = btn.form || btn.closest('form');
-        if (!form) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
-            return;
-        }
-
-        window.hmConfirm({
-            title: btn.dataset.confirmTitle || '',
-            message: btn.dataset.confirm || '',
-            confirmText: btn.dataset.confirmOk || '',
-            variant: btn.dataset.confirmVariant || 'danger',
-        }).then((confirmed) => {
-            if (!confirmed) return;
-            btn.dataset.hmConfirmed = '1';
-            form.dataset.hmConfirmed = '1';
-            if (typeof form.requestSubmit === 'function') {
-                form.requestSubmit(btn);
-            } else {
-                form.submit();
-            }
-        });
-    }, true);
-
-    // Interceptar formularios con data-confirm
-    document.addEventListener('submit', (e) => {
-        const form = e.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        if (form.dataset.hmConfirmed === '1') {
-            delete form.dataset.hmConfirmed;
-            return;
-        }
-        if (!form.dataset.confirm) return;
-
-        // Si el submitter tiene su propio data-confirm, ya fue manejado por el listener de click
-        if (e.submitter && e.submitter.dataset && e.submitter.dataset.confirm) return;
-
-        e.preventDefault();
-        e.stopImmediatePropagation();
-
-        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
-            return;
-        }
-
-        const submitter = e.submitter || null;
-        window.hmConfirm({
-            title: form.dataset.confirmTitle || '',
-            message: form.dataset.confirm || '',
-            confirmText: form.dataset.confirmOk || '',
-            variant: form.dataset.confirmVariant || 'primary',
-        }).then((confirmed) => {
-            if (!confirmed) return;
-            form.dataset.hmConfirmed = '1';
-            if (submitter && typeof form.requestSubmit === 'function') {
-                form.requestSubmit(submitter);
-            } else {
-                form.submit();
-            }
-        });
-    }, true);
-
-    // Barra de progreso superior y skeleton de navegación
-    const topProgressBar = document.getElementById('hmTopProgressBar');
-    const pageSkeleton   = document.getElementById('hmPageSkeleton');
-    let loaderActive     = false;
-    let loaderProgress   = 0;
-    let progressTimer    = null;
-    let skeletonTimer    = null;
-
-    function clearLoaderTimers() {
-        if (progressTimer) {
-            clearInterval(progressTimer);
-            progressTimer = null;
-        }
-        if (skeletonTimer) {
-            clearTimeout(skeletonTimer);
-            skeletonTimer = null;
-        }
-    }
-
-    function startLoader(showSkeleton = true) {
-        clearLoaderTimers();
-        loaderActive = true;
-        loaderProgress = 18;
-        if (topProgressBar) {
-            topProgressBar.classList.add('is-active');
-            topProgressBar.style.width = `${loaderProgress}%`;
-        }
-        progressTimer = setInterval(() => {
-            if (!loaderActive) return;
-            const step = loaderProgress < 55 ? 9 : (loaderProgress < 80 ? 4 : 1.5);
-            loaderProgress = Math.min(90, loaderProgress + step);
-            if (topProgressBar) {
-                topProgressBar.style.width = `${loaderProgress}%`;
-            }
-        }, 260);
-
-        if (showSkeleton && pageSkeleton) {
-            skeletonTimer = setTimeout(() => {
-                if (loaderActive) {
-                    pageSkeleton.classList.remove('d-none');
-                }
-            }, 220);
-        }
-    }
-
-    function doneLoader() {
-        clearLoaderTimers();
-        loaderActive = false;
-        if (pageSkeleton) {
-            pageSkeleton.classList.add('d-none');
-        }
-        if (topProgressBar) {
-            topProgressBar.style.width = '100%';
-            setTimeout(() => {
-                if (!loaderActive) {
-                    topProgressBar.classList.remove('is-active');
-                    topProgressBar.style.width = '0%';
-                }
-            }, 220);
-        }
-    }
-
-    function isDownloadPath(urlStr) {
-        return /\/(reporte-ccli|backup\/download|export)\b/i.test(String(urlStr || ''));
-    }
-
-    window.hmLoader = { start: startLoader, done: doneLoader };
-
-    document.addEventListener('click', (e) => {
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const link = e.target.closest('a[href]');
-        if (!link) return;
-        if (link.dataset.noLoader === '1' || link.hasAttribute('download')) return;
-        const target = (link.getAttribute('target') || '').trim();
-        if (target !== '' && target !== '_self') return;
-        const href = (link.getAttribute('href') || '').trim();
-        if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
-        if (isDownloadPath(href)) return;
-
-        try {
-            const dest = new URL(link.href, window.location.href);
-            if (dest.origin !== window.location.origin) return;
-            if (dest.pathname === window.location.pathname && dest.search === window.location.search && dest.hash) return;
-        } catch {
-            return;
-        }
-        startLoader(true);
-    }, false);
-
-    document.addEventListener('submit', (e) => {
-        if (e.defaultPrevented) return;
-        const form = e.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        if (form.dataset.noLoader === '1') return;
-        const target = (form.getAttribute('target') || '').trim();
-        if (target !== '' && target !== '_self') return;
-        if (isDownloadPath(form.getAttribute('action') || '')) return;
-        startLoader(true);
-    }, false);
-
-    window.addEventListener('pageshow', () => {
-        clearLoaderTimers();
-        loaderActive = false;
-        if (pageSkeleton) pageSkeleton.classList.add('d-none');
-        if (topProgressBar) {
-            topProgressBar.classList.remove('is-active');
-            topProgressBar.style.width = '0%';
-        }
-    });
-})();
-</script>
+<?php
+$hmUiCoreVersion = @filemtime(dirname(__DIR__, 3) . '/public/assets/js/ui-core.js') ?: '1';
+$hmUiConfig = [
+    'userId'  => (int) (\App\Core\Auth::id() ?? 0),
+    'baseUrl' => $baseUrl,
+];
+?>
+<script>window.HM_UI_CONFIG = <?= json_encode($hmUiConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/ui-core.js?v=' . $hmUiCoreVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php if (!\App\Core\Auth::isSuperAdmin()): ?>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/live-dock.js?v=' . $hmLiveDockVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php endif; ?>
 </body>
 </html>

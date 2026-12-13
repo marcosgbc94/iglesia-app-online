@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Auth;
+use App\Core\ChordPro;
 use App\Core\Logger;
 use App\Core\TextFormat;
 use App\Repositories\ChurchRepository;
@@ -15,6 +16,7 @@ use App\Repositories\SongRepository;
 use App\Repositories\UserProfileRepository;
 use App\Repositories\UserRepository;
 use RuntimeException;
+use Throwable;
 
 final class SongService
 {
@@ -123,6 +125,93 @@ final class SongService
         return $this->repo->countDeleted(
             $churchIdOverride ?? Auth::activeChurchId(),
             $churchIdOverride === null ? Auth::personalOwnerId() : null
+        );
+    }
+
+    /**
+     * Lista canciones paginadas y filtradas del lado del servidor (incluye búsqueda en diapositivas).
+     *
+     * @param array<string, mixed> $filters
+     * @return array{
+     *   items: array<int, array<string, mixed>>,
+     *   total: int,
+     *   page: int,
+     *   per_page: int,
+     *   total_pages: int,
+     *   snippets: array<string, string>
+     * }
+     */
+    public function listSongsPaginated(
+        string $mode,
+        array $filters,
+        int $page = 1,
+        int $perPage = 20,
+        ?int $churchIdOverride = null
+    ): array {
+        $resolvedMode    = in_array($mode, ['active', 'drafts', 'deleted'], true) ? $mode : 'active';
+        $churchId        = $churchIdOverride ?? Auth::activeChurchId();
+        $personalOwnerId = $churchIdOverride === null ? Auth::personalOwnerId() : null;
+        $snippets        = [];
+
+        $field = strtolower(trim((string) ($filters['field'] ?? '')));
+        $q     = trim((string) ($filters['q'] ?? ''));
+
+        if ($field === 'content' && mb_strlen($q, 'UTF-8') >= 2) {
+            $slideSearch            = $this->searchSongsBySlides($q, $churchIdOverride);
+            $filters['content_ids'] = $slideSearch['ids'];
+            $snippets               = $slideSearch['snippets'];
+        }
+
+        $result = $this->repo->findPaginated(
+            $resolvedMode,
+            $filters,
+            $page,
+            $perPage,
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchId,
+            $personalOwnerId
+        );
+
+        $result['snippets'] = $snippets;
+        return $result;
+    }
+
+    /**
+     * Obtiene contadores de letras, favoritos, notas y opciones de selects para /songs.
+     */
+    public function getIndexFacets(string $mode, ?int $churchIdOverride = null): array
+    {
+        $resolvedMode    = in_array($mode, ['active', 'drafts', 'deleted'], true) ? $mode : 'active';
+        $churchId        = $churchIdOverride ?? Auth::activeChurchId();
+        $personalOwnerId = $churchIdOverride === null ? Auth::personalOwnerId() : null;
+
+        return $this->repo->getIndexFacets(
+            $resolvedMode,
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchId,
+            $personalOwnerId
+        );
+    }
+
+    /**
+     * Hidrata metadatos mínimos de canciones por ID para el Centro de exportación (multi-página).
+     *
+     * @param int[] $songIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSetlistMetadataByIds(array $songIds, ?int $churchIdOverride = null): array
+    {
+        $churchId        = $churchIdOverride ?? Auth::activeChurchId();
+        $personalOwnerId = $churchIdOverride === null ? Auth::personalOwnerId() : null;
+
+        return $this->repo->findByIdsForSetlist(
+            $songIds,
+            Auth::id(),
+            Auth::hasRole(['Administrador']),
+            $churchId,
+            $personalOwnerId
         );
     }
 
@@ -577,8 +666,9 @@ final class SongService
         $mixChildren = $this->repo->findMixChildren($songId);
         $isMix = !empty($mixChildren);
 
-        $slides = [];
-        $slideIndex = 1;
+        $slides       = [];
+        $slideIndex   = 1;
+        $anyHasChords = false;
 
         if ($isMix) {
             // Si es un Mix: cada canción hija aporta sus diapositivas en orden
@@ -586,18 +676,23 @@ final class SongService
                 $blocks = $this->splitContentIntoBlocks($child['contenido']);
 
                 foreach ($blocks as $blockIndex => $block) {
+                    if (!empty($block['has_chords'])) {
+                        $anyHasChords = true;
+                    }
                     $slides[] = [
-                        'slide'        => $slideIndex++,
-                        'codigo'       => trim((string) ($child['codigo'] ?? '')) !== '' ? $child['codigo'] : $song['codigo'],
-                        'titulo'       => $child['titulo'],
-                        'tono'         => $child['tono'],
-                        'autores'      => $child['autores'] ?? '',
-                        'mix_titulo'   => $song['titulo'],
-                        'seccion'      => $block['section'],
-                        'duracion'     => $block['duration'],
-                        'es_inicio'    => $blockIndex === 0,
-                        'texto'        => $block['text'],
-                        'lineas'       => $block['lines'],
+                        'slide'         => $slideIndex++,
+                        'codigo'        => trim((string) ($child['codigo'] ?? '')) !== '' ? $child['codigo'] : $song['codigo'],
+                        'titulo'        => $child['titulo'],
+                        'tono'          => $child['tono'],
+                        'autores'       => $child['autores'] ?? '',
+                        'mix_titulo'    => $song['titulo'],
+                        'seccion'       => $block['section'],
+                        'duracion'      => $block['duration'],
+                        'es_inicio'     => $blockIndex === 0,
+                        'texto'         => $block['text'],
+                        'texto_acordes' => !empty($block['has_chords']) ? $block['raw_text'] : '',
+                        'tiene_acordes' => !empty($block['has_chords']),
+                        'lineas'        => $block['lines'],
                     ];
                 }
             }
@@ -607,26 +702,32 @@ final class SongService
             $authorsText = $this->getAuthorsLabel($songId);
 
             foreach ($blocks as $blockIndex => $block) {
+                if (!empty($block['has_chords'])) {
+                    $anyHasChords = true;
+                }
                 $slides[] = [
-                    'slide'      => $slideIndex++,
-                    'codigo'     => $song['codigo'],
-                    'titulo'     => $song['titulo'],
-                    'tono'       => $song['tono'],
-                    'autores'    => $authorsText,
-                    'mix_titulo' => null,
-                    'seccion'    => $block['section'],
-                    'duracion'   => $block['duration'],
-                    'es_inicio'  => $blockIndex === 0,
-                    'texto'      => $block['text'],
-                    'lineas'     => $block['lines'],
+                    'slide'         => $slideIndex++,
+                    'codigo'        => $song['codigo'],
+                    'titulo'        => $song['titulo'],
+                    'tono'          => $song['tono'],
+                    'autores'       => $authorsText,
+                    'mix_titulo'    => null,
+                    'seccion'       => $block['section'],
+                    'duracion'      => $block['duration'],
+                    'es_inicio'     => $blockIndex === 0,
+                    'texto'         => $block['text'],
+                    'texto_acordes' => !empty($block['has_chords']) ? $block['raw_text'] : '',
+                    'tiene_acordes' => !empty($block['has_chords']),
+                    'lineas'        => $block['lines'],
                 ];
             }
         }
 
         return [
-            'song'   => $song,
-            'is_mix' => $isMix,
-            'slides' => $slides,
+            'song'       => $song,
+            'is_mix'     => $isMix,
+            'has_chords' => $anyHasChords,
+            'slides'     => $slides,
         ];
     }
 
@@ -844,11 +945,17 @@ final class SongService
             }
 
             if (!empty($lines)) {
+                $rawText    = implode("\n", $lines);
+                $hasChords  = ChordPro::hasChords($rawText);
+                $cleanText  = $hasChords ? ChordPro::stripChords($rawText) : $rawText;
+                $cleanLines = explode("\n", $cleanText);
                 $result[] = [
-                    'section'  => $section,
-                    'duration' => $duration,
-                    'text'     => implode("\n", $lines),
-                    'lines'    => $lines,
+                    'section'    => $section,
+                    'duration'   => $duration,
+                    'text'       => $cleanText,
+                    'raw_text'   => $rawText,
+                    'has_chords' => $hasChords,
+                    'lines'      => $cleanLines,
                 ];
             }
         }
@@ -883,7 +990,7 @@ final class SongService
                 continue;
             }
 
-            $length = mb_strlen($trimmed, 'UTF-8');
+            $length = mb_strlen(ChordPro::stripChords($trimmed), 'UTF-8');
             if ($length > $maxChars) {
                 $lineNumber = $index + 1;
                 throw new RuntimeException(
@@ -1178,9 +1285,18 @@ final class SongService
      *
      * @return array<int, array{id:string, nombre:string, rol_nombre:string, is_personal:bool}>
      */
+    public static function isSongTransferEnabled(): bool
+    {
+        try {
+            return (new ParameterRepository())->getInt('TRASPASO_CANCIONES_ACTIVO', 1) === 1;
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     public function getTransferTargetChurches(int $userId, ?int $excludeChurchId = null, bool $excludePersonal = false): array
     {
-        if ($userId <= 0) {
+        if ($userId <= 0 || !self::isSongTransferEnabled()) {
             return [];
         }
 
@@ -1250,6 +1366,10 @@ final class SongService
      */
     public function copySongToChurch(int $songId, int|string $target, int $userId): array
     {
+        if (!self::isSongTransferEnabled()) {
+            throw new RuntimeException('El traspaso de canciones está desactivado por el Super Administrador.');
+        }
+
         $targetRaw        = is_string($target) ? strtolower(trim($target)) : (string) $target;
         $isTargetPersonal = ($targetRaw === 'personal');
         $targetChurchId   = $isTargetPersonal ? null : (int) $targetRaw;
@@ -1343,6 +1463,10 @@ final class SongService
      */
     public function copyMultipleSongsToChurch(array $songIds, int|string $target, int $userId): array
     {
+        if (!self::isSongTransferEnabled()) {
+            throw new RuntimeException('El traspaso de canciones está desactivado por el Super Administrador.');
+        }
+
         $cleanIds = array_values(array_unique(array_filter(
             array_map('intval', $songIds),
             static fn(int $id): bool => $id > 0

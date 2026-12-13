@@ -284,6 +284,11 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El estado del registro público debe ser 1 (Activado) o 0 (Desactivado).';
                 $this->redirect($redirectUrl);
             }
+        } elseif ($clave === 'TRASPASO_CANCIONES_ACTIVO') {
+            if (!in_array($valor, ['0', '1'], true)) {
+                $_SESSION['flash_error'] = 'El estado del traspaso de canciones debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
         } elseif (in_array($clave, ['IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES'], true)) {
             if (!ctype_digit($valor) || (int) $valor < 0 || (int) $valor > 500) {
                 $_SESSION['flash_error'] = 'El límite de usuarios por rol debe ser un número entero entre 0 (sin límite) y 500.';
@@ -327,7 +332,7 @@ final class SettingsController extends Controller
             }
         }
 
-        $isGlobalInfraParam = in_array($clave, ['HOSTING_CUOTA_MB', 'AUDIO_SISTEMA_ACTIVO', 'REGISTRO_PUBLICO_ACTIVO'], true);
+        $isGlobalInfraParam = in_array($clave, ['HOSTING_CUOTA_MB', 'AUDIO_SISTEMA_ACTIVO', 'REGISTRO_PUBLICO_ACTIVO', 'TRASPASO_CANCIONES_ACTIVO'], true);
         $applyAll = $isGlobalInfraParam || (Auth::isSuperAdmin()
             && $scopeChurchId === null
             && !$isSuperPersonalScope

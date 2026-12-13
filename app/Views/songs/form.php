@@ -229,6 +229,10 @@ $draftOwnerLabel = $draftOwnerName !== ''
         <!-- Barra de herramientas flotante transparente compartida para Letra y Vista Previa -->
         <div id="formatToolbarCol" class="col-12 mt-4 pt-1" style="margin-bottom: -0.75rem;">
             <div class="hm-editor-toolbar d-flex flex-wrap align-items-center justify-content-end gap-1" role="toolbar" aria-label="Herramientas de formato">
+                <button type="button" id="btnOpenLyricsImporter" class="hm-toolbar-pill" data-bs-toggle="modal" data-bs-target="#lyricsImporterModal"
+                        title="Importar y formatear letra desde texto plano o archivo .txt" aria-label="Importar letra">
+                    <i class="bi bi-file-earmark-arrow-up"></i><span class="d-none d-md-inline">Importar letra</span>
+                </button>
                 <button type="button" id="btnMarkTitle" class="hm-toolbar-pill" data-format-action="title"
                         title="Título: envuelve la selección entre corchetes" aria-label="Título">
                     <i class="bi bi-type-h2"></i><span class="d-none d-md-inline">Título</span>
@@ -891,8 +895,9 @@ $draftOwnerLabel = $draftOwnerName !== ''
                                 <li><strong>Repeticiones y formato rápido:</strong> rodea frases repetidas con <code>/ /</code> usando <strong>Repetir</strong>, quita barras con <strong>Quitar repetición</strong> o pasa texto a minúsculas con <strong>Transformar a minúscula</strong><span class="d-none d-lg-inline"> (también disponibles con clic derecho)</span>.</li>
                                 <li class="d-none d-lg-list-item"><strong>Vista Previa interactiva:</strong> a la derecha puedes escribir directamente en cada diapositiva, agregar nuevas con <strong>+</strong>, eliminarlas o arrastrarlas para cambiar su orden.</li>
                                 <li><strong>Tiempo automático (opcional):</strong> indica los segundos por diapositiva en el cuadro de cada tarjeta de Vista Previa o en la etiqueta, por ejemplo <code>[CORO | 12s]</code> o <code>[12s]</code>.</li>
+                                <li><strong>Acordes opcionales (ChordPro):</strong> escribe acordes entre corchetes dentro de la línea, por ejemplo <code>[G]Sublime [C]gracia</code> o <code>[Sol]Sublime [Do]gracia</code>. Nunca aparecen en el proyector; solo se muestran en Vista Simple, Pantalla de Retorno, Impresión y Lista compartida (con transposición).</li>
                                 <?php if ($maxChars > 0): ?>
-                                    <li><strong>Límite por línea:</strong> procura no superar los <strong><?= $maxChars ?> caracteres por línea</strong> para que el texto se lea nítido en el proyector.</li>
+                                    <li><strong>Límite por línea:</strong> procura no superar los <strong><?= $maxChars ?> caracteres por línea</strong> para que el texto se lea nítido en el proyector (los acordes no cuentan para el límite).</li>
                                 <?php endif; ?>
                             </ol>
                         </div>
@@ -958,6 +963,70 @@ $draftOwnerLabel = $draftOwnerName !== ''
     </div>
 </div>
 
+<!-- Modal de Importador rápido de letras (.txt o texto pegado) -->
+<div class="modal fade" id="lyricsImporterModal" tabindex="-1" aria-labelledby="lyricsImporterModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title h6 fw-bold" id="lyricsImporterModalLabel">
+                    <i class="bi bi-file-earmark-arrow-up me-2 text-primary"></i>Importar y formatear letra rápido
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <label for="importerFileInput" class="btn btn-outline-secondary btn-sm mb-0">
+                        <i class="bi bi-folder2-open me-1"></i>Cargar archivo .txt
+                    </label>
+                    <input type="file" id="importerFileInput" accept=".txt,text/plain" class="d-none">
+                    <span id="importerPreviewCount" class="badge rounded-pill text-bg-light border text-secondary">0 diapositivas estimadas</span>
+                </div>
+                <textarea id="importerRawText" class="form-control font-monospace mb-3" rows="8" placeholder="Pega aquí la letra desde internet, WhatsApp o un bloc de notas...&#10;&#10;Ejemplo:&#10;Estrofa 1:&#10;Sublime gracia del Señor...&#10;&#10;Coro:&#10;Mi corazón entona la canción..."></textarea>
+                <div class="row g-2 align-items-center small">
+                    <div class="col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="importerDetectTitles" checked>
+                            <label class="form-check-label" for="importerDetectTitles">Detectar secciones (Coro, Estrofa...)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="importerWrapLines" checked>
+                            <label class="form-check-label" for="importerWrapLines">Ajustar líneas largas (máx. <?= $maxChars > 0 ? $maxChars : 45 ?> car.)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="importerLinesPerSlide" class="form-label mb-1 fw-semibold">División en diapositivas</label>
+                        <select id="importerLinesPerSlide" class="form-select form-select-sm">
+                            <option value="0">Mantener párrafos originales</option>
+                            <option value="2">Dividir cada 2 líneas</option>
+                            <option value="4" selected>Dividir cada 4 líneas</option>
+                            <option value="6">Dividir cada 6 líneas</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-3 pt-2 border-top small">
+                    <span class="fw-semibold text-muted">Al aplicar:</span>
+                    <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input" type="radio" name="importerMode" id="importerModeReplace" value="replace" checked>
+                        <label class="form-check-label" for="importerModeReplace">Reemplazar contenido actual</label>
+                    </div>
+                    <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input" type="radio" name="importerMode" id="importerModeAppend" value="append">
+                        <label class="form-check-label" for="importerModeAppend">Agregar al final</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="btnApplyLyricsImport" class="btn btn-primary btn-sm">
+                    <i class="bi bi-magic me-1"></i>Formatear e insertar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Menú contextual de formato y edición (solo escritorio >= 992px) -->
 <div id="editorContextMenu" class="hm-context-menu d-none" role="menu" aria-label="Menú de edición y formato">
     <button type="button" class="dropdown-item" role="menuitem" data-format-action="title">
@@ -1007,9 +1076,11 @@ $draftOwnerLabel = $draftOwnerName !== ''
 <!-- Menú selector de alabanza destino al agregar diapositiva en modo Mix -->
 <div id="mixAddSlideMenu" class="hm-context-menu d-none" role="menu" aria-label="Elegir alabanza para agregar diapositiva"></div>
 
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/chords.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (() => {
     const maxCharsPerLine = <?= $maxChars ?>;
+    const stripChordsForLen = (s) => (window.HMChords ? window.HMChords.stripChords(s) : String(s || ''));
     const projectorConfig = <?= json_encode($projectorConfig, $jsonFlags) ?>;
     let mixItems          = <?= json_encode($initialMix, $jsonFlags) ?>;
 
@@ -1079,7 +1150,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
         const currentLineIndex = value.slice(0, cursorPos).split('\n').length - 1;
         const lines            = value.split('\n');
         const currentLineText  = (lines[currentLineIndex] || '').trim();
-        const currentLen       = Array.from(currentLineText).length;
+        const currentLen       = Array.from(stripChordsForLen(currentLineText)).length;
 
         if (currentLineCounter) {
             const isTitleLine = isTitleLineText(currentLineText);
@@ -1099,7 +1170,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
         lines.forEach((rawLine, idx) => {
             const trimmed = rawLine.trim();
             if (trimmed === '' || /^\[.+\]$/.test(trimmed)) return;
-            const len = Array.from(trimmed).length;
+            const len = Array.from(stripChordsForLen(trimmed)).length;
             if (len > maxCharsPerLine) {
                 overLines.push(`Línea ${idx + 1} (${len}/${maxCharsPerLine})`);
             }
@@ -3029,6 +3100,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
             offset = lineEnd + 1;
 
             if (isTitleLineText(line)) return line;
+            if (line.includes('[') && window.HMChords && window.HMChords.hasChords(line)) return line;
 
             const chars = Array.from(line);
             if (chars.length <= maxCharsPerLine) return line;
@@ -3068,8 +3140,11 @@ $draftOwnerLabel = $draftOwnerName !== ''
         const resultingLine = nextValue.slice(lineStart, lineEnd);
 
         if (isTitleLineText(resultingLine) || resultingLine.trim().startsWith('[')) return;
+        if (resultingLine.includes('[') && (e.data.includes('[') || e.data.includes(']') || (window.HMChords && window.HMChords.hasChords(resultingLine)))) {
+            if (Array.from(stripChordsForLen(resultingLine)).length <= maxCharsPerLine) return;
+        }
 
-        if (Array.from(resultingLine).length > maxCharsPerLine) {
+        if (Array.from(stripChordsForLen(resultingLine)).length > maxCharsPerLine) {
             e.preventDefault();
             updateLineLimitFeedback(true);
         }
@@ -4160,6 +4235,146 @@ $draftOwnerLabel = $draftOwnerName !== ''
     }
     publicDomainToggle?.addEventListener('change', syncPublicDomainFields);
     syncPublicDomainFields();
+
+    // Importador rápido de letras (.txt / texto pegado)
+    const importerModalEl     = document.getElementById('lyricsImporterModal');
+    const importerFileInput   = document.getElementById('importerFileInput');
+    const importerRawText     = document.getElementById('importerRawText');
+    const importerDetectEl    = document.getElementById('importerDetectTitles');
+    const importerWrapEl      = document.getElementById('importerWrapLines');
+    const importerLinesSel    = document.getElementById('importerLinesPerSlide');
+    const importerPreviewCnt  = document.getElementById('importerPreviewCount');
+    const btnApplyImport      = document.getElementById('btnApplyLyricsImport');
+
+    function wrapSingleLine(line, limit) {
+        if (!limit || limit <= 0) return [line];
+        if (Array.from(stripChordsForLen(line)).length <= limit) return [line];
+        const words = line.split(/\s+/).filter(Boolean);
+        const out = [];
+        let current = '';
+        for (const word of words) {
+            const candidate = current ? `${current} ${word}` : word;
+            if (current && Array.from(stripChordsForLen(candidate)).length > limit) {
+                out.push(current);
+                current = word;
+            } else {
+                current = candidate;
+            }
+        }
+        if (current) out.push(current);
+        return out.length ? out : [line];
+    }
+
+    function formatImportedLyrics(rawText, opts) {
+        const normalized = String(rawText || '').replace(/\r\n|\r/g, '\n').trim();
+        if (!normalized) return '';
+        const detectTitles = Boolean(opts.detectTitles);
+        const wrapLimit = opts.wrapLines ? (maxCharsPerLine > 0 ? maxCharsPerLine : 45) : 0;
+        const linesPerSlide = Number(opts.linesPerSlide || 0);
+        const sectionRe = /^(?:\[)?\s*(coro|estrofa|verso|puente|pre[- ]?coro|intro|introducci[oó]n|final|outro|interludio|refr[aá]n|coda|tag|solo|declamado)(?:\s+[0-9ivxIVX]+)?\s*(?:\]|[:.\-])?\s*$/i;
+
+        const rawParagraphs = normalized.split(/\n\s*\n+/);
+        const slides = [];
+
+        for (const para of rawParagraphs) {
+            const rawLines = para.split('\n').map(l => l.trim()).filter(Boolean);
+            if (!rawLines.length) continue;
+
+            let header = '';
+            const bodyLines = [];
+            rawLines.forEach((line, idx) => {
+                if (idx === 0 && /^\[.+\]$/.test(line)) {
+                    header = line;
+                    return;
+                }
+                if (detectTitles && sectionRe.test(line)) {
+                    if (bodyLines.length > 0) {
+                        slides.push({ header, lines: [...bodyLines] });
+                        bodyLines.length = 0;
+                    }
+                    const cleanHeader = line.replace(/^[\[]|[\]:.\-]+$/g, '').trim().toUpperCase();
+                    header = `[${cleanHeader}]`;
+                    return;
+                }
+                const wrapped = wrapLimit > 0 ? wrapSingleLine(line, wrapLimit) : [line];
+                wrapped.forEach(w => bodyLines.push(w));
+            });
+
+            if (bodyLines.length > 0 || header) {
+                slides.push({ header, lines: bodyLines });
+            }
+        }
+
+        const finalBlocks = [];
+        for (const sl of slides) {
+            if (linesPerSlide > 0 && sl.lines.length > linesPerSlide) {
+                for (let i = 0; i < sl.lines.length; i += linesPerSlide) {
+                    const chunk = sl.lines.slice(i, i + linesPerSlide);
+                    const blockLines = (i === 0 && sl.header) ? [sl.header, ...chunk] : chunk;
+                    finalBlocks.push(blockLines.join('\n'));
+                }
+            } else {
+                const blockLines = sl.header ? [sl.header, ...sl.lines] : sl.lines;
+                if (blockLines.length) finalBlocks.push(blockLines.join('\n'));
+            }
+        }
+
+        return finalBlocks.join('\n\n');
+    }
+
+    function updateImporterPreviewCount() {
+        if (!importerPreviewCnt || !importerRawText) return;
+        const formatted = formatImportedLyrics(importerRawText.value, {
+            detectTitles: importerDetectEl?.checked ?? true,
+            wrapLines: importerWrapEl?.checked ?? true,
+            linesPerSlide: Number(importerLinesSel?.value || 0),
+        });
+        const count = formatted ? formatted.split(/\n\s*\n+/).filter(Boolean).length : 0;
+        importerPreviewCnt.textContent = count === 1 ? '1 diapositiva estimada' : `${count} diapositivas estimadas`;
+    }
+
+    importerFileInput?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (importerRawText) {
+                importerRawText.value = String(reader.result || '');
+                updateImporterPreviewCount();
+            }
+        };
+        reader.readAsText(file, 'UTF-8');
+        e.target.value = '';
+    });
+
+    importerRawText?.addEventListener('input', updateImporterPreviewCount);
+    importerDetectEl?.addEventListener('change', updateImporterPreviewCount);
+    importerWrapEl?.addEventListener('change', updateImporterPreviewCount);
+    importerLinesSel?.addEventListener('change', updateImporterPreviewCount);
+
+    btnApplyImport?.addEventListener('click', () => {
+        if (!lyricsTextarea || !importerRawText) return;
+        const formatted = formatImportedLyrics(importerRawText.value, {
+            detectTitles: importerDetectEl?.checked ?? true,
+            wrapLines: importerWrapEl?.checked ?? true,
+            linesPerSlide: Number(importerLinesSel?.value || 0),
+        });
+        if (!formatted) return;
+
+        const modeAppend = document.getElementById('importerModeAppend')?.checked;
+        if (modeAppend && lyricsTextarea.value.trim() !== '') {
+            lyricsTextarea.value = lyricsTextarea.value.trimEnd() + '\n\n' + formatted;
+        } else {
+            lyricsTextarea.value = formatted;
+        }
+        handleLyricsUpdate(false);
+        pushLyricsHistory();
+        importerRawText.value = '';
+        updateImporterPreviewCount();
+        if (importerModalEl && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(importerModalEl).hide();
+        }
+    });
 })();
 </script>
 

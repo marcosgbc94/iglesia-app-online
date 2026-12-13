@@ -6,6 +6,13 @@
  */
 $formatSongTitle = static fn(string $rawTitle): string => \App\Core\TextFormat::songTitle($rawTitle);
 $totalSongs = count($payloads ?? []);
+$anySongHasChords = false;
+foreach (($payloads ?? []) as $p) {
+    if (!empty($p['has_chords'])) {
+        $anySongHasChords = true;
+        break;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -179,6 +186,47 @@ $totalSongs = count($payloads ?? []);
             white-space: pre-wrap;
         }
 
+        .slide-lyrics-chords {
+            display: none;
+            font-size: 15px;
+            color: #1e293b;
+        }
+
+        body.show-chords .slide-lyrics-clean { display: none; }
+        body.show-chords .slide-lyrics-chords { display: block; }
+
+        .hm-chord-line { display: block; line-height: 1.45; }
+        .hm-chord-line-annotated {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            line-height: 1.15;
+            margin-bottom: 4px;
+        }
+        .hm-chord-pair {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: flex-start;
+            white-space: pre;
+        }
+        .hm-chord {
+            font-size: 11px;
+            font-weight: 700;
+            color: #1d4ed8;
+            line-height: 1.1;
+            padding-right: 4px;
+        }
+        .hm-chord-empty { visibility: hidden; }
+        .print-chords-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #e2e8f0;
+            cursor: pointer;
+            margin-right: 6px;
+        }
+
         @media print {
             body {
                 background: #ffffff;
@@ -223,6 +271,12 @@ $totalSongs = count($payloads ?? []);
             <?php endif; ?>
         </div>
         <div class="print-toolbar-actions">
+            <?php if ($anySongHasChords): ?>
+                <label class="print-chords-toggle">
+                    <input type="checkbox" id="togglePrintChords" checked onchange="document.body.classList.toggle('show-chords', this.checked)">
+                    <span>Mostrar acordes</span>
+                </label>
+            <?php endif; ?>
             <button type="button" class="print-btn print-btn-primary" onclick="window.print()">Imprimir</button>
             <button type="button" class="print-btn print-btn-secondary" onclick="window.close()">Cerrar</button>
         </div>
@@ -293,15 +347,22 @@ $totalSongs = count($payloads ?? []);
                     <?php endif; ?>
 
                     <?php
-                    $section = trim((string) ($slide['seccion'] ?? ''));
-                    $body    = trim(str_replace(["\r\n", "\r"], "\n", (string) ($slide['texto'] ?? '')));
+                    $section    = trim((string) ($slide['seccion'] ?? ''));
+                    $body       = trim(str_replace(["\r\n", "\r"], "\n", (string) ($slide['texto'] ?? '')));
+                    $chordBody  = trim(str_replace(["\r\n", "\r"], "\n", (string) ($slide['texto_acordes'] ?? '')));
+                    $hasChords  = !empty($slide['tiene_acordes']) && $chordBody !== '';
                     if ($body === '') continue;
                     ?>
                     <section class="slide-block">
                         <?php if ($section !== ''): ?>
                             <div class="slide-section"><?= htmlspecialchars($section, ENT_QUOTES, 'UTF-8') ?></div>
                         <?php endif; ?>
-                        <div class="slide-lyrics"><?= htmlspecialchars($body, ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php if ($hasChords): ?>
+                            <div class="slide-lyrics slide-lyrics-clean"><?= htmlspecialchars($body, ENT_QUOTES, 'UTF-8') ?></div>
+                            <div class="slide-lyrics-chords"><?= \App\Core\ChordPro::renderHtml($chordBody) ?></div>
+                        <?php else: ?>
+                            <div class="slide-lyrics"><?= htmlspecialchars($body, ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
                     </section>
                 <?php endforeach; ?>
             </article>
@@ -309,6 +370,9 @@ $totalSongs = count($payloads ?? []);
     </main>
 
     <script>
+        <?php if ($anySongHasChords): ?>
+        document.body.classList.add('show-chords');
+        <?php endif; ?>
         window.addEventListener('load', () => {
             setTimeout(() => window.print(), 250);
         });

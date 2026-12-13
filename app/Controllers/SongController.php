@@ -9,7 +9,9 @@ use App\Core\Controller;
 use App\Core\SimplePdf;
 use App\Core\TextFormat;
 use App\Repositories\ChurchRepository;
+use App\Repositories\TagRepository;
 use App\Repositories\UserProfileRepository;
+use App\Services\SetlistService;
 use App\Services\SongAudioService;
 use App\Services\SongService;
 use RuntimeException;
@@ -22,6 +24,7 @@ final class SongController extends Controller
         $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
         $isJson = str_contains($accept, 'application/json')
             || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || str_contains($uri, '/songs/api/')
             || str_contains($uri, '/search-lyrics')
             || str_contains($uri, '/songs/content/')
             || str_contains($uri, '/songs/favorite/')
@@ -53,13 +56,14 @@ final class SongController extends Controller
 
         $showDeleted  = $isAdmin && (($_GET['eliminadas'] ?? '') === '1');
         $showDrafts   = !$showDeleted && $canEdit && (($_GET['borradores'] ?? '') === '1');
+        $mode         = $showDeleted ? 'deleted' : ($showDrafts ? 'drafts' : 'active');
         $deletedCount = $isAdmin ? $service->countDeletedSongs($selectedChurchId) : 0;
         $draftCount   = $canEdit ? $service->countDraftSongs($selectedChurchId) : 0;
         $favoriteIds  = ($showDeleted || $showDrafts) ? [] : $service->getUserFavoriteSongIds((int) Auth::id());
 
-        $songs = $showDeleted
-            ? $service->listDeletedSongs($selectedChurchId)
-            : ($showDrafts ? $service->listDraftSongs($selectedChurchId) : $service->listSongs($selectedChurchId));
+        $initialPerPage = 20;
+        $paginated      = $service->listSongsPaginated($mode, [], 1, $initialPerPage, $selectedChurchId);
+        $facets         = $service->getIndexFacets($mode, $selectedChurchId);
 
         $pageTitle = $showDeleted
             ? 'Canciones Eliminadas'
@@ -69,10 +73,22 @@ final class SongController extends Controller
             ? []
             : $service->getTransferTargetChurches((int) Auth::id(), $selectedChurchId, Auth::isPersonal());
 
+        $savedSetlists = (!$showDeleted && !$showDrafts)
+            ? (new SetlistService())->listSetlists($selectedChurchId)
+            : [];
+
         $this->view('songs/index', [
             'title'            => $pageTitle,
             'user'             => Auth::user(),
-            'songs'            => $songs,
+            'songs'            => $paginated['items'],
+            'pagination'       => [
+                'page'        => $paginated['page'],
+                'per_page'    => $paginated['per_page'],
+                'total'       => $paginated['total'],
+                'total_pages' => $paginated['total_pages'],
+            ],
+            'facets'           => $facets,
+            'mode'             => $mode,
             'favoriteIds'      => $favoriteIds,
             'showDeleted'      => $showDeleted,
             'showDrafts'       => $showDrafts,
@@ -84,9 +100,181 @@ final class SongController extends Controller
             'selectedChurchId' => $selectedChurchId,
             'churches'         => $churches,
             'transferTargets'  => $transferTargets,
+            'savedSetlists'    => $savedSetlists,
             'success'          => $this->pullFlash('flash_success'),
             'error'            => $this->pullFlash('flash_error'),
         ]);
+    }
+
+    public function listJson(): void
+    {
+        Auth::requireLogin();
+        header('Content-Type: application/json; charset=utf-8');
+
+        $service        = new SongService();
+        $isSuperAdmin   = Auth::isSuperAdmin();
+        $isAdmin        = Auth::hasRole(['Administrador']);
+        $canEdit        = Auth::hasRole(['Administrador', 'Editor']);
+        $currentUserId  = Auth::id();
+        $activeChurchId = Auth::activeChurchId();
+
+        $selectedChurchId = $activeChurchId;
+        if ($isSuperAdmin && $activeChurchId === null && !empty($_GET['church_id'])) {
+            $reqChurchId = (int) $_GET['church_id'];
+            if ($reqChurchId > 0) {
+                $selectedChurchId = $reqChurchId;
+            }
+        }
+
+        $reqMode     = strtolower(trim((string) ($_GET['mode'] ?? 'active')));
+        $showDeleted = $isAdmin && $reqMode === 'deleted';
+        $showDrafts  = !$showDeleted && $canEdit && $reqMode === 'drafts';
+        $mode        = $showDeleted ? 'deleted' : ($showDrafts ? 'drafts' : 'active');
+
+        $filters = [
+            'q'      => (string) ($_GET['q'] ?? ''),
+            'field'  => (string) ($_GET['field'] ?? ''),
+            'value'  => (string) ($_GET['value'] ?? ''),
+            'letter' => (string) ($_GET['letter'] ?? ''),
+            'fav'    => ($_GET['fav'] ?? '') === '1',
+            'notes'  => ($_GET['notes'] ?? '') === '1',
+        ];
+        $page    = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = (int) ($_GET['per_page'] ?? 20);
+        if (!in_array($perPage, [20, 50, 100], true)) {
+            $perPage = 20;
+        }
+
+        $paginated   = $service->listSongsPaginated($mode, $filters, $page, $perPage, $selectedChurchId);
+        $favoriteMap = ($showDeleted || $showDrafts)
+            ? []
+            : array_flip(array_map('intval', $service->getUserFavoriteSongIds((int) $currentUserId)));
+
+        $transferTargets = $showDeleted
+            ? []
+            : $service->getTransferTargetChurches((int) $currentUserId, $selectedChurchId, Auth::isPersonal());
+
+        $snippets = is_array($paginated['snippets'] ?? null) ? $paginated['snippets'] : [];
+        $items    = [];
+
+        foreach ($paginated['items'] as $s) {
+            $id             = (int) $s['id'];
+            $formattedTitle = TextFormat::songTitle((string) ($s['titulo'] ?? ''));
+            $isFav          = !$showDeleted && !$showDrafts && isset($favoriteMap[$id]);
+            $isNote         = in_array(mb_strtolower(trim((string) ($s['tipo_nombre'] ?? '')), 'UTF-8'), ['nota', 'notas'], true);
+
+            $tags = [];
+            if (!empty($s['tags_meta'])) {
+                foreach (explode('||', (string) $s['tags_meta']) as $rawEntry) {
+                    $parts    = explode('::', $rawEntry, 2);
+                    $tagLabel = trim($parts[0] ?? '');
+                    $tagColor = $parts[1] ?? 'primary';
+                    if ($tagLabel === '') {
+                        continue;
+                    }
+                    $tags[] = [
+                        'nombre'      => $tagLabel,
+                        'badge_class' => TagRepository::badgeClasses($tagColor),
+                    ];
+                }
+            } elseif (!empty($s['tags'])) {
+                foreach (explode(', ', (string) $s['tags']) as $tagLabel) {
+                    $tagLabel = trim($tagLabel);
+                    if ($tagLabel === '') {
+                        continue;
+                    }
+                    $tags[] = [
+                        'nombre'      => $tagLabel,
+                        'badge_class' => TagRepository::badgeClasses('primary'),
+                    ];
+                }
+            }
+
+            $songChurchId         = (int) ($s['id_iglesia'] ?? 0);
+            $songTargetKey        = $songChurchId > 0 ? (string) $songChurchId : 'personal';
+            $rowHasTransferTarget = false;
+            if (!$showDeleted && !empty($transferTargets)) {
+                foreach ($transferTargets as $tCh) {
+                    if ((string) ($tCh['id'] ?? '') !== $songTargetKey) {
+                        $rowHasTransferTarget = true;
+                        break;
+                    }
+                }
+            }
+
+            $isOwner         = $currentUserId !== null && (int) ($s['usuario_cre'] ?? 0) === $currentUserId;
+            $canEditRow      = !$showDeleted && $canEdit && ((int) ($s['editable'] ?? 0) === 1 || $isAdmin || $isOwner);
+            $canDeleteRow    = !$showDeleted && $canEdit && ((int) ($s['eliminable'] ?? 0) === 1 || $isAdmin || $isOwner);
+            $draftOwnerLabel = '';
+            if ((int) ($s['borrador'] ?? 0) === 1 && $isAdmin) {
+                $draftOwnerName  = trim((string) ($s['creado_por_nombre'] ?? ''));
+                $draftOwnerUser  = trim((string) ($s['creado_por_usuario'] ?? ''));
+                $draftOwnerLabel = $draftOwnerName !== ''
+                    ? ($draftOwnerUser !== '' ? "{$draftOwnerName} (@{$draftOwnerUser})" : $draftOwnerName)
+                    : ($draftOwnerUser !== '' ? "@{$draftOwnerUser}" : 'Sin usuario');
+            }
+
+            $items[] = [
+                'id'                      => $id,
+                'codigo'                  => (string) ($s['codigo'] ?? ''),
+                'titulo'                  => $formattedTitle,
+                'pagina'                  => !empty($s['pagina']) ? (int) $s['pagina'] : null,
+                'numero'                  => !empty($s['numero']) ? (int) $s['numero'] : null,
+                'tono'                    => (string) ($s['tono'] ?? ''),
+                'tipo_nombre'             => (string) ($s['tipo_nombre'] ?? ''),
+                'idioma_nombre'           => (string) ($s['idioma_nombre'] ?? 'Español'),
+                'autores'                 => (string) ($s['autores'] ?? ''),
+                'tags'                    => $tags,
+                'borrador'                => (int) ($s['borrador'] ?? 0) === 1,
+                'visible'                 => (int) ($s['visible'] ?? 1) === 1,
+                'dominio_publico'         => (int) ($s['dominio_publico'] ?? 0) === 1,
+                'is_favorite'             => $isFav,
+                'is_note'                 => $isNote,
+                'draft_owner_label'       => $draftOwnerLabel,
+                'can_edit'                => $canEditRow,
+                'can_delete'              => $canDeleteRow,
+                'row_has_transfer_target' => $rowHasTransferTarget,
+                'song_target_key'         => $songTargetKey,
+                'snippet'                 => (string) ($snippets[(string) $id] ?? ''),
+            ];
+        }
+
+        // Opcional: hidratar metadatos de canciones guardadas en el Centro de exportación (otras páginas)
+        $setlistItems = null;
+        if ($mode === 'active' && !empty($_GET['setlist_ids'])) {
+            $rawSetlistIds = array_map('intval', explode(',', (string) $_GET['setlist_ids']));
+            $metaRows      = $service->getSetlistMetadataByIds($rawSetlistIds, $selectedChurchId);
+            $setlistItems  = [];
+            foreach ($metaRows as $m) {
+                $setlistItems[(string) ((int) $m['id'])] = [
+                    'id'     => (string) ((int) $m['id']),
+                    'title'  => TextFormat::songTitle((string) ($m['titulo'] ?? '')),
+                    'code'   => (string) ($m['codigo'] ?? ''),
+                    'tone'   => (string) ($m['tono'] ?? ''),
+                    'type'   => (string) ($m['tipo_nombre'] ?? ''),
+                    'pagina' => !empty($m['pagina']) ? (string) ((int) $m['pagina']) : '',
+                    'numero' => !empty($m['numero']) ? (string) ((int) $m['numero']) : '',
+                ];
+            }
+        }
+
+        $response = [
+            'ok'         => true,
+            'items'      => $items,
+            'pagination' => [
+                'page'        => $paginated['page'],
+                'per_page'    => $paginated['per_page'],
+                'total'       => $paginated['total'],
+                'total_pages' => $paginated['total_pages'],
+            ],
+            'snippets'   => $snippets,
+        ];
+        if ($setlistItems !== null) {
+            $response['setlist_items'] = $setlistItems;
+        }
+
+        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     public function searchLyrics(): void
@@ -422,6 +610,10 @@ final class SongController extends Controller
                     $songChurchId === 0
                 );
 
+            $setlistNav = !empty($_GET['setlist'])
+                ? (new SetlistService())->buildSlidesNavigation((int) $_GET['setlist'], $songId)
+                : null;
+
             $this->view('songs/slides', [
                 'title'           => 'Diapositivas: ' . TextFormat::songTitle((string) $payload['song']['titulo']),
                 'user'            => Auth::user(),
@@ -433,6 +625,7 @@ final class SongController extends Controller
                 'praiseExport'    => $service->buildWindowDataExport([$songId], false),
                 'projectorConfig' => $service->getProjectorConfig(),
                 'transferTargets' => $transferTargets,
+                'setlistNav'      => $setlistNav,
                 'success'         => $this->pullFlash('flash_success'),
                 'error'           => $this->pullFlash('flash_error'),
             ]);
@@ -451,6 +644,15 @@ final class SongController extends Controller
         $this->view('songs/projector_screen', [
             'title'           => 'Pantalla de Proyección - Himnario',
             'projectorConfig' => $service->getProjectorConfig(),
+        ]);
+    }
+
+    public function stageScreen(): void
+    {
+        Auth::requireLogin();
+
+        $this->view('songs/stage_screen', [
+            'title' => 'Pantalla de Retorno - Himnario',
         ]);
     }
 

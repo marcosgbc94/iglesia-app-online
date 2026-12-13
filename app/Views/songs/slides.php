@@ -54,6 +54,14 @@ $songMeta = [
     'ccli_cancion'    => trim((string) ($song['ccli_cancion'] ?? '')),
 ];
 
+$hasAnyChords = false;
+foreach ($formattedSlides as $fs) {
+    if (!empty($fs['tiene_acordes'])) {
+        $hasAnyChords = true;
+        break;
+    }
+}
+
 $jsonFlags    = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $slidesJson       = json_encode($formattedSlides, $jsonFlags);
 $configJson       = json_encode($config, $jsonFlags);
@@ -262,6 +270,81 @@ if (!empty($song['numero'])) {
     </div>
 <?php endif; ?>
 
+<?php if (!empty($setlistNav) && is_array($setlistNav)): ?>
+    <?php
+    $slNavDateRaw = trim((string) ($setlistNav['fecha_culto'] ?? ''));
+    $slNavDateFmt = '';
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $slNavDateRaw, $slDm)) {
+        $slNavDateFmt = $slDm[3] . '/' . $slDm[2] . '/' . $slDm[1];
+    }
+    $slNavId   = (int) ($setlistNav['id'] ?? 0);
+    $slNavPrev = $setlistNav['prev'] ?? null;
+    $slNavNext = $setlistNav['next'] ?? null;
+    ?>
+    <div class="hm-slides-setlist-bar mb-3" aria-label="Navegación de lista de culto">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-music-note-list text-primary flex-shrink-0"></i>
+            <div class="min-w-0">
+                <div class="small fw-semibold text-truncate">
+                    <?= htmlspecialchars((string) ($setlistNav['nombre'] ?? 'Lista de culto'), ENT_QUOTES, 'UTF-8') ?>
+                    <?php if ($slNavDateFmt !== ''): ?>
+                        <span class="text-muted fw-normal"> · <?= htmlspecialchars($slNavDateFmt, ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <span class="badge hm-badge-count flex-shrink-0">
+                <?= (int) ($setlistNav['position'] ?? 1) ?> / <?= (int) ($setlistNav['total'] ?? 1) ?>
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
+            <?php if (!empty($slNavPrev['id'])): ?>
+                <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . (int) $slNavPrev['id'] . '?setlist=' . $slNavId, ENT_QUOTES, 'UTF-8') ?>"
+                   class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                   title="Anterior: <?= htmlspecialchars((string) ($slNavPrev['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-chevron-left"></i><span class="d-none d-md-inline">Anterior</span>
+                </a>
+            <?php else: ?>
+                <button type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" disabled>
+                    <i class="bi bi-chevron-left"></i><span class="d-none d-md-inline">Anterior</span>
+                </button>
+            <?php endif; ?>
+            <select id="setlistSongJump" class="form-select form-select-sm hm-slides-setlist-select" aria-label="Ir a canción de la lista">
+                <?php foreach (($setlistNav['items'] ?? []) as $slIdx => $slItem): ?>
+                    <?php
+                    $slItemId    = (int) ($slItem['id'] ?? 0);
+                    $slItemTitle = (string) ($slItem['title'] ?? 'Canción');
+                    $slItemTone  = trim((string) ($slItem['tone'] ?? ''));
+                    $slOptLabel  = ($slIdx + 1) . '. ' . $slItemTitle . ($slItemTone !== '' ? " ({$slItemTone})" : '');
+                    $slOptUrl    = $baseUrl . '/songs/slides/' . $slItemId . '?setlist=' . $slNavId;
+                    ?>
+                    <option value="<?= htmlspecialchars($slOptUrl, ENT_QUOTES, 'UTF-8') ?>" <?= $slItemId === (int) $song['id'] ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($slOptLabel, ENT_QUOTES, 'UTF-8') ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (!empty($slNavNext['id'])): ?>
+                <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . (int) $slNavNext['id'] . '?setlist=' . $slNavId, ENT_QUOTES, 'UTF-8') ?>"
+                   class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1"
+                   title="Siguiente: <?= htmlspecialchars((string) ($slNavNext['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="d-none d-md-inline">Siguiente</span><i class="bi bi-chevron-right"></i>
+                </a>
+            <?php else: ?>
+                <button type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" disabled>
+                    <span class="d-none d-md-inline">Siguiente</span><i class="bi bi-chevron-right"></i>
+                </button>
+            <?php endif; ?>
+            <a href="<?= htmlspecialchars($baseUrl . '/songs/slides/' . (int) $song['id'], ENT_QUOTES, 'UTF-8') ?>"
+               class="hm-back-btn"
+               title="Salir de la lista de culto"
+               aria-label="Salir de la lista de culto">
+                <i class="bi bi-x-lg"></i>
+            </a>
+        </div>
+    </div>
+<?php else: ?>
+    <div id="quickQueueNavBar" class="hm-slides-setlist-bar d-none mb-3" aria-label="Navegación de lista rápida"></div>
+<?php endif; ?>
+
 <!-- Selector de modo: Simple / Presentación (a la derecha; solo íconos en móvil y pantallas angostas) -->
 <div class="hm-slides-toolbar d-flex flex-nowrap justify-content-between align-items-center gap-2 mb-3">
     <?php if ($hasSongAudio): ?>
@@ -341,7 +424,18 @@ if ($simpleAuthors !== '') {
                 <i class="bi bi-file-text me-1 text-primary"></i>
                 <?= !empty($simpleMetaParts) ? htmlspecialchars(implode(' · ', $simpleMetaParts), ENT_QUOTES, 'UTF-8') : 'Vista simple' ?>
             </div>
-            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <div class="d-flex flex-wrap align-items-center gap-1 flex-shrink-0">
+                <?php if ($hasAnyChords): ?>
+                    <button type="button" id="btnSimpleToggleChords" class="btn btn-primary btn-sm px-2 py-0" style="font-size: 0.76rem; height: 26px;" title="Mostrar u ocultar acordes">
+                        <i class="bi bi-music-note-beamed me-1"></i>Acordes
+                    </button>
+                    <div id="simpleChordTransposeGroup" class="btn-group btn-group-sm" role="group" aria-label="Transponer acordes">
+                        <button type="button" id="btnChordTransposeDown" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.76rem; height: 26px;" title="Bajar medio tono">-½</button>
+                        <span id="chordTransposeLabel" class="btn btn-outline-secondary py-0 px-2 disabled" style="font-size: 0.76rem; height: 26px; opacity: 1; min-width: 34px;">0</span>
+                        <button type="button" id="btnChordTransposeUp" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.76rem; height: 26px;" title="Subir medio tono">+½</button>
+                        <button type="button" id="btnChordTransposeReset" class="btn btn-outline-secondary py-0 px-1 d-none" style="font-size: 0.74rem; height: 26px;" title="Tono original"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    </div>
+                <?php endif; ?>
                 <button type="button" id="btnSimpleFontDown" class="btn btn-outline-secondary btn-sm rounded-circle hm-mini-round" title="Reducir tamaño de texto" aria-label="Reducir texto">
                     <i class="bi bi-dash"></i>
                 </button>
@@ -377,7 +471,11 @@ if ($simpleAuthors !== '') {
                 $stageSlideIdx = $isNoteType ? $slIdx : ($slIdx + 1);
                 $slHtml        = preg_replace('/(\/+)/', '<span class="hm-simple-slash">$1</span>', htmlspecialchars($slText, ENT_QUOTES, 'UTF-8'));
                 ?>
-                <div class="hm-simple-block" data-stage-idx="<?= (int) $stageSlideIdx ?>">
+                <div class="hm-simple-block"
+                     data-stage-idx="<?= (int) $stageSlideIdx ?>"
+                     data-has-chords="<?= !empty($sl['tiene_acordes']) ? '1' : '0' ?>"
+                     data-raw-chords="<?= htmlspecialchars((string) ($sl['texto_acordes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                     data-clean-text="<?= htmlspecialchars($slText, ENT_QUOTES, 'UTF-8') ?>">
                     <div class="hm-simple-block-content">
                         <div class="hm-simple-section">
                             <span>#<?= $simpleSlideNum ?></span><?php if ($slSection !== ''): ?> &middot; <?= htmlspecialchars($slSection, ENT_QUOTES, 'UTF-8') ?><?php endif; ?>
@@ -1027,9 +1125,50 @@ $modifierLabel = $modifierName !== ''
     </div>
 </aside>
 
+<style>
+    .hm-simple-lyrics.has-chords { white-space: normal; line-height: 1.35; }
+    .hm-chord-line { display: block; margin-bottom: 0.25rem; }
+    .hm-chord-line-annotated {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        row-gap: 0.25rem;
+        margin-bottom: 0.45rem;
+    }
+    .hm-chord-pair {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+        white-space: pre;
+    }
+    .hm-chord {
+        font-size: 0.74em;
+        font-weight: 800;
+        color: var(--bs-primary, #0d6efd);
+        background: rgba(13, 110, 253, 0.12);
+        border: 1px solid rgba(13, 110, 253, 0.28);
+        border-radius: 5px;
+        padding: 0.05em 0.36em;
+        line-height: 1.15;
+        margin-bottom: 0.18em;
+        margin-right: 0.22em;
+    }
+    .hm-chord-empty {
+        visibility: hidden;
+        background: transparent;
+        border-color: transparent;
+        padding-left: 0;
+        padding-right: 0;
+        margin-right: 0;
+    }
+    .hm-chord-lyric { display: inline-block; }
+</style>
+<script src="<?= htmlspecialchars($baseUrl . '/assets/js/chords.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (() => {
     const CURRENT_USER_ID    = <?= (int) (\App\Core\Auth::id() ?? 0) ?>;
+    let simpleShowChords     = true;
+    let chordsSemitones      = 0;
     const STORAGE_KEY        = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
@@ -1038,6 +1177,7 @@ $modifierLabel = $modifierName !== ''
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
     let lastSavedListUid     = '';
     const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
+    const SLIDES_URL_BASE  = <?= json_encode($baseUrl . '/songs/slides/', $jsonFlags) ?>;
     const SONG_ID          = <?= (int) $song['id'] ?>;
     const SONG_URL         = <?= json_encode($baseUrl . '/songs/slides/' . $song['id'], $jsonFlags) ?>;
     const CAN_EDIT         = <?= $canEdit ? 'true' : 'false' ?>;
@@ -1363,6 +1503,7 @@ $modifierLabel = $modifierName !== ''
                 url: SONG_URL,
             },
             credits: buildCreditsText(),
+            acordes_semitonos: chordsSemitones,
             slide: item,
             style: {
                 bg_color: currentBgColor,
@@ -3366,12 +3507,142 @@ $modifierLabel = $modifierName !== ''
         }
     });
 
+    // Navegación de lista de culto (guardada en BD o Selección rápida en sessionStorage)
+    document.getElementById('setlistSongJump')?.addEventListener('change', (e) => {
+        const targetUrl = String(e.target.value || '').trim();
+        if (targetUrl) window.location.href = targetUrl;
+    });
+
+    (function initQuickQueueNavBar() {
+        const barEl = document.getElementById('quickQueueNavBar');
+        if (!barEl) return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('queue') !== 'local') return;
+
+        let queueData = null;
+        try {
+            const raw = sessionStorage.getItem('hm_quick_queue_v1');
+            queueData = raw ? JSON.parse(raw) : null;
+        } catch {}
+        const items = Array.isArray(queueData?.items) ? queueData.items : [];
+        if (items.length === 0) return;
+
+        const currentIdx = items.findIndex((it) => String(it?.id || '') === String(SONG_ID));
+        if (currentIdx === -1) return;
+
+        const title = String(queueData.title || 'Selección rápida');
+        const dateMatch = String(queueData.fecha_culto || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const dateFmt = dateMatch ? `${dateMatch[3]}/${dateMatch[2]}/${dateMatch[1]}` : '';
+        const prevItem = currentIdx > 0 ? items[currentIdx - 1] : null;
+        const nextItem = currentIdx < items.length - 1 ? items[currentIdx + 1] : null;
+
+        const prevHtml = prevItem
+            ? `<a href="${SLIDES_URL_BASE}${encodeURIComponent(prevItem.id)}?queue=local" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" title="Anterior: ${escapeHtml(prevItem.title || '')}"><i class="bi bi-chevron-left"></i><span class="d-none d-md-inline">Anterior</span></a>`
+            : `<button type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" disabled><i class="bi bi-chevron-left"></i><span class="d-none d-md-inline">Anterior</span></button>`;
+        const nextHtml = nextItem
+            ? `<a href="${SLIDES_URL_BASE}${encodeURIComponent(nextItem.id)}?queue=local" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" title="Siguiente: ${escapeHtml(nextItem.title || '')}"><span class="d-none d-md-inline">Siguiente</span><i class="bi bi-chevron-right"></i></a>`
+            : `<button type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" disabled><span class="d-none d-md-inline">Siguiente</span><i class="bi bi-chevron-right"></i></button>`;
+        const optionsHtml = items.map((it, idx) => {
+            const label = `${idx + 1}. ${it.title || 'Canción'}${it.tone ? ` (${it.tone})` : ''}`;
+            const href  = `${SLIDES_URL_BASE}${encodeURIComponent(it.id)}?queue=local`;
+            return `<option value="${escapeHtml(href)}"${idx === currentIdx ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('');
+
+        barEl.innerHTML = `
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <i class="bi bi-music-note-list text-primary flex-shrink-0"></i>
+                <div class="min-w-0">
+                    <div class="small fw-semibold text-truncate">
+                        ${escapeHtml(title)}${dateFmt ? `<span class="text-muted fw-normal"> · ${escapeHtml(dateFmt)}</span>` : ''}
+                    </div>
+                </div>
+                <span class="badge hm-badge-count flex-shrink-0">${currentIdx + 1} / ${items.length}</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
+                ${prevHtml}
+                <select id="quickQueueSongJump" class="form-select form-select-sm hm-slides-setlist-select" aria-label="Ir a canción de la lista">${optionsHtml}</select>
+                ${nextHtml}
+                <a href="${escapeHtml(SONG_URL)}" class="hm-back-btn" title="Salir de la lista" aria-label="Salir de la lista"><i class="bi bi-x-lg"></i></a>
+            </div>
+        `;
+        barEl.classList.remove('d-none');
+        barEl.querySelector('#quickQueueSongJump')?.addEventListener('change', (e) => {
+            const targetUrl = String(e.target.value || '').trim();
+            if (targetUrl) window.location.href = targetUrl;
+        });
+    })();
+
+    const btnSimpleToggleChords  = document.getElementById('btnSimpleToggleChords');
+    const simpleTransposeGroup   = document.getElementById('simpleChordTransposeGroup');
+    const btnChordTransposeDown  = document.getElementById('btnChordTransposeDown');
+    const btnChordTransposeUp    = document.getElementById('btnChordTransposeUp');
+    const btnChordTransposeReset = document.getElementById('btnChordTransposeReset');
+    const chordTransposeLabel    = document.getElementById('chordTransposeLabel');
+
+    function renderSimpleChords() {
+        if (btnSimpleToggleChords) {
+            btnSimpleToggleChords.classList.toggle('btn-primary', simpleShowChords);
+            btnSimpleToggleChords.classList.toggle('btn-outline-secondary', !simpleShowChords);
+        }
+        if (simpleTransposeGroup) {
+            simpleTransposeGroup.classList.toggle('d-none', !simpleShowChords);
+        }
+        if (chordTransposeLabel) {
+            chordTransposeLabel.textContent = chordsSemitones > 0 ? `+${chordsSemitones}` : String(chordsSemitones);
+        }
+        if (btnChordTransposeReset) {
+            btnChordTransposeReset.classList.toggle('d-none', chordsSemitones === 0);
+        }
+
+        document.querySelectorAll('#simpleViewBody .hm-simple-block').forEach((block) => {
+            const lyricsEl = block.querySelector('.hm-simple-lyrics');
+            if (!lyricsEl) return;
+            const hasChords = block.dataset.hasChords === '1';
+            const rawChords = block.dataset.rawChords || '';
+            const cleanText = block.dataset.cleanText || '';
+            if (hasChords && simpleShowChords && window.HMChords) {
+                lyricsEl.classList.add('has-chords');
+                lyricsEl.innerHTML = window.HMChords.renderHtml(rawChords, chordsSemitones);
+            } else {
+                lyricsEl.classList.remove('has-chords');
+                const escaped = cleanText
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+                lyricsEl.innerHTML = escaped.replace(/(\/+)/g, '<span class="hm-simple-slash">$1</span>');
+            }
+        });
+    }
+
+    btnSimpleToggleChords?.addEventListener('click', () => {
+        simpleShowChords = !simpleShowChords;
+        renderSimpleChords();
+    });
+    btnChordTransposeDown?.addEventListener('click', () => {
+        chordsSemitones = chordsSemitones <= -11 ? 0 : chordsSemitones - 1;
+        renderSimpleChords();
+        if (projectorOpen) broadcastLiveState();
+    });
+    btnChordTransposeUp?.addEventListener('click', () => {
+        chordsSemitones = chordsSemitones >= 11 ? 0 : chordsSemitones + 1;
+        renderSimpleChords();
+        if (projectorOpen) broadcastLiveState();
+    });
+    btnChordTransposeReset?.addEventListener('click', () => {
+        chordsSemitones = 0;
+        renderSimpleChords();
+        if (projectorOpen) broadcastLiveState();
+    });
+
+    renderSimpleChords();
     applySimpleFontSize();
     syncAutoplayUi();
     applyColors(false);
     renderThumbs();
     setViewMode(currentViewMode);
-    updateStage(currentViewMode === 'presentation');
+    const remoteAutoProject = new URLSearchParams(window.location.search).get('remote_project') === '1';
+    updateStage(currentViewMode === 'presentation' || (remoteAutoProject && isExternalProjectorOpen()));
 })();
 </script>
 

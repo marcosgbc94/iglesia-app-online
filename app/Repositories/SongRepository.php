@@ -1388,4 +1388,547 @@ final class SongRepository
         $stmt->execute($params);
         return $stmt->fetchAll();
     }
+
+    /**
+     * Construye el WHERE base según modo (active, drafts, deleted) y ámbito (iglesia / personal).
+     * Retorna null si el usuario no tiene acceso al modo solicitado.
+     *
+     * @param array<string, mixed> $params
+     */
+    private function buildBaseScopeWhere(
+        string $mode,
+        ?int $viewerUserId,
+        bool $isAdmin,
+        ?int $churchId,
+        ?int $personalOwnerId,
+        array &$params
+    ): ?string {
+        $where = [];
+
+        if ($mode === 'deleted') {
+            $where[] = '(c.vigencia = 0 OR c.activo = 0)';
+        } elseif ($mode === 'drafts') {
+            $where[] = 'c.vigencia = 1 AND c.activo = 1 AND c.borrador = 1';
+            if (!$isAdmin && $personalOwnerId === null) {
+                if ($viewerUserId === null || $viewerUserId <= 0) {
+                    return null;
+                }
+                $where[]             = 'c.usuario_cre = :viewer_id';
+                $params['viewer_id'] = $viewerUserId;
+            }
+        } else {
+            $where[] = 'c.vigencia = 1 AND c.activo = 1 AND c.borrador = 0';
+            if (!$isAdmin && $personalOwnerId === null) {
+                if ($viewerUserId !== null && $viewerUserId > 0) {
+                    $where[]             = '(c.visible = 1 OR c.usuario_cre = :viewer_id)';
+                    $params['viewer_id'] = $viewerUserId;
+                } else {
+                    $where[] = 'c.visible = 1';
+                }
+            }
+        }
+
+        if ($personalOwnerId !== null) {
+            $where[]                     = 'c.id_iglesia IS NULL AND c.usuario_cre = :personal_owner_id';
+            $params['personal_owner_id'] = $personalOwnerId;
+        } elseif ($churchId !== null) {
+            $where[]             = 'c.id_iglesia = :church_id';
+            $params['church_id'] = $churchId;
+        } else {
+            $where[] = 'c.id_iglesia IS NOT NULL';
+        }
+
+        return implode(' AND ', $where);
+    }
+
+    /**
+     * Lista canciones paginadas y filtradas del lado del servidor para /songs y /songs/api/list.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int, total_pages: int}
+     */
+    public function findPaginated(
+        string $mode,
+        array $filters,
+        int $page,
+        int $perPage,
+        ?int $viewerUserId = null,
+        bool $isAdmin = false,
+        ?int $churchId = null,
+        ?int $personalOwnerId = null
+    ): array {
+        $safePerPage = in_array($perPage, [20, 50, 100], true) ? $perPage : 20;
+        $safePage    = max(1, $page);
+
+        $params    = [];
+        $baseWhere = $this->buildBaseScopeWhere($mode, $viewerUserId, $isAdmin, $churchId, $personalOwnerId, $params);
+        if ($baseWhere === null) {
+            return [
+                'items'       => [],
+                'total'       => 0,
+                'page'        => 1,
+                'per_page'    => $safePerPage,
+                'total_pages' => 1,
+            ];
+        }
+
+        $whereParts = [$baseWhere];
+
+        $letter = mb_strtoupper(trim((string) ($filters['letter'] ?? '')), 'UTF-8');
+        if ($letter !== '' && mb_strlen($letter, 'UTF-8') === 1) {
+            $whereParts[]            = 'UPPER(LEFT(TRIM(c.codigo), 1)) = :filter_letter';
+            $params['filter_letter'] = $letter;
+        }
+
+        if ($mode === 'active' && !empty($filters['fav'])) {
+            if ($viewerUserId === null || $viewerUserId <= 0) {
+                return [
+                    'items'       => [],
+                    'total'       => 0,
+                    'page'        => 1,
+                    'per_page'    => $safePerPage,
+                    'total_pages' => 1,
+                ];
+            }
+            $whereParts[] = 'EXISTS (
+                SELECT 1
+                FROM cancion_favorito cf
+                WHERE cf.id_cancion = c.id
+                  AND cf.id_usuario = :fav_user_id
+                  AND cf.activo = 1
+                  AND cf.vigencia = 1
+            )';
+            $params['fav_user_id'] = $viewerUserId;
+        }
+
+        if ($mode === 'active' && !empty($filters['notes'])) {
+            $whereParts[] = "LOWER(TRIM(tc.nombre)) IN ('nota', 'notas')";
+        }
+
+        $field = strtolower(trim((string) ($filters['field'] ?? '')));
+        $q     = trim((string) ($filters['q'] ?? ''));
+        $value = trim((string) ($filters['value'] ?? ''));
+
+        if ($field === 'content') {
+            $contentIds = $filters['content_ids'] ?? null;
+            if (is_array($contentIds)) {
+                $safeIds = array_values(array_unique(array_filter(
+                    array_map('intval', $contentIds),
+                    static fn(int $id): bool => $id > 0
+                )));
+                if (empty($safeIds)) {
+                    return [
+                        'items'       => [],
+                        'total'       => 0,
+                        'page'        => 1,
+                        'per_page'    => $safePerPage,
+                        'total_pages' => 1,
+                    ];
+                }
+                $whereParts[] = 'c.id IN (' . implode(',', $safeIds) . ')';
+            }
+        } elseif ($field === 'code' && $q !== '') {
+            $whereParts[]     = 'c.codigo COLLATE utf8mb4_unicode_ci LIKE :q_code';
+            $params['q_code'] = '%' . $q . '%';
+        } elseif ($field === 'title' && $q !== '') {
+            $whereParts[]      = 'c.titulo COLLATE utf8mb4_unicode_ci LIKE :q_title';
+            $params['q_title'] = '%' . $q . '%';
+        } elseif ($field === 'tone') {
+            if ($value !== '') {
+                $whereParts[]       = 't.nombre COLLATE utf8mb4_unicode_ci = :val_tone';
+                $params['val_tone'] = $value;
+            } elseif ($q !== '') {
+                $whereParts[]     = 't.nombre COLLATE utf8mb4_unicode_ci LIKE :q_tone';
+                $params['q_tone'] = '%' . $q . '%';
+            }
+        } elseif ($field === 'type') {
+            if ($value !== '') {
+                $whereParts[]       = 'tc.nombre COLLATE utf8mb4_unicode_ci = :val_type';
+                $params['val_type'] = $value;
+            } elseif ($q !== '') {
+                $whereParts[]     = 'tc.nombre COLLATE utf8mb4_unicode_ci LIKE :q_type';
+                $params['q_type'] = '%' . $q . '%';
+            }
+        } elseif ($field === 'language') {
+            if ($value !== '') {
+                $whereParts[]       = "COALESCE(idm.nombre, 'Español') COLLATE utf8mb4_unicode_ci = :val_lang";
+                $params['val_lang'] = $value;
+            } elseif ($q !== '') {
+                $whereParts[]     = "COALESCE(idm.nombre, 'Español') COLLATE utf8mb4_unicode_ci LIKE :q_lang";
+                $params['q_lang'] = '%' . $q . '%';
+            }
+        } elseif ($field === 'author') {
+            if ($value !== '') {
+                $whereParts[] = 'EXISTS (
+                    SELECT 1
+                    FROM autor_cancion ac_f
+                    INNER JOIN autor a_f ON a_f.id = ac_f.id_autor AND a_f.vigencia = 1
+                    WHERE ac_f.id_cancion = c.id
+                      AND ac_f.vigencia = 1
+                      AND a_f.nombre COLLATE utf8mb4_unicode_ci = :val_author
+                )';
+                $params['val_author'] = $value;
+            } elseif ($q !== '') {
+                $whereParts[] = 'EXISTS (
+                    SELECT 1
+                    FROM autor_cancion ac_f
+                    INNER JOIN autor a_f ON a_f.id = ac_f.id_autor AND a_f.vigencia = 1
+                    WHERE ac_f.id_cancion = c.id
+                      AND ac_f.vigencia = 1
+                      AND a_f.nombre COLLATE utf8mb4_unicode_ci LIKE :q_author
+                )';
+                $params['q_author'] = '%' . $q . '%';
+            }
+        } elseif ($field === 'topic') {
+            if ($value !== '') {
+                $whereParts[] = 'EXISTS (
+                    SELECT 1
+                    FROM cancion_tag ct_f
+                    INNER JOIN tag tg_f ON tg_f.id = ct_f.id_tag AND tg_f.vigencia = 1 AND tg_f.activo = 1
+                    WHERE ct_f.id_cancion = c.id
+                      AND ct_f.vigencia = 1
+                      AND ct_f.activo = 1
+                      AND tg_f.nombre COLLATE utf8mb4_unicode_ci = :val_topic
+                )';
+                $params['val_topic'] = $value;
+            } elseif ($q !== '') {
+                $whereParts[] = 'EXISTS (
+                    SELECT 1
+                    FROM cancion_tag ct_f
+                    INNER JOIN tag tg_f ON tg_f.id = ct_f.id_tag AND tg_f.vigencia = 1 AND tg_f.activo = 1
+                    WHERE ct_f.id_cancion = c.id
+                      AND ct_f.vigencia = 1
+                      AND ct_f.activo = 1
+                      AND tg_f.nombre COLLATE utf8mb4_unicode_ci LIKE :q_topic
+                )';
+                $params['q_topic'] = '%' . $q . '%';
+            }
+        } elseif ($q !== '') {
+            $like = '%' . $q . '%';
+            $whereParts[] = "(
+                c.codigo COLLATE utf8mb4_unicode_ci LIKE :q_all_code
+                OR c.titulo COLLATE utf8mb4_unicode_ci LIKE :q_all_title
+                OR t.nombre COLLATE utf8mb4_unicode_ci LIKE :q_all_tone
+                OR tc.nombre COLLATE utf8mb4_unicode_ci LIKE :q_all_type
+                OR COALESCE(idm.nombre, 'Español') COLLATE utf8mb4_unicode_ci LIKE :q_all_lang
+                OR EXISTS (
+                    SELECT 1
+                    FROM autor_cancion ac_f
+                    INNER JOIN autor a_f ON a_f.id = ac_f.id_autor AND a_f.vigencia = 1
+                    WHERE ac_f.id_cancion = c.id
+                      AND ac_f.vigencia = 1
+                      AND a_f.nombre COLLATE utf8mb4_unicode_ci LIKE :q_all_author
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM cancion_tag ct_f
+                    INNER JOIN tag tg_f ON tg_f.id = ct_f.id_tag AND tg_f.vigencia = 1 AND tg_f.activo = 1
+                    WHERE ct_f.id_cancion = c.id
+                      AND ct_f.vigencia = 1
+                      AND ct_f.activo = 1
+                      AND tg_f.nombre COLLATE utf8mb4_unicode_ci LIKE :q_all_topic
+                )
+            )";
+            $params['q_all_code']   = $like;
+            $params['q_all_title']  = $like;
+            $params['q_all_tone']   = $like;
+            $params['q_all_type']   = $like;
+            $params['q_all_lang']   = $like;
+            $params['q_all_author'] = $like;
+            $params['q_all_topic']  = $like;
+        }
+
+        $whereSql = implode(' AND ', $whereParts);
+
+        $countSql = "SELECT COUNT(*)
+                     FROM cancion c
+                     INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                     LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
+                     LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                     WHERE {$whereSql}";
+
+        $stmtCount = $this->db->prepare($countSql);
+        $stmtCount->execute($params);
+        $total = (int) $stmtCount->fetchColumn();
+
+        $totalPages = max(1, (int) ceil($total / $safePerPage));
+        if ($safePage > $totalPages) {
+            $safePage = $totalPages;
+        }
+        $offset = ($safePage - 1) * $safePerPage;
+
+        if ($total === 0) {
+            return [
+                'items'       => [],
+                'total'       => 0,
+                'page'        => 1,
+                'per_page'    => $safePerPage,
+                'total_pages' => 1,
+            ];
+        }
+
+        $draftSelect = $mode === 'drafts'
+            ? 'u_cre.usuario AS creado_por_usuario, TRIM(CONCAT_WS(" ", u_cre.nombres, u_cre.paterno)) AS creado_por_nombre, c.fecha_cre, c.fecha_mod,'
+            : 'c.fecha_mod,';
+        $draftJoin = $mode === 'drafts'
+            ? 'LEFT JOIN usuario u_cre ON u_cre.id = c.usuario_cre'
+            : '';
+
+        if ($mode === 'drafts') {
+            $orderSql = 'COALESCE(c.fecha_mod, c.fecha_cre) DESC, c.id DESC';
+        } elseif ($mode === 'deleted') {
+            $orderSql = 'c.fecha_mod DESC, c.titulo ASC, c.id ASC';
+        } else {
+            $orderSql = 'c.titulo ASC, c.id ASC';
+        }
+
+        $sql = "SELECT
+                    c.id,
+                    c.id_iglesia,
+                    ig.nombre AS iglesia_nombre,
+                    c.codigo,
+                    c.titulo,
+                    c.id_tono,
+                    t.nombre AS tono,
+                    c.pagina,
+                    c.numero,
+                    c.version,
+                    c.usuario_cre,
+                    {$draftSelect}
+                    c.editable,
+                    c.eliminable,
+                    c.borrador,
+                    c.visible,
+                    c.dominio_publico,
+                    c.copyright,
+                    c.ccli_cancion,
+                    c.id_idioma,
+                    COALESCE(idm.nombre, 'Español') AS idioma_nombre,
+                    tc.nombre AS tipo_nombre,
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ', ') AS autores,
+                    GROUP_CONCAT(DISTINCT tg.nombre ORDER BY tg.nombre SEPARATOR ', ') AS tags,
+                    GROUP_CONCAT(DISTINCT CONCAT(tg.nombre, '::', COALESCE(NULLIF(tg.color, ''), 'primary')) ORDER BY tg.nombre SEPARATOR '||') AS tags_meta
+                FROM cancion c
+                INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
+                LEFT JOIN iglesia ig ON ig.id = c.id_iglesia
+                LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                {$draftJoin}
+                LEFT JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
+                LEFT JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+                LEFT JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+                LEFT JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
+                WHERE {$whereSql}
+                GROUP BY c.id
+                ORDER BY {$orderSql}
+                LIMIT {$safePerPage} OFFSET {$offset}";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+
+        return [
+            'items'       => $stmt->fetchAll(),
+            'total'       => $total,
+            'page'        => $safePage,
+            'per_page'    => $safePerPage,
+            'total_pages' => $totalPages,
+        ];
+    }
+
+    /**
+     * Obtiene contadores de letras, favoritos, notas y opciones de filtros desplegables
+     * para el ámbito y modo actual sin descargar todas las filas.
+     *
+     * @return array{
+     *   letter_counts: array<string, int>,
+     *   favorites_count: int,
+     *   notes_count: int,
+     *   options: array{tone: string[], type: string[], language: string[], author: string[], topic: string[]}
+     * }
+     */
+    public function getIndexFacets(
+        string $mode,
+        ?int $viewerUserId = null,
+        bool $isAdmin = false,
+        ?int $churchId = null,
+        ?int $personalOwnerId = null
+    ): array {
+        $empty = [
+            'letter_counts'   => [],
+            'favorites_count' => 0,
+            'notes_count'     => 0,
+            'options'         => [
+                'tone'     => [],
+                'type'     => [],
+                'language' => [],
+                'author'   => [],
+                'topic'    => [],
+            ],
+        ];
+
+        $params    = [];
+        $baseWhere = $this->buildBaseScopeWhere($mode, $viewerUserId, $isAdmin, $churchId, $personalOwnerId, $params);
+        if ($baseWhere === null) {
+            return $empty;
+        }
+
+        // 1. Conteo por letra inicial del código
+        $stmtLetters = $this->db->prepare(
+            "SELECT UPPER(LEFT(TRIM(c.codigo), 1)) AS letra, COUNT(*) AS cnt
+             FROM cancion c
+             WHERE {$baseWhere}
+             GROUP BY UPPER(LEFT(TRIM(c.codigo), 1))"
+        );
+        $stmtLetters->execute($params);
+        $letterCounts = [];
+        foreach ($stmtLetters->fetchAll() as $row) {
+            $ch = trim((string) ($row['letra'] ?? ''));
+            if ($ch !== '') {
+                $letterCounts[$ch] = (int) ($row['cnt'] ?? 0);
+            }
+        }
+
+        // 2. Conteo de notas y favoritos (solo en modo activo)
+        $notesCount     = 0;
+        $favoritesCount = 0;
+        if ($mode === 'active') {
+            $stmtNotes = $this->db->prepare(
+                "SELECT COUNT(*)
+                 FROM cancion c
+                 INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                 WHERE {$baseWhere}
+                   AND LOWER(TRIM(tc.nombre)) IN ('nota', 'notas')"
+            );
+            $stmtNotes->execute($params);
+            $notesCount = (int) $stmtNotes->fetchColumn();
+
+            if ($viewerUserId !== null && $viewerUserId > 0) {
+                $favParams                = $params;
+                $favParams['fav_user_id'] = $viewerUserId;
+                $stmtFavs                 = $this->db->prepare(
+                    "SELECT COUNT(*)
+                     FROM cancion c
+                     INNER JOIN cancion_favorito cf
+                       ON cf.id_cancion = c.id
+                      AND cf.id_usuario = :fav_user_id
+                      AND cf.activo = 1
+                      AND cf.vigencia = 1
+                     WHERE {$baseWhere}"
+                );
+                $stmtFavs->execute($favParams);
+                $favoritesCount = (int) $stmtFavs->fetchColumn();
+            }
+        }
+
+        // 3. Opciones disponibles para selects desplegables (tono, tipo, idioma, autor, tópico)
+        $fetchDistinct = function (string $sql) use ($params): array {
+            $st = $this->db->prepare($sql);
+            $st->execute($params);
+            return array_values(array_filter(
+                array_map(static fn($v): string => trim((string) $v), $st->fetchAll(PDO::FETCH_COLUMN)),
+                static fn(string $v): bool => $v !== ''
+            ));
+        };
+
+        $tones = $fetchDistinct(
+            "SELECT t.nombre
+             FROM cancion c
+             INNER JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+             WHERE {$baseWhere}
+             GROUP BY t.nombre
+             ORDER BY MIN(t.orden) ASC, t.nombre ASC"
+        );
+        $types = $fetchDistinct(
+            "SELECT DISTINCT tc.nombre
+             FROM cancion c
+             INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+             WHERE {$baseWhere}
+             ORDER BY tc.nombre ASC"
+        );
+        $languages = $fetchDistinct(
+            "SELECT DISTINCT COALESCE(idm.nombre, 'Español') AS lang
+             FROM cancion c
+             LEFT JOIN idioma idm ON idm.id = c.id_idioma AND idm.vigencia = 1
+             WHERE {$baseWhere}
+             ORDER BY lang ASC"
+        );
+        $authors = $fetchDistinct(
+            "SELECT DISTINCT a.nombre
+             FROM cancion c
+             INNER JOIN autor_cancion ac ON ac.id_cancion = c.id AND ac.vigencia = 1
+             INNER JOIN autor a ON a.id = ac.id_autor AND a.vigencia = 1
+             WHERE {$baseWhere}
+             ORDER BY a.nombre ASC"
+        );
+        $topics = $fetchDistinct(
+            "SELECT DISTINCT tg.nombre
+             FROM cancion c
+             INNER JOIN cancion_tag ct ON ct.id_cancion = c.id AND ct.vigencia = 1 AND ct.activo = 1
+             INNER JOIN tag tg ON tg.id = ct.id_tag AND tg.vigencia = 1 AND tg.activo = 1
+             WHERE {$baseWhere}
+             ORDER BY tg.nombre ASC"
+        );
+
+        return [
+            'letter_counts'   => $letterCounts,
+            'favorites_count' => $favoritesCount,
+            'notes_count'     => $notesCount,
+            'options'         => [
+                'tone'     => $tones,
+                'type'     => $types,
+                'language' => $languages,
+                'author'   => $authors,
+                'topic'    => $topics,
+            ],
+        ];
+    }
+
+    /**
+     * Obtiene metadatos livianos de canciones específicas por ID (para hidratar el Centro de exportación
+     * cuando hay canciones seleccionadas que pertenecen a otras páginas).
+     *
+     * @param int[] $songIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function findByIdsForSetlist(
+        array $songIds,
+        ?int $viewerUserId = null,
+        bool $isAdmin = false,
+        ?int $churchId = null,
+        ?int $personalOwnerId = null
+    ): array {
+        $safeIds = array_values(array_unique(array_filter(
+            array_map('intval', $songIds),
+            static fn(int $id): bool => $id > 0
+        )));
+        if (empty($safeIds)) {
+            return [];
+        }
+        $safeIds = array_slice($safeIds, 0, 200);
+
+        $params    = [];
+        $baseWhere = $this->buildBaseScopeWhere('active', $viewerUserId, $isAdmin, $churchId, $personalOwnerId, $params);
+        if ($baseWhere === null) {
+            return [];
+        }
+
+        $inList = implode(',', $safeIds);
+        $sql    = "SELECT
+                       c.id,
+                       c.codigo,
+                       c.titulo,
+                       t.nombre AS tono,
+                       tc.nombre AS tipo_nombre,
+                       c.pagina,
+                       c.numero
+                   FROM cancion c
+                   INNER JOIN tipo_cancion tc ON tc.id = c.id_tipo_cancion
+                   LEFT JOIN tono t ON t.id = c.id_tono AND t.vigencia = 1
+                   WHERE {$baseWhere}
+                     AND c.id IN ({$inList})";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
 }

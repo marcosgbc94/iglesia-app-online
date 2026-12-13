@@ -104,6 +104,7 @@ ob_start();
                         'BIBLIA_FONT_SIZE'            => 'Tamaño de fuente',
                         'BIBLIA_MAX_LECTURAS'         => 'Máximo de lecturas simultáneas',
                         'REGISTRO_PUBLICO_ACTIVO'     => 'Mostrar formulario de registro público',
+                        'TRASPASO_CANCIONES_ACTIVO'   => 'Traspaso de canciones entre espacios',
                         'IGLESIA_MAX_ADMINISTRADORES' => 'Máximo de Administradores por iglesia',
                         'IGLESIA_MAX_EDITORES'        => 'Máximo de Editores por iglesia',
                         'IGLESIA_MAX_VISITANTES'      => 'Máximo de Visualizadores / Visitantes por iglesia',
@@ -120,7 +121,7 @@ ob_start();
                         'himnario'  => ['label' => 'Himnario y formato', 'icon' => 'bi-music-note-list', 'items' => []],
                         'biblia'    => ['label' => 'Biblia', 'icon' => 'bi-book', 'items' => []],
                         'licencias' => ['label' => 'Licencias y derechos de autor', 'icon' => 'bi-shield-check', 'items' => []],
-                        'accesos'   => ['label' => 'Registro y límites de usuarios (Solo Super Admin)', 'icon' => 'bi-people', 'items' => []],
+                        'accesos'   => ['label' => 'Accesos, traspaso y límites (Solo Super Admin)', 'icon' => 'bi-people', 'items' => []],
                         'archivos'  => ['label' => 'Archivos y cuotas (Solo Super Admin)', 'icon' => 'bi-hdd', 'items' => []],
                         'otros'     => ['label' => 'General', 'icon' => 'bi-gear', 'items' => []],
                     ];
@@ -128,7 +129,7 @@ ob_start();
                     foreach ($visibleParameters as $paramItem) {
                         $k = (string) ($paramItem['clave'] ?? '');
                         $paramValuesByKey[$k] = (string) ($paramItem['valor'] ?? '');
-                        if (in_array($k, ['REGISTRO_PUBLICO_ACTIVO', 'IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES'], true)) {
+                        if (in_array($k, ['REGISTRO_PUBLICO_ACTIVO', 'TRASPASO_CANCIONES_ACTIVO', 'IGLESIA_MAX_ADMINISTRADORES', 'IGLESIA_MAX_EDITORES', 'IGLESIA_MAX_VISITANTES'], true)) {
                             $paramGroups['accesos']['items'][] = $paramItem;
                         } elseif (in_array($k, \App\Repositories\ParameterRepository::SUPER_ADMIN_ONLY_KEYS, true)) {
                             $paramGroups['archivos']['items'][] = $paramItem;
@@ -208,7 +209,7 @@ ob_start();
                                     };
                                     $isNumeric       = $numericMeta !== null;
                                     $isScreensaver   = $clave === 'PROYECTOR_SALVAPANTALLAS';
-                                    $isBooleanToggle = in_array($clave, ['AUDIO_SISTEMA_ACTIVO', 'PROYECTOR_MOSTRAR_CREDITOS', 'REGISTRO_PUBLICO_ACTIVO'], true);
+                                    $isBooleanToggle = in_array($clave, ['AUDIO_SISTEMA_ACTIVO', 'PROYECTOR_MOSTRAR_CREDITOS', 'REGISTRO_PUBLICO_ACTIVO', 'TRASPASO_CANCIONES_ACTIVO'], true);
                                     $isOptionalCcli  = $clave === 'CCLI_NUMERO';
                                     $unitSuffix      = $numericMeta['unit'] ?? '';
                                     ?>

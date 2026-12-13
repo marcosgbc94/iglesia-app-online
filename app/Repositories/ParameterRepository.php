@@ -24,6 +24,7 @@ final class ParameterRepository
         'CCLI_NUMERO'                => ['', 'Número de licencia CCLI de la iglesia (opcional; se muestra en los créditos de proyección y reportes)'],
         'PROYECTOR_MOSTRAR_CREDITOS'  => ['1', 'Mostrar créditos de autor, copyright y licencia CCLI en la proyección (1 = activado, 0 = desactivado)'],
         'REGISTRO_PUBLICO_ACTIVO'     => ['1', 'Mostrar el formulario de registro público para nuevas iglesias y espacios personales (1 = activado, 0 = desactivado)'],
+        'TRASPASO_CANCIONES_ACTIVO'   => ['1', 'Activar o desactivar el traspaso (copia) de canciones entre espacios (1 = activado, 0 = desactivado)'],
         'IGLESIA_MAX_ADMINISTRADORES' => ['2', 'Máximo de usuarios activos con rol Administrador por iglesia (0 = sin límite)'],
         'IGLESIA_MAX_EDITORES'        => ['3', 'Máximo de usuarios activos con rol Editor por iglesia (0 = sin límite)'],
         'IGLESIA_MAX_VISITANTES'      => ['20', 'Máximo de usuarios activos con rol Visualizador / Visitante por iglesia (0 = sin límite)'],
@@ -43,6 +44,7 @@ final class ParameterRepository
 
     public const SUPER_ADMIN_ONLY_KEYS = [
         'REGISTRO_PUBLICO_ACTIVO',
+        'TRASPASO_CANCIONES_ACTIVO',
         'IGLESIA_MAX_ADMINISTRADORES',
         'IGLESIA_MAX_EDITORES',
         'IGLESIA_MAX_VISITANTES',

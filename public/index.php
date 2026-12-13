@@ -160,6 +160,13 @@ $router->post('/users/update/{id}', 'UserController@update');
 $router->post('/users/reset-password/{id}', 'UserController@resetPassword');
 
 $router->get('/songs', 'SongController@index');
+$router->get('/songs/api/list', 'SongController@listJson');
+$router->get('/songs/api/setlists', 'SetlistController@index');
+$router->get('/songs/api/setlists/{id}', 'SetlistController@show');
+$router->post('/songs/api/setlists/save', 'SetlistController@save');
+$router->post('/songs/api/setlists/delete/{id}', 'SetlistController@delete');
+$router->post('/songs/api/setlists/share/{id}', 'SetlistController@toggleShare');
+$router->get('/lista/{token}', 'SetlistController@publicShow');
 $router->get('/songs/search-lyrics', 'SongController@searchLyrics');
 $router->get('/songs/content/{id}', 'SongController@contentJson');
 $router->get('/songs/preview/{id}', 'SongController@previewJson');
@@ -178,6 +185,12 @@ $router->get('/songs/export-js/{id}', 'SongController@exportJs');
 $router->get('/songs/export-pdf/{id}', 'SongController@exportPdf');
 $router->get('/songs/print/{id}', 'SongController@printSong');
 $router->get('/proyector', 'SongController@projectorScreen');
+$router->get('/retorno', 'SongController@stageScreen');
+$router->get('/control', 'RemoteController@index');
+$router->get('/control/api/songs', 'RemoteController@searchSongs');
+$router->post('/control/api/host-sync', 'RemoteController@hostSync');
+$router->get('/control/api/state', 'RemoteController@state');
+$router->post('/control/api/command', 'RemoteController@command');
 
 $router->get('/authors', 'AuthorController@index');
 $router->post('/authors/store', 'AuthorController@store');
