@@ -669,15 +669,13 @@ if ($simpleAuthors !== '') {
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <select id="fontFamilySelect" class="form-select form-select-sm flex-grow-1" style="min-width: 135px;" title="Elegir fuente de letra del visor" aria-label="Fuente de letra">
                                     <option value="system">Sistema</option>
-                                    <option value="arial">Arial</option>
-                                    <option value="verdana">Verdana</option>
-                                    <option value="trebuchet">Trebuchet MS</option>
-                                    <option value="elegante">Elegante moderna</option>
-                                    <option value="palatino">Palatino</option>
-                                    <option value="georgia">Georgia (Serif)</option>
-                                    <option value="times">Times New Roman</option>
-                                    <option value="manuscrita">Manuscrita</option>
-                                    <option value="monospace">Monoespaciada</option>
+                                    <option value="montserrat">Montserrat</option>
+                                    <option value="jakarta">Plus Jakarta Sans</option>
+                                    <option value="lato">Lato</option>
+                                    <option value="lora">Lora (Serif)</option>
+                                    <option value="outfit">Outfit</option>
+                                    <option value="dancing">Dancing Script</option>
+                                    <option value="changa">Changa One</option>
                                 </select>
                                 <div class="form-check form-switch mb-0 flex-shrink-0">
                                     <input class="form-check-input" type="checkbox" role="switch" id="textBoldSwitch" checked>
@@ -1229,15 +1227,13 @@ $modifierLabel = $modifierName !== ''
 
     const FONT_FAMILIES = {
         system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-        arial:      'Arial, "Helvetica Neue", Helvetica, sans-serif',
-        verdana:    'Verdana, Geneva, Tahoma, sans-serif',
-        trebuchet:  '"Trebuchet MS", "Segoe UI", sans-serif',
-        elegante:   'Optima, Candara, "Segoe UI", sans-serif',
-        palatino:   '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
-        georgia:    'Georgia, Cambria, "Times New Roman", Times, serif',
-        times:      '"Times New Roman", Times, Georgia, serif',
-        manuscrita: '"Segoe Script", "Apple Chancery", "Brush Script MT", cursive',
-        monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
+        montserrat: '"Montserrat", "Segoe UI", Arial, sans-serif',
+        jakarta:    '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif',
+        lato:       '"Lato", "Segoe UI", Arial, sans-serif',
+        lora:       '"Lora", Georgia, serif',
+        outfit:     '"Outfit", "Segoe UI", Arial, sans-serif',
+        dancing:    '"Dancing Script", Georgia, cursive',
+        changa:     '"Changa One", "Segoe UI", Arial, sans-serif',
     };
 
     function isValidHexColor(val) {
@@ -2167,6 +2163,10 @@ $modifierLabel = $modifierName !== ''
         ro.observe(stageContainer);
     } else {
         window.addEventListener('resize', fitLyricsToStage);
+    }
+    if (document.fonts) {
+        document.fonts.ready.then(() => requestAnimationFrame(fitLyricsToStage));
+        document.fonts.addEventListener?.('loadingdone', () => requestAnimationFrame(fitLyricsToStage));
     }
 
     async function copyToClipboard(text) {

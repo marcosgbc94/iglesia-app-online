@@ -319,15 +319,13 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     const FONT_FAMILIES = {
         system:     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-        arial:      'Arial, "Helvetica Neue", Helvetica, sans-serif',
-        verdana:    'Verdana, Geneva, Tahoma, sans-serif',
-        trebuchet:  '"Trebuchet MS", "Segoe UI", sans-serif',
-        elegante:   'Optima, Candara, "Segoe UI", sans-serif',
-        palatino:   '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
-        georgia:    'Georgia, Cambria, "Times New Roman", Times, serif',
-        times:      '"Times New Roman", Times, Georgia, serif',
-        manuscrita: '"Segoe Script", "Apple Chancery", "Brush Script MT", cursive',
-        monospace:  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
+        montserrat: '"Montserrat", "Segoe UI", Arial, sans-serif',
+        jakarta:    '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif',
+        lato:       '"Lato", "Segoe UI", Arial, sans-serif',
+        lora:       '"Lora", Georgia, serif',
+        outfit:     '"Outfit", "Segoe UI", Arial, sans-serif',
+        dancing:    '"Dancing Script", Georgia, cursive',
+        changa:     '"Changa One", "Segoe UI", Arial, sans-serif',
     };
 
     const stage               = document.getElementById('externalStage');
@@ -1356,6 +1354,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         ro.observe(stage);
     } else {
         window.addEventListener('resize', scheduleFitLyrics);
+    }
+    if (document.fonts) {
+        document.fonts.ready.then(() => { fitSizeCache.clear(); scheduleFitLyrics(); });
+        document.fonts.addEventListener?.('loadingdone', () => { fitSizeCache.clear(); scheduleFitLyrics(); });
     }
 
     applyColors();

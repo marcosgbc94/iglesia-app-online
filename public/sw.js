@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'hm-static-v7';
+const STATIC_CACHE = 'hm-static-v10';
 const BIBLE_CACHE  = 'hm-bible-v1';
 
 const PRECACHE_URLS = [
@@ -8,6 +8,19 @@ const PRECACHE_URLS = [
     '/assets/img/pwa-icon.svg',
     '/hymnal-32.png',
     '/bible-32.png',
+    '/assets/fonts/montserrat-400.woff2',
+    '/assets/fonts/montserrat-700.woff2',
+    '/assets/fonts/plus-jakarta-sans-400.woff2',
+    '/assets/fonts/plus-jakarta-sans-700.woff2',
+    '/assets/fonts/lato-400.woff2',
+    '/assets/fonts/lato-700.woff2',
+    '/assets/fonts/lora-400.woff2',
+    '/assets/fonts/lora-700.woff2',
+    '/assets/fonts/outfit-400.woff2',
+    '/assets/fonts/outfit-700.woff2',
+    '/assets/fonts/dancing-script-400.woff2',
+    '/assets/fonts/dancing-script-700.woff2',
+    '/assets/fonts/changa-one-400.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -40,6 +53,7 @@ self.addEventListener('fetch', (event) => {
     if (
         url.pathname.startsWith('/assets/css/') ||
         url.pathname.startsWith('/assets/js/') ||
+        url.pathname.startsWith('/assets/fonts/') ||
         url.pathname.startsWith('/assets/img/icon-') ||
         url.pathname === '/assets/img/pwa-icon.svg' ||
         url.pathname === '/hymnal-32.png' ||
