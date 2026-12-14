@@ -80,7 +80,8 @@ self.addEventListener('fetch', (event) => {
             caches.open(BIBLE_CACHE).then(async (cache) => {
                 try {
                     const res = await fetch(req);
-                    if (res && res.ok) {
+                    const cc  = (res.headers.get('Cache-Control') || '').toLowerCase();
+                    if (res && res.ok && !cc.includes('no-store')) {
                         cache.put(req, res.clone());
                     }
                     return res;

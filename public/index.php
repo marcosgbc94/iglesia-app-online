@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 date_default_timezone_set('America/Santiago');
 
+if (!defined('BASE_PATH')) {
+    define('BASE_PATH', dirname(__DIR__));
+}
+
 // Leer entorno desde config/database.php sin exponer errores en producción
 $appEnv = 'production';
-$dbConfigFile = dirname(__DIR__) . '/config/database.php';
+$dbConfigFile = BASE_PATH . '/config/database.php';
 if (is_file($dbConfigFile)) {
     $loadedConfig = require $dbConfigFile;
     if (is_array($loadedConfig) && !empty($loadedConfig['APP_ENV'])) {
@@ -115,6 +119,24 @@ if ($isApiV1Route) {
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout && !$isApiV1Route) {
+    // Detectar archivos/peticiones que exceden post_max_size (PHP vacía $_POST y $_FILES)
+    $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    $postMaxRaw    = (string) (ini_get('post_max_size') ?: '');
+    $postMaxBytes  = \App\Services\HostingStatusService::parseIniBytes($postMaxRaw);
+    if ($contentLength > 0 && empty($_POST) && empty($_FILES) && $postMaxBytes > 0 && $contentLength > $postMaxBytes) {
+        Logger::warning('Petición POST excede post_max_size del servidor', [
+            'uri'            => $uri,
+            'content_length' => $contentLength,
+            'post_max_size'  => $postMaxRaw,
+            'ip'             => \App\Core\Request::clientIp(),
+        ]);
+
+        http_response_code(413);
+        $message = 'El archivo enviado supera el límite del servidor (post_max_size = ' . $postMaxRaw . '). Reduce el tamaño o aumenta el límite en PHP.';
+        require BASE_PATH . '/app/Views/errors/403.php';
+        exit;
+    }
+
     $submittedToken = $_POST['_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
 
     if (!Csrf::verify(is_string($submittedToken) ? $submittedToken : null)) {
@@ -127,7 +149,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$isLogout && !$isApiV1R
 
         http_response_code(403);
         $message = 'Token de seguridad inválido o expirado. Recarga la página e intenta nuevamente.';
-        require dirname(__DIR__) . '/app/Views/errors/403.php';
+        require BASE_PATH . '/app/Views/errors/403.php';
         exit;
     }
 }

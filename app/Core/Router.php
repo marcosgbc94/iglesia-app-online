@@ -102,19 +102,31 @@ final class Router
         }
 
         $view404 = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Views/errors/404.php';
-        if (file_exists($view404)) {
+        if (is_file($view404)) {
             require $view404;
             return;
         }
 
-        http_response_code(404);
-        require dirname(__DIR__) . '/Views/errors/404.php';
-        exit;
+        echo '404 - Página no encontrada.';
     }
 
     private function handleServerError(): void
     {
         http_response_code(500);
+
+        $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        if (str_contains($reqPath, '/api/')) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'error' => 'Error interno del servidor.'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+
+        $view500 = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Views/errors/500.php';
+        if (is_file($view500)) {
+            require $view500;
+            return;
+        }
+
         echo '500 - Error interno del servidor. Revisa el registro de actividad.';
     }
 }

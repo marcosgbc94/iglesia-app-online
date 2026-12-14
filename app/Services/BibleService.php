@@ -469,7 +469,15 @@ final class BibleService
     {
         $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($error !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Debes seleccionar un archivo JSON válido para la Biblia.');
+            $uploadMax = (string) (ini_get('upload_max_filesize') ?: 'el límite PHP');
+            $msg = match ($error) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => "El archivo JSON supera el límite de subida del servidor (upload_max_filesize = {$uploadMax}).",
+                UPLOAD_ERR_PARTIAL                        => 'El archivo JSON se subió de forma incompleta. Intenta nuevamente.',
+                UPLOAD_ERR_NO_FILE                        => 'Debes seleccionar un archivo JSON válido para la Biblia.',
+                UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_EXTENSION => 'El servidor no pudo guardar temporalmente el archivo JSON subido.',
+                default                                   => 'Error al subir el archivo JSON de la Biblia (código ' . $error . ').',
+            };
+            throw new RuntimeException($msg);
         }
 
         $origName = (string) ($file['name'] ?? '');

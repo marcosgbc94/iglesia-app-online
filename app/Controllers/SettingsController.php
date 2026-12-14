@@ -838,6 +838,11 @@ final class SettingsController extends Controller
                 (int) $created['books_count']
             );
         } catch (RuntimeException $e) {
+            Logger::warning('No se pudo agregar Biblia', [
+                'admin_id' => Auth::id(),
+                'codigo'   => $code,
+                'error'    => $e->getMessage(),
+            ]);
             $_SESSION['flash_error'] = $e->getMessage();
         }
 
@@ -869,6 +874,12 @@ final class SettingsController extends Controller
                 strtoupper($updated['codigo'])
             );
         } catch (RuntimeException $e) {
+            Logger::warning('No se pudo actualizar Biblia', [
+                'admin_id' => Auth::id(),
+                'bible_id' => $bibleId,
+                'codigo'   => $code,
+                'error'    => $e->getMessage(),
+            ]);
             $_SESSION['flash_error'] = $e->getMessage();
         }
 
