@@ -12,7 +12,8 @@
 !/public/assets/uploads/fondos/.gitkeep
 !/public/assets/uploads/salvapantallas/.gitkeep
 
-# Logs diarios, caché y temporales
+# Logs diarios, caché, biblias y temporales
+/storage/bibles/*.json
 /storage/logs/*
 !/storage/logs/.gitkeep
 /storage/cache/*

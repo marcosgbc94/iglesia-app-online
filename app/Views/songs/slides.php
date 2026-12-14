@@ -473,6 +473,7 @@ if ($simpleAuthors !== '') {
                 ?>
                 <div class="hm-simple-block"
                      data-stage-idx="<?= (int) $stageSlideIdx ?>"
+                     data-lyric-idx="<?= (int) $slIdx ?>"
                      data-has-chords="<?= !empty($sl['tiene_acordes']) ? '1' : '0' ?>"
                      data-raw-chords="<?= htmlspecialchars((string) ($sl['texto_acordes'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                      data-clean-text="<?= htmlspecialchars($slText, ENT_QUOTES, 'UTF-8') ?>">
@@ -720,16 +721,30 @@ if ($simpleAuthors !== '') {
                         </div>
                     </div>
 
-                    <!-- Pie del panel: Autoavance y Restablecer -->
+                    <!-- Pie del panel: Autoavance, Desborde, Ajuste de línea y Restablecer -->
                     <div class="hm-viewer-ctrl-footer">
-                        <div class="d-flex align-items-center gap-2" title="Segundos por diapositiva cuando no tiene tiempo propio">
-                            <label for="defaultSlideSecondsInput" class="small fw-semibold text-muted mb-0 text-nowrap">
-                                <i class="bi bi-stopwatch me-1"></i>Autoavance
-                            </label>
-                            <div class="input-group input-group-sm" style="width: 92px;">
-                                <input type="number" id="defaultSlideSecondsInput" class="form-control form-control-sm text-center"
-                                       min="1" max="3600" step="1" value="8" aria-label="Segundos por defecto por diapositiva">
-                                <span class="input-group-text px-2">s</span>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-2" title="Segundos por diapositiva cuando no tiene tiempo propio">
+                                <label for="defaultSlideSecondsInput" class="small fw-semibold text-muted mb-0 text-nowrap">
+                                    <i class="bi bi-stopwatch me-1"></i>Autoavance
+                                </label>
+                                <div class="input-group input-group-sm" style="width: 92px;">
+                                    <input type="number" id="defaultSlideSecondsInput" class="form-control form-control-sm text-center"
+                                           min="1" max="3600" step="1" value="8" aria-label="Segundos por defecto por diapositiva">
+                                    <span class="input-group-text px-2">s</span>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2" title="Cómo mostrar estrofas largas que exceden la pantalla">
+                                <label for="hymnalOverflowModeSelect" class="small fw-semibold text-muted mb-0 text-nowrap">Estrofas largas</label>
+                                <select id="hymnalOverflowModeSelect" class="form-select form-select-sm" style="width: auto;" aria-label="Modo para estrofas largas">
+                                    <option value="ajustar">Autoajustar letra</option>
+                                    <option value="paginar">Dividir en diapositivas</option>
+                                    <option value="scroll">Scroll sincronizado</option>
+                                </select>
+                            </div>
+                            <div class="form-check form-switch mb-0" title="Si está activo, las líneas largas pasan a la siguiente fila entre palabras sin cortar letras">
+                                <input class="form-check-input" type="checkbox" role="switch" id="hymnalLineWrapSwitch" checked>
+                                <label class="form-check-label small fw-semibold text-muted text-nowrap" for="hymnalLineWrapSwitch">Ajuste de línea</label>
                             </div>
                         </div>
                         <button type="button" id="btnResetStyle" class="btn btn-outline-secondary btn-sm" title="Volver a los colores y tamaño configurados en la base de datos">
@@ -1168,11 +1183,13 @@ $modifierLabel = $modifierName !== ''
     let simpleShowChords     = true;
     let chordsSemitones      = 0;
     const STORAGE_KEY        = `himnario_projector_prefs_u${CURRENT_USER_ID}`;
+    const EXT_SONG_FONT_KEY  = `himnario_external_song_font_size_u${CURRENT_USER_ID}`;
     const CHANNEL_NAME       = 'himnario_proyector_sync';
     const LIVE_STATE_KEY     = 'himnario_projector_live_state';
     const EXT_VIDEO_STATE_KEY = 'himnario_projector_video_state';
     const SLIDES_LIST_KEY    = 'himnario_projector_slides_list';
     const PROJECTOR_OPEN_KEY = 'himnario_projector_open';
+    const SCROLL_CMD_KEY     = 'himnario_projector_scroll_cmd';
     let lastSavedListUid     = '';
     const PROJECTOR_URL  = <?= json_encode($baseUrl . '/proyector', $jsonFlags) ?>;
     const SLIDES_URL_BASE  = <?= json_encode($baseUrl . '/songs/slides/', $jsonFlags) ?>;
@@ -1192,9 +1209,9 @@ $modifierLabel = $modifierName !== ''
         : null;
     let externalWindow = null;
 
-    // Construir secuencia del proyector: las Notas muestran solo contenido (sin portada ni FIN)
-    const stageSlides = songMeta.es_nota
-        ? diapositivas.map(s => ({ ...s, kind: 'lyric' }))
+    // Construir secuencia base del proyector: las Notas muestran solo contenido (sin portada ni FIN)
+    const rawStageSlides = songMeta.es_nota
+        ? diapositivas.map((s, idx) => ({ ...s, kind: 'lyric', raw_lyric_idx: idx }))
         : [
             {
                 kind: 'intro',
@@ -1207,13 +1224,14 @@ $modifierLabel = $modifierName !== ''
                 pagina: songMeta.pagina,
                 es_mix: songMeta.es_mix,
             },
-            ...diapositivas.map(s => ({ ...s, kind: 'lyric' })),
+            ...diapositivas.map((s, idx) => ({ ...s, kind: 'lyric', raw_lyric_idx: idx })),
             {
                 kind: 'outro',
                 codigo: songMeta.codigo,
                 titulo: songMeta.titulo,
             },
         ];
+    let stageSlides = rawStageSlides.map(s => ({ ...s }));
 
     function loadPrefs() {
         try {
@@ -1261,7 +1279,9 @@ $modifierLabel = $modifierName !== ''
 
     function savePrefs() {
         try {
+            const existing = loadPrefs() || {};
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                ...existing,
                 bg_color: currentBgColor,
                 text_color: currentTextColor,
                 accent_color: currentAccentColor,
@@ -1275,6 +1295,8 @@ $modifierLabel = $modifierName !== ''
                 text_bold: currentTextBold,
                 default_slide_seconds: defaultSlideSeconds,
                 autoplay_loop: autoplayLoop,
+                hymnal_overflow_mode: currentOverflowMode,
+                hymnal_line_wrap: currentLineWrap,
             }));
         } catch {}
     }
@@ -1297,6 +1319,12 @@ $modifierLabel = $modifierName !== ''
     let currentTextStrokeColor = isValidHexColor(savedPrefs?.text_stroke_color) ? savedPrefs.text_stroke_color : '#000000';
     let currentTextStrokeWidth = normalizeStrokeWidth(savedPrefs?.text_stroke_width);
     let currentTextBold        = savedPrefs?.text_bold !== false;
+    let currentOverflowMode    = ['ajustar', 'paginar', 'scroll'].includes(savedPrefs?.hymnal_overflow_mode)
+        ? savedPrefs.hymnal_overflow_mode
+        : (['ajustar', 'paginar', 'scroll'].includes(defaultConfig.hymnal_overflow_mode) ? defaultConfig.hymnal_overflow_mode : 'ajustar');
+    let currentLineWrap        = typeof savedPrefs?.hymnal_line_wrap === 'boolean'
+        ? savedPrefs.hymnal_line_wrap
+        : (defaultConfig.hymnal_line_wrap !== false);
     let defaultSlideSeconds = (Number(savedPrefs?.default_slide_seconds) >= 1 && Number(savedPrefs?.default_slide_seconds) <= 3600)
         ? Math.round(Number(savedPrefs.default_slide_seconds))
         : 8;
@@ -1351,17 +1379,20 @@ $modifierLabel = $modifierName !== ''
     const btnCancelRecording        = document.getElementById('btnCancelRecording');
     const defaultSlideSecondsInput  = document.getElementById('defaultSlideSecondsInput');
 
-    const bgColorPicker     = document.getElementById('bgColorPicker');
-    const textColorPicker   = document.getElementById('textColorPicker');
-    const accentColorPicker = document.getElementById('accentColorPicker');
-    const fontFamilySelect  = document.getElementById('fontFamilySelect');
-    const fontSizeSelect    = document.getElementById('fontSizeSelect');
-    const textShadowSwitch      = document.getElementById('textShadowSwitch');
-    const textShadowColorPicker = document.getElementById('textShadowColorPicker');
-    const textStrokeSwitch      = document.getElementById('textStrokeSwitch');
-    const textStrokeColorPicker = document.getElementById('textStrokeColorPicker');
-    const textStrokeWidthSelect = document.getElementById('textStrokeWidthSelect');
-    const textBoldSwitch        = document.getElementById('textBoldSwitch');
+    const bgColorPicker            = document.getElementById('bgColorPicker');
+    const textColorPicker          = document.getElementById('textColorPicker');
+    const accentColorPicker        = document.getElementById('accentColorPicker');
+    const fontFamilySelect         = document.getElementById('fontFamilySelect');
+    const fontSizeSelect           = document.getElementById('fontSizeSelect');
+    const textShadowSwitch         = document.getElementById('textShadowSwitch');
+    const textShadowColorPicker    = document.getElementById('textShadowColorPicker');
+    const textStrokeSwitch         = document.getElementById('textStrokeSwitch');
+    const textStrokeColorPicker    = document.getElementById('textStrokeColorPicker');
+    const textStrokeWidthSelect    = document.getElementById('textStrokeWidthSelect');
+    const textBoldSwitch           = document.getElementById('textBoldSwitch');
+    const hymnalOverflowModeSelect = document.getElementById('hymnalOverflowModeSelect');
+    const hymnalLineWrapSwitch     = document.getElementById('hymnalLineWrapSwitch');
+    const sidebarCountEl           = document.getElementById('sidebarCount');
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -1449,9 +1480,13 @@ $modifierLabel = $modifierName !== ''
             if (isLive) thisSongIsLive = true;
         });
 
-        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-stage-idx]').forEach((el) => {
-            const idx = Number(el.dataset.stageIdx);
-            const isLive = liveUid !== '' && liveUid === getSlideUid(idx);
+        const liveStageIdx = liveUid.startsWith(`song:${SONG_ID}:`) ? Number(liveUid.split(':')[2]) : -1;
+        const liveLyricIdx = (liveStageIdx >= 0 && stageSlides[liveStageIdx]?.kind === 'lyric')
+            ? stageSlides[liveStageIdx].raw_lyric_idx
+            : -1;
+        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-lyric-idx]').forEach((el) => {
+            const lyricIdx = Number(el.dataset.lyricIdx);
+            const isLive = liveUid !== '' && liveLyricIdx === lyricIdx;
             el.classList.toggle('is-live', isLive);
         });
 
@@ -1513,6 +1548,8 @@ $modifierLabel = $modifierName !== ''
                 text_stroke_color: currentTextStrokeColor,
                 text_stroke_width: currentTextStrokeWidth,
                 text_bold: currentTextBold,
+                overflow_mode: currentOverflowMode,
+                line_wrap: currentLineWrap,
             },
         };
 
@@ -1543,6 +1580,7 @@ $modifierLabel = $modifierName !== ''
         stageContainer.classList.toggle('has-text-shadow', currentTextShadow);
         stageContainer.classList.toggle('has-text-stroke', currentTextStroke);
         stageContainer.classList.toggle('is-text-normal', !currentTextBold);
+        stageContainer.classList.toggle('is-no-wrap', !currentLineWrap);
         if (stageLyrics) stageLyrics.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         if (bgColorPicker) bgColorPicker.value = currentBgColor;
         if (textColorPicker) textColorPicker.value = currentTextColor;
@@ -1554,42 +1592,202 @@ $modifierLabel = $modifierName !== ''
         if (textStrokeColorPicker) textStrokeColorPicker.value = currentTextStrokeColor;
         if (textStrokeWidthSelect) textStrokeWidthSelect.value = String(currentTextStrokeWidth);
         if (textBoldSwitch) textBoldSwitch.checked = currentTextBold;
+        if (hymnalOverflowModeSelect) hymnalOverflowModeSelect.value = currentOverflowMode;
+        if (hymnalLineWrapSwitch) hymnalLineWrapSwitch.checked = currentLineWrap;
         if (shouldBroadcast) {
             broadcastLiveState();
         }
+    }
+
+    function getStageFontScale() {
+        const boxWidth = stageContainer?.clientWidth || 800;
+        return document.fullscreenElement
+            ? Math.max(0.95, Math.min(1.8, boxWidth / 920))
+            : Math.max(0.58, Math.min(1.25, boxWidth / 760));
+    }
+
+    let lyricMeasureEl = null;
+    function getLyricMeasureEl() {
+        if (!lyricMeasureEl) {
+            lyricMeasureEl = document.createElement('div');
+            lyricMeasureEl.className = 'stage-lyrics';
+            lyricMeasureEl.setAttribute('aria-hidden', 'true');
+            lyricMeasureEl.style.position = 'fixed';
+            lyricMeasureEl.style.left = '-99999px';
+            lyricMeasureEl.style.top = '0';
+            lyricMeasureEl.style.visibility = 'hidden';
+            lyricMeasureEl.style.pointerEvents = 'none';
+            lyricMeasureEl.style.zIndex = '-1';
+            lyricMeasureEl.style.margin = '0';
+            document.body.appendChild(lyricMeasureEl);
+        }
+        return lyricMeasureEl;
+    }
+
+    function paginateLyricText(item, targetFontSize, maxW, maxH) {
+        const rawText = String(item.texto || '').replace(/\r\n?/g, '\n');
+        if (!rawText.trim()) return [rawText];
+
+        const meas = getLyricMeasureEl();
+        meas.style.width = `${maxW}px`;
+        meas.style.maxWidth = `${maxW}px`;
+        meas.style.fontSize = `${targetFontSize}px`;
+        meas.style.lineHeight = '1.32';
+        meas.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
+        meas.style.fontWeight = currentTextBold ? '700' : '400';
+        meas.style.whiteSpace = currentLineWrap ? 'pre-wrap' : 'pre';
+        meas.style.wordBreak = 'normal';
+        meas.style.overflowWrap = currentLineWrap ? 'break-word' : 'normal';
+        meas.style.webkitTextStroke = currentTextStroke ? `${currentTextStrokeWidth}px ${currentTextStrokeColor}` : '';
+
+        const baseSec = (item.seccion || '').trim();
+        const headingSample = baseSec ? `<div class="stage-section-heading">${escapeHtml(baseSec)} (1/2)</div>` : '';
+
+        const fitsText = (txt) => {
+            meas.innerHTML = `${headingSample}<div>${formatLyricsHtml(txt)}</div>`;
+            return meas.scrollHeight <= maxH;
+        };
+
+        if (fitsText(rawText)) return [rawText];
+
+        const sourceLines = rawText.split('\n');
+        const expandedLines = [];
+        sourceLines.forEach((line) => {
+            if (!currentLineWrap || fitsText(line)) {
+                expandedLines.push(line);
+                return;
+            }
+            const words = line.split(/(\s+)/).filter(Boolean);
+            let current = '';
+            for (const token of words) {
+                const candidate = current + token;
+                if (current && !fitsText(candidate.trimEnd())) {
+                    expandedLines.push(current.trimEnd());
+                    current = token.trimStart();
+                } else {
+                    current = candidate;
+                }
+            }
+            if (current.trim() !== '') expandedLines.push(current.trimEnd());
+        });
+
+        const pages = [];
+        let acc = [];
+        for (const line of expandedLines) {
+            const candidate = acc.length ? acc.concat(line).join('\n') : line;
+            if (acc.length > 0 && !fitsText(candidate)) {
+                pages.push(acc.join('\n'));
+                acc = [line];
+            } else {
+                acc.push(line);
+            }
+        }
+        if (acc.length > 0) pages.push(acc.join('\n'));
+        return pages.length ? pages : [rawText];
+    }
+
+    let lastStageLayoutDim = '';
+    function rebuildStageSlides(preserveLogicalPos = true) {
+        const prevItem = preserveLogicalPos ? stageSlides[currentIndex] : null;
+        const prevKind = prevItem?.kind || null;
+        const prevRawLyricIdx = typeof prevItem?.raw_lyric_idx === 'number' ? prevItem.raw_lyric_idx : null;
+        const prevSubIdx = typeof prevItem?.sub_index === 'number' ? prevItem.sub_index : 0;
+
+        if (currentOverflowMode !== 'paginar') {
+            stageSlides = rawStageSlides.map(s => ({ ...s }));
+        } else {
+            let maxW = 760;
+            let maxH = 380;
+            if (stageViewport && stageViewport.clientHeight > 40 && stageViewport.clientWidth > 40) {
+                const cs   = getComputedStyle(stageViewport);
+                const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+                const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+                maxW = Math.max(120, stageViewport.clientWidth - padX - 4);
+                maxH = Math.max(80, Math.floor((stageViewport.clientHeight - padY - 4) * 0.94));
+            }
+            const targetSize = Math.max(18, Math.round(baseFontSize * getStageFontScale()));
+            const rebuilt = [];
+            rawStageSlides.forEach((item) => {
+                if (item.kind !== 'lyric') {
+                    rebuilt.push({ ...item });
+                    return;
+                }
+                const chunks = paginateLyricText(item, targetSize, maxW, maxH);
+                if (chunks.length <= 1) {
+                    rebuilt.push({ ...item });
+                } else {
+                    const baseSec = (item.seccion || '').trim();
+                    chunks.forEach((chunkText, subIdx) => {
+                        const label = `${subIdx + 1}/${chunks.length}`;
+                        rebuilt.push({
+                            ...item,
+                            texto: chunkText,
+                            seccion: baseSec ? `${baseSec} (${label})` : `(${label})`,
+                            sub_index: subIdx,
+                            sub_total: chunks.length,
+                            sub_page_label: label,
+                        });
+                    });
+                }
+            });
+            stageSlides = rebuilt;
+        }
+
+        if (sidebarCountEl) sidebarCountEl.textContent = String(stageSlides.length);
+        lastSavedListUid = '';
+
+        if (preserveLogicalPos && prevItem) {
+            if (prevKind === 'intro') {
+                currentIndex = 0;
+            } else if (prevKind === 'outro') {
+                currentIndex = Math.max(0, stageSlides.length - 1);
+            } else if (prevRawLyricIdx !== null) {
+                const matches = [];
+                stageSlides.forEach((s, i) => {
+                    if (s.kind === 'lyric' && s.raw_lyric_idx === prevRawLyricIdx) matches.push(i);
+                });
+                if (matches.length > 0) {
+                    currentIndex = matches[Math.min(prevSubIdx, matches.length - 1)];
+                }
+            }
+        }
+        currentIndex = Math.max(0, Math.min(currentIndex, Math.max(0, stageSlides.length - 1)));
+        renderThumbs();
     }
 
     function fitLyricsToStage() {
         if (!stageViewport || !stageLyrics) return;
         if (stageViewport.clientHeight <= 20 || stageViewport.clientWidth <= 20) return;
 
-        const boxWidth = stageContainer.clientWidth || 800;
-        const scale = document.fullscreenElement
-            ? Math.max(0.95, Math.min(1.8, boxWidth / 920))
-            : Math.max(0.58, Math.min(1.25, boxWidth / 760));
-
-        const maxSize   = Math.round(baseFontSize * scale);
+        const cs        = getComputedStyle(stageViewport);
+        const padX      = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        const padY      = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const maxSize   = Math.round(baseFontSize * getStageFontScale());
         const minSize   = 16;
-        const maxHeight = stageViewport.clientHeight - 4;
-        const maxWidth  = stageViewport.clientWidth - 4;
+        const maxHeight = Math.max(40, stageViewport.clientHeight - padY - 4);
+        const maxWidth  = Math.max(80, stageViewport.clientWidth - padX + 2);
 
-        // Búsqueda binaria rápida (máx. ~6 mediciones en vez de bucles largos que traban el navegador)
-        stageLyrics.style.fontSize = `${maxSize}px`;
-        if (stageLyrics.scrollHeight > maxHeight || stageLyrics.scrollWidth > maxWidth) {
-            let low = minSize;
-            let high = maxSize;
-            let best = minSize;
-            while (low <= high) {
-                const mid = (low + high) >> 1;
-                stageLyrics.style.fontSize = `${mid}px`;
-                if (stageLyrics.scrollHeight <= maxHeight && stageLyrics.scrollWidth <= maxWidth) {
-                    best = mid;
-                    low = mid + 1;
-                } else {
-                    high = mid - 1;
+        if (stageViewport.classList.contains('is-scrollable')) {
+            stageLyrics.style.fontSize = `${Math.max(20, maxSize)}px`;
+        } else {
+            // Búsqueda binaria rápida (máx. ~6 mediciones en vez de bucles largos que traban el navegador)
+            stageLyrics.style.fontSize = `${maxSize}px`;
+            if (stageLyrics.scrollHeight > maxHeight || stageLyrics.scrollWidth > maxWidth) {
+                let low = minSize;
+                let high = maxSize;
+                let best = minSize;
+                while (low <= high) {
+                    const mid = (low + high) >> 1;
+                    stageLyrics.style.fontSize = `${mid}px`;
+                    if (stageLyrics.scrollHeight <= maxHeight && stageLyrics.scrollWidth <= maxWidth) {
+                        best = mid;
+                        low = mid + 1;
+                    } else {
+                        high = mid - 1;
+                    }
                 }
+                stageLyrics.style.fontSize = `${best}px`;
             }
-            stageLyrics.style.fontSize = `${best}px`;
         }
 
         if (fontSizeSelect) {
@@ -1715,6 +1913,10 @@ $modifierLabel = $modifierName !== ''
             stageLyrics.innerHTML = `${headingHtml}<div>${formatLyricsHtml(item.texto)}</div>`;
         }
 
+        const isScrollableLyric = item.kind === 'lyric' && currentOverflowMode === 'scroll';
+        stageViewport?.classList.toggle('is-scrollable', isScrollableLyric);
+        if (stageViewport) stageViewport.scrollTop = 0;
+
         stageLyrics.classList.remove('hm-slide-fade');
         void stageLyrics.offsetWidth;
         stageLyrics.classList.add('hm-slide-fade');
@@ -1741,8 +1943,9 @@ $modifierLabel = $modifierName !== ''
             }
         });
 
-        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-stage-idx]').forEach((el) => {
-            el.classList.toggle('is-active', Number(el.dataset.stageIdx) === currentIndex);
+        const activeRawLyricIdx = item.kind === 'lyric' ? item.raw_lyric_idx : -1;
+        document.querySelectorAll('#simpleViewBody .hm-simple-block[data-lyric-idx]').forEach((el) => {
+            el.classList.toggle('is-active', Number(el.dataset.lyricIdx) === activeRawLyricIdx);
         });
 
         if (stageCopyrightFooter) {
@@ -1824,10 +2027,103 @@ $modifierLabel = $modifierName !== ''
         }
     }
 
+    function syncExternalSongFontSize(size = baseFontSize) {
+        const parsed = Math.max(24, Math.min(140, Number(size) || baseFontSize));
+        try { localStorage.setItem(EXT_SONG_FONT_KEY, String(parsed)); } catch {}
+        try { syncChannel?.postMessage({ type: 'EXTERNAL_FONT_SIZE', source: 'song', font_size: parsed, timestamp: Date.now() }); } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:external-font-size', { detail: { source: 'song', font_size: parsed } }));
+    }
+
+    function applyExternalSongFontSize(nextSize) {
+        const parsed = Number(nextSize || 0);
+        if (parsed < 24 || parsed > 140 || parsed === baseFontSize) return;
+        baseFontSize = parsed;
+        savePrefs();
+        if (fontSizeSelect) fontSizeSelect.value = String(baseFontSize);
+        if (currentOverflowMode === 'paginar') {
+            refreshPaginationAndStage();
+        } else {
+            fitLyricsToStage();
+        }
+    }
+
     function changeBaseFontSize(delta) {
         baseFontSize = Math.max(24, Math.min(140, baseFontSize + delta));
         savePrefs();
-        fitLyricsToStage();
+        syncExternalSongFontSize(baseFontSize);
+        if (currentOverflowMode === 'paginar') {
+            refreshPaginationAndStage();
+        } else {
+            fitLyricsToStage();
+        }
+    }
+
+    function isSongLiveOnExternal() {
+        if (!isExternalProjectorOpen()) return false;
+        try {
+            const saved = JSON.parse(localStorage.getItem(LIVE_STATE_KEY) || 'null');
+            return Boolean(saved && saved.type === 'SLIDE_STATE' && saved.slide && saved.source === 'song' && saved.uid_prefix === `song:${SONG_ID}`);
+        } catch {
+            return false;
+        }
+    }
+
+    function sendExternalScrollStep(direction) {
+        const cmd = {
+            type: 'SCROLL_STEP',
+            direction: direction > 0 ? 1 : -1,
+            cmd_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: Date.now(),
+        };
+        try { localStorage.setItem(SCROLL_CMD_KEY, JSON.stringify(cmd)); } catch {}
+        try { syncChannel?.postMessage(cmd); } catch {}
+        try {
+            if (externalWindow && !externalWindow.closed) {
+                if (typeof externalWindow.hmReceiveProjectorMessage === 'function') {
+                    externalWindow.hmReceiveProjectorMessage(cmd);
+                } else {
+                    externalWindow.postMessage(cmd, window.location.origin);
+                }
+            }
+        } catch {}
+    }
+
+    let suppressScrollSyncUntil = 0;
+    let lastLocalScrollCmdId = '';
+    let localScrollTargetTop = null;
+    let localScrollResetTimer = null;
+
+    function applyLocalScrollStep(direction, cmdId = '') {
+        if (cmdId && cmdId === lastLocalScrollCmdId) return;
+        if (cmdId) lastLocalScrollCmdId = cmdId;
+        if (!stageViewport || !stageViewport.classList.contains('is-scrollable')) return;
+        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
+        if (maxScroll <= 0) return;
+        const step = Math.max(48, Math.round(stageViewport.clientHeight * 0.28));
+        const base = (typeof localScrollTargetTop === 'number') ? localScrollTargetTop : stageViewport.scrollTop;
+        const target = Math.max(0, Math.min(maxScroll, base + Number(direction || 0) * step));
+        localScrollTargetTop = target;
+        suppressScrollSyncUntil = Date.now() + 650;
+        clearTimeout(localScrollResetTimer);
+        localScrollResetTimer = setTimeout(() => { localScrollTargetTop = null; }, 550);
+        stageViewport.scrollTo({ top: target, behavior: 'smooth' });
+    }
+
+    function broadcastScrollPosition() {
+        if (!stageViewport || !stageViewport.classList.contains('is-scrollable')) return;
+        if (Date.now() < suppressScrollSyncUntil) return;
+        const maxScroll = stageViewport.scrollHeight - stageViewport.clientHeight;
+        const ratio = maxScroll > 0 ? (stageViewport.scrollTop / maxScroll) : 0;
+        try { syncChannel?.postMessage({ type: 'SCROLL_SYNC', ratio, timestamp: Date.now() }); } catch {}
+    }
+
+    function scrollStageBy(direction) {
+        if (isSongLiveOnExternal()) {
+            sendExternalScrollStep(direction);
+            applyLocalScrollStep(direction);
+            return;
+        }
+        applyLocalScrollStep(direction);
     }
 
     function openExternalProjector() {
@@ -1876,12 +2172,17 @@ $modifierLabel = $modifierName !== ''
                 if (shouldAnswer) broadcastLiveState();
             } else if (event.data.type === 'SLIDE_STATE') {
                 handleIncomingLiveState(event.data);
+            } else if (event.data.type === 'SCROLL_STEP') {
+                applyLocalScrollStep(event.data.direction, event.data.cmd_id || '');
             } else if (event.data.type === 'CLEAR_SCREEN') {
                 if (isVideoProjected) stopProjectedVideo(false);
                 syncLiveHighlight(null);
             } else if (event.data.type === 'EXTERNAL_VIDEO_STATE' && isVideoProjected) {
                 isVideoPaused = Boolean(event.data.paused);
                 updateProjectedVideoUi();
+            } else if (event.data.type === 'EXTERNAL_FONT_SIZE' && (!event.data.source || event.data.source === 'song')) {
+                const parsed = Number(event.data.font_size || localStorage.getItem(EXT_SONG_FONT_KEY) || 0);
+                applyExternalSongFontSize(parsed);
             } else if (event.data.type === 'PROJECTOR_STATUS') {
                 if (event.data.open === false && isVideoProjected) {
                     stopProjectedVideo(false);
@@ -1895,6 +2196,16 @@ $modifierLabel = $modifierName !== ''
     }
 
     window.addEventListener('himnario:live-state', (e) => handleIncomingLiveState(e.detail));
+    window.addEventListener('himnario:external-font-size', (e) => {
+        if (!e.detail?.source || e.detail.source === 'song') {
+            applyExternalSongFontSize(Number(e.detail?.font_size || 0));
+        }
+    });
+    window.addEventListener('himnario:scroll-step', (e) => {
+        if (e.detail && e.detail.type === 'SCROLL_STEP') {
+            applyLocalScrollStep(e.detail.direction, e.detail.cmd_id || '');
+        }
+    });
     window.addEventListener('himnario:clear-screen', () => {
         if (isVideoProjected) stopProjectedVideo(false);
         syncLiveHighlight(null);
@@ -1909,6 +2220,19 @@ $modifierLabel = $modifierName !== ''
         } catch { syncLiveHighlight(null); }
     });
     window.addEventListener('storage', (event) => {
+        if (event.key === SCROLL_CMD_KEY && event.newValue) {
+            try {
+                const cmd = JSON.parse(event.newValue);
+                if (cmd && cmd.type === 'SCROLL_STEP') {
+                    applyLocalScrollStep(cmd.direction, cmd.cmd_id || '');
+                }
+            } catch {}
+            return;
+        }
+        if (event.key === EXT_SONG_FONT_KEY && event.newValue) {
+            applyExternalSongFontSize(Number(event.newValue || 0));
+            return;
+        }
         if (event.key === LIVE_STATE_KEY) {
             if (!event.newValue) {
                 syncLiveHighlight(null);
@@ -1940,8 +2264,15 @@ $modifierLabel = $modifierName !== ''
                 currentTextStrokeColor = isValidHexColor(updatedPrefs.text_stroke_color) ? updatedPrefs.text_stroke_color : '#000000';
                 currentTextStrokeWidth = normalizeStrokeWidth(updatedPrefs.text_stroke_width);
                 currentTextBold        = updatedPrefs.text_bold !== false;
+                if (['ajustar', 'paginar', 'scroll'].includes(updatedPrefs.hymnal_overflow_mode)) {
+                    currentOverflowMode = updatedPrefs.hymnal_overflow_mode;
+                }
+                if (typeof updatedPrefs.hymnal_line_wrap === 'boolean') {
+                    currentLineWrap = updatedPrefs.hymnal_line_wrap;
+                }
                 applyColors(false);
-                requestAnimationFrame(fitLyricsToStage);
+                rebuildStageSlides(true);
+                updateStage(false);
             }
         }
     });
@@ -1957,12 +2288,44 @@ $modifierLabel = $modifierName !== ''
         const targetTop = Math.max(0, activeEl.offsetTop - Math.round((thumbsList.clientHeight - activeEl.offsetHeight) / 2));
         thumbsList.scrollTo({ top: targetTop, behavior: 'smooth' });
     });
+    stageViewport?.addEventListener('scroll', broadcastScrollPosition);
+
+    function refreshPaginationAndStage() {
+        const shouldBroadcast = currentViewMode === 'presentation' || isExternalProjectorOpen();
+        rebuildStageSlides(true);
+        updateStage(shouldBroadcast);
+    }
+
     fontSizeSelect?.addEventListener('change', (e) => {
         const parsed = Number(e.target.value || 0);
         if (parsed >= 24 && parsed <= 140) {
             baseFontSize = parsed;
             savePrefs();
-            fitLyricsToStage();
+            syncExternalSongFontSize(baseFontSize);
+            if (currentOverflowMode === 'paginar') {
+                refreshPaginationAndStage();
+            } else {
+                fitLyricsToStage();
+            }
+        }
+    });
+
+    hymnalOverflowModeSelect?.addEventListener('change', (e) => {
+        const next = String(e.target.value || '').trim();
+        currentOverflowMode = ['ajustar', 'paginar', 'scroll'].includes(next) ? next : 'ajustar';
+        savePrefs();
+        applyColors(false);
+        refreshPaginationAndStage();
+    });
+
+    hymnalLineWrapSwitch?.addEventListener('change', () => {
+        currentLineWrap = Boolean(hymnalLineWrapSwitch.checked);
+        savePrefs();
+        applyColors(false);
+        if (currentOverflowMode === 'paginar') {
+            refreshPaginationAndStage();
+        } else {
+            updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
         }
     });
 
@@ -1988,8 +2351,13 @@ $modifierLabel = $modifierName !== ''
         const nextFont = e.target.value;
         currentFontFamily = FONT_FAMILIES[nextFont] ? nextFont : 'system';
         savePrefs();
-        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
-        requestAnimationFrame(fitLyricsToStage);
+        if (currentOverflowMode === 'paginar') {
+            applyColors(false);
+            refreshPaginationAndStage();
+        } else {
+            applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+            requestAnimationFrame(fitLyricsToStage);
+        }
     });
 
     textShadowSwitch?.addEventListener('change', () => {
@@ -2008,7 +2376,12 @@ $modifierLabel = $modifierName !== ''
     textStrokeSwitch?.addEventListener('change', () => {
         currentTextStroke = Boolean(textStrokeSwitch.checked);
         savePrefs();
-        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        if (currentOverflowMode === 'paginar') {
+            applyColors(false);
+            refreshPaginationAndStage();
+        } else {
+            applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        }
     });
 
     textStrokeColorPicker?.addEventListener('input', (e) => {
@@ -2022,17 +2395,30 @@ $modifierLabel = $modifierName !== ''
         currentTextStrokeWidth = normalizeStrokeWidth(e.target.value);
         if (!currentTextStroke) currentTextStroke = true;
         savePrefs();
-        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        if (currentOverflowMode === 'paginar') {
+            applyColors(false);
+            refreshPaginationAndStage();
+        } else {
+            applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        }
     });
 
     textBoldSwitch?.addEventListener('change', () => {
         currentTextBold = Boolean(textBoldSwitch.checked);
         savePrefs();
-        applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        if (currentOverflowMode === 'paginar') {
+            applyColors(false);
+            refreshPaginationAndStage();
+        } else {
+            applyColors(currentViewMode === 'presentation' || isExternalProjectorOpen());
+        }
     });
 
     document.getElementById('btnResetStyle')?.addEventListener('click', () => {
-        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(EXT_SONG_FONT_KEY);
+        } catch {}
         currentBgColor         = defaultConfig.bg_color || '#0f172a';
         currentTextColor       = defaultConfig.text_color || '#f8fafc';
         currentAccentColor     = isValidHexColor(defaultConfig.accent_color) ? defaultConfig.accent_color : defaultAccentForBg(currentBgColor);
@@ -2043,12 +2429,17 @@ $modifierLabel = $modifierName !== ''
         currentTextStrokeColor = '#000000';
         currentTextStrokeWidth = 2;
         currentTextBold        = true;
+        currentOverflowMode    = ['ajustar', 'paginar', 'scroll'].includes(defaultConfig.hymnal_overflow_mode) ? defaultConfig.hymnal_overflow_mode : 'ajustar';
+        currentLineWrap        = defaultConfig.hymnal_line_wrap !== false;
         baseFontSize        = Number(defaultConfig.font_size) || 68;
+        try { syncChannel?.postMessage({ type: 'EXTERNAL_FONT_SIZE', source: 'song', font_size: baseFontSize, timestamp: Date.now() }); } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:external-font-size', { detail: { source: 'song', font_size: baseFontSize } }));
         defaultSlideSeconds = 8;
         autoplayLoop        = false;
         syncAutoplayUi();
-        applyColors();
-        fitLyricsToStage();
+        applyColors(false);
+        rebuildStageSlides(true);
+        updateStage(currentViewMode === 'presentation' || isExternalProjectorOpen());
     });
 
     document.getElementById('btnFullscreen')?.addEventListener('click', () => {
@@ -2064,7 +2455,13 @@ $modifierLabel = $modifierName !== ''
         if (iconFullscreen) {
             iconFullscreen.className = isFs ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
         }
-        requestAnimationFrame(fitLyricsToStage);
+        requestAnimationFrame(() => {
+            if (currentOverflowMode === 'paginar') {
+                refreshPaginationAndStage();
+            } else {
+                fitLyricsToStage();
+            }
+        });
     });
 
     // Navegación por teclado configurable desde Controles por Teclado (sin interferir con atajos nativos de Windows/macOS)
@@ -2115,6 +2512,12 @@ $modifierLabel = $modifierName !== ''
         } else if (match('slides.restart')) {
             e.preventDefault();
             document.getElementById('btnRestart')?.click();
+        } else if ((match('slides.scroll_down') || (!shortcuts && e.key === 'ArrowDown')) && currentOverflowMode === 'scroll' && (isPresentation || isSongLiveOnExternal())) {
+            e.preventDefault();
+            scrollStageBy(1);
+        } else if ((match('slides.scroll_up') || (!shortcuts && e.key === 'ArrowUp')) && currentOverflowMode === 'scroll' && (isPresentation || isSongLiveOnExternal())) {
+            e.preventDefault();
+            scrollStageBy(-1);
         } else if (match('slides.loop') && isPresentation) {
             e.preventDefault();
             document.getElementById('btnAutoplayLoop')?.click();
@@ -2158,15 +2561,34 @@ $modifierLabel = $modifierName !== ''
         }
     }, { passive: true });
 
+    let resizePaginateTimer = null;
+    function handleStageResize() {
+        if (currentOverflowMode === 'paginar' && stageViewport) {
+            const dim = `${stageViewport.clientWidth}x${stageViewport.clientHeight}`;
+            if (dim !== lastStageLayoutDim && stageViewport.clientWidth > 40 && stageViewport.clientHeight > 40) {
+                lastStageLayoutDim = dim;
+                clearTimeout(resizePaginateTimer);
+                resizePaginateTimer = setTimeout(() => refreshPaginationAndStage(), 80);
+                return;
+            }
+        }
+        fitLyricsToStage();
+    }
     if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => fitLyricsToStage());
+        const ro = new ResizeObserver(handleStageResize);
         ro.observe(stageContainer);
     } else {
-        window.addEventListener('resize', fitLyricsToStage);
+        window.addEventListener('resize', handleStageResize);
     }
     if (document.fonts) {
-        document.fonts.ready.then(() => requestAnimationFrame(fitLyricsToStage));
-        document.fonts.addEventListener?.('loadingdone', () => requestAnimationFrame(fitLyricsToStage));
+        document.fonts.ready.then(() => requestAnimationFrame(() => {
+            if (currentOverflowMode === 'paginar') refreshPaginationAndStage();
+            else fitLyricsToStage();
+        }));
+        document.fonts.addEventListener?.('loadingdone', () => requestAnimationFrame(() => {
+            if (currentOverflowMode === 'paginar') refreshPaginationAndStage();
+            else fitLyricsToStage();
+        }));
     }
 
     async function copyToClipboard(text) {
@@ -2416,6 +2838,7 @@ $modifierLabel = $modifierName !== ''
     function getLyricIndexFromStageIndex(stageIdx) {
         const item = stageSlides[stageIdx];
         if (!item || item.kind !== 'lyric') return null;
+        if (typeof item.raw_lyric_idx === 'number') return item.raw_lyric_idx;
         return songMeta.es_nota ? stageIdx : (stageIdx - 1);
     }
 
@@ -2785,7 +3208,14 @@ $modifierLabel = $modifierName !== ''
         }
 
         if (!isSimple) {
-            requestAnimationFrame(fitLyricsToStage);
+            requestAnimationFrame(() => {
+                if (currentOverflowMode === 'paginar') {
+                    rebuildStageSlides(true);
+                    updateStage(false);
+                } else {
+                    fitLyricsToStage();
+                }
+            });
         }
     }
 
@@ -2793,10 +3223,10 @@ $modifierLabel = $modifierName !== ''
         const copyBtn = e.target.closest('.hm-simple-copy-btn');
         if (copyBtn) {
             e.stopPropagation();
-            const block = copyBtn.closest('.hm-simple-block[data-stage-idx]');
+            const block = copyBtn.closest('.hm-simple-block[data-lyric-idx]');
             if (!block) return;
-            const idx  = Number(block.dataset.stageIdx);
-            const item = stageSlides[idx];
+            const lyricIdx = Number(block.dataset.lyricIdx);
+            const item = diapositivas[lyricIdx];
             if (!item) return;
             const section = (item.seccion || '').trim();
             const body    = (item.texto || '').trim();
@@ -2813,11 +3243,12 @@ $modifierLabel = $modifierName !== ''
             return;
         }
 
-        const block = e.target.closest('.hm-simple-block[data-stage-idx]');
+        const block = e.target.closest('.hm-simple-block[data-lyric-idx]');
         if (!block) return;
-        const idx = Number(block.dataset.stageIdx);
-        if (!Number.isInteger(idx) || idx < 0 || idx >= stageSlides.length) return;
-        currentIndex = idx;
+        const lyricIdx = Number(block.dataset.lyricIdx);
+        const targetStageIdx = stageSlides.findIndex(s => s.kind === 'lyric' && s.raw_lyric_idx === lyricIdx);
+        if (targetStageIdx < 0) return;
+        currentIndex = targetStageIdx;
         updateStage(isExternalProjectorOpen());
     });
 
@@ -3639,8 +4070,8 @@ $modifierLabel = $modifierName !== ''
     applySimpleFontSize();
     syncAutoplayUi();
     applyColors(false);
-    renderThumbs();
     setViewMode(currentViewMode);
+    rebuildStageSlides(false);
     const remoteAutoProject = new URLSearchParams(window.location.search).get('remote_project') === '1';
     updateStage(currentViewMode === 'presentation' || remoteAutoProject);
 })();

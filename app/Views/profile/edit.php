@@ -502,7 +502,7 @@ if (empty($myProfiles)) {
             if (IS_SUPER_ADMIN && item.scope_label) {
                 scopeBadge = item.is_global
                     ? `<span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-globe2 me-1"></i>${escapeHtml(item.scope_label)}</span>`
-                    : `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                    : `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-buildings me-1"></i>${escapeHtml(item.scope_label)}</span>`;
             }
 
             row.innerHTML = `

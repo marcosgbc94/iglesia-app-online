@@ -39,10 +39,133 @@ ob_start();
     </div>
 <?php endif; ?>
 
-<div class="row g-4">
-    <!-- Columna izquierda: Parámetros del sistema -->
-    <div class="<?= !empty($isSuperAdmin) ? 'col-lg-7' : 'col-12' ?>">
-        <div class="card h-100">
+<?php
+$hasAudioTab = (!isset($audioSystemEnabled) || !empty($audioSystemEnabled)) || !empty($isSuperAdmin);
+$settingsTabs = [
+    [
+        'id'    => 'parametros',
+        'label' => 'Parámetros',
+        'icon'  => 'bi-sliders',
+        'count' => count($visibleParameters),
+    ],
+];
+if (!empty($isSuperAdmin)) {
+    $settingsTabs[] = [
+        'id'    => 'medios',
+        'label' => 'Fondos y Respaldo',
+        'icon'  => 'bi-film',
+        'count' => null,
+    ];
+}
+if (!empty($isSuperAdmin) && is_array($hostingStatus ?? null)) {
+    $settingsTabs[] = [
+        'id'    => 'hosting',
+        'label' => 'Hosting',
+        'icon'  => 'bi-hdd-stack',
+        'count' => null,
+    ];
+}
+if (!empty($isSuperAdmin) && !empty($keyboardShortcutGroups)) {
+    $settingsTabs[] = [
+        'id'    => 'teclado',
+        'label' => 'Teclado',
+        'icon'  => 'bi-keyboard',
+        'count' => null,
+    ];
+}
+if (!empty($isSuperAdmin)) {
+    $settingsTabs[] = [
+        'id'    => 'biblias',
+        'label' => 'Biblias',
+        'icon'  => 'bi-book',
+        'count' => is_array($adminBibles ?? null) ? count($adminBibles) : 0,
+    ];
+}
+$settingsTabs[] = [
+    'id'    => 'iglesias',
+    'label' => !empty($isSuperAdmin) ? 'Iglesias' : 'Iglesia',
+    'icon'  => 'bi-buildings',
+    'count' => !empty($isSuperAdmin) ? count($churches ?? []) : null,
+];
+if ($hasAudioTab) {
+    $settingsTabs[] = [
+        'id'    => 'audios',
+        'label' => 'Audios',
+        'icon'  => 'bi-volume-up',
+        'count' => is_array($audioSongs ?? null) ? count($audioSongs) : 0,
+    ];
+}
+$settingsTabs[] = [
+    'id'    => 'usuarios',
+    'label' => 'Usuarios',
+    'icon'  => 'bi-people',
+    'count' => count($users ?? []),
+];
+?>
+
+<div class="hm-settings-tabs-wrap mb-3" id="hmSettingsTabsWrap">
+    <ul class="nav hm-settings-tabs" id="hmSettingsTabsNav" role="tablist">
+        <?php foreach ($settingsTabs as $tIdx => $tabItem): ?>
+            <li class="nav-item" role="presentation">
+                <button type="button"
+                        class="nav-link hm-settings-tab-btn<?= $tIdx === 0 ? ' active' : '' ?>"
+                        id="hmSettingsTabBtn_<?= htmlspecialchars($tabItem['id'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-settings-tab="<?= htmlspecialchars($tabItem['id'], ENT_QUOTES, 'UTF-8') ?>"
+                        role="tab"
+                        aria-controls="hmSettingsPane_<?= htmlspecialchars($tabItem['id'], ENT_QUOTES, 'UTF-8') ?>"
+                        aria-selected="<?= $tIdx === 0 ? 'true' : 'false' ?>">
+                    <i class="bi <?= htmlspecialchars($tabItem['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                    <span><?= htmlspecialchars($tabItem['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php if ($tabItem['count'] !== null): ?>
+                        <span class="badge hm-badge-count"><?= (int) $tabItem['count'] ?></span>
+                    <?php endif; ?>
+                </button>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+
+    <div class="dropdown hm-settings-tabs-dropdown" id="hmSettingsTabsDropdown">
+        <button type="button"
+                class="btn hm-settings-dropdown-toggle dropdown-toggle w-100 d-flex align-items-center justify-content-between"
+                id="hmSettingsDropdownBtn"
+                data-bs-toggle="dropdown"
+                aria-expanded="false">
+            <span class="d-inline-flex align-items-center gap-2 text-truncate" id="hmSettingsDropdownLabel">
+                <i class="bi <?= htmlspecialchars($settingsTabs[0]['icon'], ENT_QUOTES, 'UTF-8') ?> text-primary"></i>
+                <span class="fw-semibold"><?= htmlspecialchars($settingsTabs[0]['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                <?php if ($settingsTabs[0]['count'] !== null): ?>
+                    <span class="badge hm-badge-count"><?= (int) $settingsTabs[0]['count'] ?></span>
+                <?php endif; ?>
+            </span>
+        </button>
+        <ul class="dropdown-menu w-100 shadow-sm" aria-labelledby="hmSettingsDropdownBtn">
+            <?php foreach ($settingsTabs as $tIdx => $tabItem): ?>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center justify-content-between gap-2 hm-settings-dropdown-item<?= $tIdx === 0 ? ' active' : '' ?>"
+                            data-settings-tab="<?= htmlspecialchars($tabItem['id'], ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="d-inline-flex align-items-center gap-2 text-truncate">
+                            <i class="bi <?= htmlspecialchars($tabItem['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                            <span><?= htmlspecialchars($tabItem['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                        </span>
+                        <span class="d-inline-flex align-items-center gap-2">
+                            <?php if ($tabItem['count'] !== null): ?>
+                                <span class="badge hm-badge-count"><?= (int) $tabItem['count'] ?></span>
+                            <?php endif; ?>
+                            <i class="bi bi-check2 hm-settings-check<?= $tIdx === 0 ? '' : ' invisible' ?>"></i>
+                        </span>
+                    </button>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+</div>
+
+<div class="tab-content hm-settings-tab-content" id="hmSettingsTabContent">
+
+<!-- Tab: Parámetros del sistema -->
+<div class="tab-pane fade show active" id="hmSettingsPane_parametros" role="tabpanel" data-settings-pane="parametros">
+        <div class="card">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="d-inline-flex align-items-center gap-2">
                     <span><i class="bi bi-sliders me-2 text-primary"></i>Parámetros del Sistema</span>
@@ -100,8 +223,11 @@ ob_start();
                         'PROYECTOR_MOSTRAR_CREDITOS'  => 'Mostrar créditos y copyright en proyector',
                         'CCLI_NUMERO'                 => 'N.º de licencia CCLI de la iglesia',
                         'HIMNARIO_FONT_SIZE'          => 'Tamaño de fuente',
+                        'HIMNARIO_MODO_DESBORDE'      => 'Estrofas largas (desborde)',
+                        'HIMNARIO_AJUSTE_LINEA'       => 'Ajuste de línea por palabra',
                         'MAX_CARACTERES_LINEA'        => 'Máximo de caracteres por línea',
                         'BIBLIA_FONT_SIZE'            => 'Tamaño de fuente',
+                        'BIBLIA_MODO_DESBORDE'        => 'Versículos largos (desborde)',
                         'BIBLIA_MAX_LECTURAS'         => 'Máximo de lecturas simultáneas',
                         'REGISTRO_PUBLICO_ACTIVO'     => 'Mostrar formulario de registro público',
                         'TRASPASO_CANCIONES_ACTIVO'   => 'Traspaso de canciones entre espacios',
@@ -209,7 +335,19 @@ ob_start();
                                     };
                                     $isNumeric       = $numericMeta !== null;
                                     $isScreensaver   = $clave === 'PROYECTOR_SALVAPANTALLAS';
-                                    $isBooleanToggle = in_array($clave, ['AUDIO_SISTEMA_ACTIVO', 'PROYECTOR_MOSTRAR_CREDITOS', 'REGISTRO_PUBLICO_ACTIVO', 'TRASPASO_CANCIONES_ACTIVO'], true);
+                                    $isBooleanToggle = in_array($clave, ['AUDIO_SISTEMA_ACTIVO', 'PROYECTOR_MOSTRAR_CREDITOS', 'REGISTRO_PUBLICO_ACTIVO', 'TRASPASO_CANCIONES_ACTIVO', 'HIMNARIO_AJUSTE_LINEA'], true);
+                                    $enumOptions     = match ($clave) {
+                                        'HIMNARIO_MODO_DESBORDE' => [
+                                            'ajustar' => 'Autoajustar letra (1 diapositiva)',
+                                            'paginar' => 'Dividir en diapositivas',
+                                            'scroll'  => 'Scroll sincronizado',
+                                        ],
+                                        'BIBLIA_MODO_DESBORDE' => [
+                                            'paginar' => 'Dividir en diapositivas',
+                                            'scroll'  => 'Scroll sincronizado',
+                                        ],
+                                        default => null,
+                                    };
                                     $isOptionalCcli  = $clave === 'CCLI_NUMERO';
                                     $unitSuffix      = $numericMeta['unit'] ?? '';
                                     ?>
@@ -264,6 +402,14 @@ ob_start();
                                                                 <span class="hm-param-num-unit"><?= $unitSuffix ?></span>
                                                             <?php endif; ?>
                                                         </div>
+                                                    <?php elseif ($enumOptions !== null): ?>
+                                                        <select name="valor" class="form-select form-select-sm hm-param-select hm-param-value-input" required>
+                                                            <?php foreach ($enumOptions as $optVal => $optLabel): ?>
+                                                                <option value="<?= htmlspecialchars($optVal, ENT_QUOTES, 'UTF-8') ?>" <?= strtolower($valor) === $optVal ? 'selected' : '' ?>>
+                                                                    <?= htmlspecialchars($optLabel, ENT_QUOTES, 'UTF-8') ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
                                                     <?php elseif ($isBooleanToggle): ?>
                                                         <select name="valor" class="form-select form-select-sm hm-param-select hm-param-value-input" required>
                                                             <option value="1" <?= $valor === '1' ? 'selected' : '' ?>>Activado</option>
@@ -362,10 +508,11 @@ ob_start();
                 <?php endif; ?>
             </div>
         </div>
-    </div>
+</div>
 
     <?php if (!empty($isSuperAdmin)): ?>
-    <!-- Columna derecha: Exportación SQL (solo Super Administrador) -->
+    <!-- Tab: Fondos y Respaldo SQL (solo Super Administrador) -->
+    <div class="tab-pane fade" id="hmSettingsPane_medios" role="tabpanel" data-settings-pane="medios">
     <?php
     $defaultSqlExportScope = 'all';
     if ($isSuperPersonalScope) {
@@ -375,7 +522,8 @@ ob_start();
     }
     $isDefaultPartialSqlScope = $defaultSqlExportScope !== 'all';
     ?>
-    <div class="col-lg-5 d-flex flex-column gap-4">
+    <div class="row g-4">
+    <div class="col-lg-5">
         <form action="<?= htmlspecialchars($baseUrl . '/backup/download', ENT_QUOTES, 'UTF-8') ?>" method="POST" class="card" id="sqlExportForm">
             <?= \App\Core\Csrf::field() ?>
             <div class="card-header fw-semibold">
@@ -469,7 +617,8 @@ ob_start();
                 </button>
             </div>
         </form>
-
+    </div>
+    <div class="col-lg-7">
         <!-- Biblioteca global y gestión total de fondos/salvapantallas (solo Super Administrador) -->
         <?php
         $globalMediaList = $allMediaForSuperAdmin['global'] ?? [];
@@ -672,11 +821,13 @@ ob_start();
             </div>
         </div>
     </div>
+    </div>
+    </div>
     <?php endif; ?>
-</div>
 
-<!-- Estado del Hosting y Almacenamiento (solo Super Administrador) -->
+<!-- Tab: Estado del Hosting y Almacenamiento (solo Super Administrador) -->
 <?php if (!empty($isSuperAdmin) && is_array($hostingStatus ?? null)): ?>
+    <div class="tab-pane fade" id="hmSettingsPane_hosting" role="tabpanel" data-settings-pane="hosting">
     <?php
     $hsQuota      = $hostingStatus['quota'] ?? [];
     $hsQuotaSrc   = (string) ($hsQuota['source'] ?? 'unavailable');
@@ -693,7 +844,7 @@ ob_start();
     $hsAppBytes   = (int) ($hostingStatus['app_total_bytes'] ?? 0);
     $hsAppFiles   = (int) ($hostingStatus['app_total_files'] ?? 0);
     ?>
-    <div class="card mt-4" id="hmHostingStatusCard">
+    <div class="card" id="hmHostingStatusCard">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="d-inline-flex flex-wrap align-items-center gap-2">
                 <span><i class="bi bi-hdd-stack me-2 text-primary"></i>Estado del Hosting y Almacenamiento</span>
@@ -998,10 +1149,12 @@ ob_start();
         });
     })();
     </script>
+    </div>
 <?php endif; ?>
 
-<!-- Administrador de Controles por Teclado (solo Super Administrador) -->
+<!-- Tab: Administrador de Controles por Teclado (solo Super Administrador) -->
 <?php if (!empty($isSuperAdmin) && !empty($keyboardShortcutGroups)): ?>
+    <div class="tab-pane fade" id="hmSettingsPane_teclado" role="tabpanel" data-settings-pane="teclado">
     <?php
     $totalKeyboardShortcuts = 0;
     foreach ($keyboardShortcutGroups as $ksGroup) {
@@ -1009,7 +1162,7 @@ ob_start();
     }
     $canEditKeyboardShortcuts = $isGlobalParams;
     ?>
-    <div class="card mt-4" id="hmKeyboardShortcutsCard">
+    <div class="card" id="hmKeyboardShortcutsCard">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="d-inline-flex align-items-center gap-2">
                 <span><i class="bi bi-keyboard me-2 text-primary"></i>Controles por Teclado</span>
@@ -1305,15 +1458,17 @@ ob_start();
         });
     })();
     </script>
+    </div>
 <?php endif; ?>
 
-<!-- Administrador de Biblias (solo Super Administrador) -->
+<!-- Tab: Administrador de Biblias (solo Super Administrador) -->
 <?php if (!empty($isSuperAdmin)): ?>
+    <div class="tab-pane fade" id="hmSettingsPane_biblias" role="tabpanel" data-settings-pane="biblias">
     <?php
     $adminBiblesList   = is_array($adminBibles ?? null) ? $adminBibles : [];
     $canManageBibles   = $isGlobalParams;
     ?>
-    <div class="card mt-4" id="hmBiblesAdminCard">
+    <div class="card" id="hmBiblesAdminCard">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="d-inline-flex align-items-center gap-2">
                 <span><i class="bi bi-book me-2 text-primary"></i>Administrador de Biblias</span>
@@ -1472,7 +1627,7 @@ ob_start();
                 </div>
                 <div class="modal-body">
                     <p class="small text-muted mb-3">
-                        Sube y administra archivos <code>.json</code> de versiones bíblicas en <code>storage/bibles/</code> (estructura <code>books[].chapters[].verses[]</code>, máx. 25 MB).
+                        Sube y administra archivos <code>.json</code> de versiones bíblicas en <code>storage/bibles/</code> (detección automática de formato: <code>books[].chapters[].verses[]</code> o plano <code>meta + verses[]</code> tipo RV 1909 / only.bible, máx. 25 MB).
                     </p>
                     <div class="mb-3">
                         <label for="hmBibleCodeInput" class="form-label small fw-semibold">Código corto</label>
@@ -1513,7 +1668,7 @@ ob_start();
                                class="form-control form-control-sm"
                                accept=".json,application/json"
                                required>
-                        <div class="form-text" id="hmBibleFileHelp">Formato compatible con el visor (<code>{"books":[{"name":"...","chapters":[{"verses":[{"title":"...","content":"..."}]}]}]}</code>, máx. 25 MB).</div>
+                        <div class="form-text" id="hmBibleFileHelp">Formatos compatibles automáticamente: estructurado (<code>books[]</code>) o plano por versículo (<code>meta + verses[]</code>, ej. RV 1909 / only.bible), máx. 25 MB.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1564,7 +1719,7 @@ ob_start();
                 if (langIn && defaultLanguageId) langIn.value = defaultLanguageId;
                 fileIn.required = true;
                 fileLabel.textContent = 'Archivo JSON de la Biblia';
-                fileHelp.innerHTML = 'Formato compatible con el visor (<code>{"books":[{"name":"...","chapters":[{"verses":[{"title":"...","content":"..."}]}]}]}</code>, máx. 25 MB).';
+                fileHelp.innerHTML = 'Formatos compatibles automáticamente: estructurado (<code>books[]</code>) o plano por versículo (<code>meta + verses[]</code>, ej. RV 1909 / only.bible), máx. 25 MB.';
                 submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Guardar Biblia';
             }
             if (typeof bootstrap !== 'undefined') {
@@ -1584,11 +1739,13 @@ ob_start();
         });
     })();
     </script>
+    </div>
 <?php endif; ?>
 
-<!-- Sección de Iglesias / Control del Sistema -->
+<!-- Tab: Iglesias / Control del Sistema -->
+<div class="tab-pane fade" id="hmSettingsPane_iglesias" role="tabpanel" data-settings-pane="iglesias">
 <?php if (!empty($isSuperAdmin)): ?>
-    <div class="card mt-4">
+    <div class="card">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="d-inline-flex align-items-center gap-2">
                 <span><i class="bi bi-buildings me-2 text-primary"></i>Iglesias Registradas</span>
@@ -1672,9 +1829,9 @@ ob_start();
         </div>
     </div>
 <?php else: ?>
-    <div class="card mt-4">
+    <div class="card">
         <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span><i class="bi bi-building me-2 text-primary"></i>Iglesia · Control del Sistema</span>
+            <span><i class="bi bi-buildings me-2 text-primary"></i>Iglesia · Control del Sistema</span>
             <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#churchModal">
                 <i class="bi bi-pencil-square me-1"></i><?= !empty($church) ? 'Editar Datos' : 'Configurar Iglesia' ?>
             </button>
@@ -1711,8 +1868,9 @@ ob_start();
         </div>
     </div>
 <?php endif; ?>
+</div>
 
-<!-- Panel de Audios de Canciones (solo eliminación y control de cuota) -->
+<!-- Tab: Audios de Canciones (solo eliminación y control de cuota) -->
 <?php
 $audioSongsList        = is_array($audioSongs ?? null) ? $audioSongs : [];
 $audioUsageData        = is_array($audioUsage ?? null) ? $audioUsage : null;
@@ -1727,7 +1885,8 @@ $showAudioScopeCol = in_array($audioMode, ['global', 'all_personal'], true);
 $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
 ?>
 <?php if ($isAudioSystemOn || !empty($isSuperAdmin)): ?>
-<div class="card mt-4" id="hmSongAudiosCard">
+<div class="tab-pane fade" id="hmSettingsPane_audios" role="tabpanel" data-settings-pane="audios">
+<div class="card" id="hmSongAudiosCard">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-volume-up me-2 text-primary"></i>Audios de Canciones</span>
@@ -1928,10 +2087,12 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
         </table>
     </div>
 </div>
+</div>
 <?php endif; ?>
 
-<!-- Sección de Usuarios del Sistema (solo Administrador) -->
-<div class="card mt-4">
+<!-- Tab: Usuarios del Sistema (solo Administrador) -->
+<div class="tab-pane fade" id="hmSettingsPane_usuarios" role="tabpanel" data-settings-pane="usuarios">
+<div class="card">
     <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="d-inline-flex align-items-center gap-2">
             <span><i class="bi bi-people me-2 text-primary"></i>Usuarios del Sistema</span>
@@ -2094,6 +2255,9 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
         </table>
     </div>
 </div>
+</div>
+
+</div><!-- /#hmSettingsTabContent -->
 
 <!-- Modal Datos de la Iglesia -->
 <div class="modal fade" id="churchModal" tabindex="-1" aria-labelledby="churchModalLabel" aria-hidden="true">
@@ -2107,7 +2271,7 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
             <input type="hidden" name="id" id="church_id" value="<?= (int) ($church['id'] ?? 0) ?>">
             <div class="modal-header">
                 <h5 class="modal-title h6 fw-bold" id="churchModalLabel">
-                    <i class="bi bi-building me-2 text-primary"></i>Datos de la Iglesia
+                    <i class="bi bi-buildings me-2 text-primary"></i>Datos de la Iglesia
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
@@ -2250,7 +2414,7 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
                 activoEl.checked = true;
                 activoEl.disabled = false;
             }
-            if (titleEl) titleEl.innerHTML = '<i class="bi bi-building-add me-2 text-primary"></i>Nueva Iglesia';
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-buildings me-2 text-primary"></i>Nueva Iglesia';
         });
     }
 
@@ -2265,7 +2429,7 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
                 activoEl.checked = (btn.dataset.activo || '1') === '1';
                 activoEl.disabled = false;
             }
-            if (titleEl) titleEl.innerHTML = '<i class="bi bi-building me-2 text-primary"></i>Editar Iglesia';
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-buildings me-2 text-primary"></i>Editar Iglesia';
         });
     });
 })();
@@ -2371,7 +2535,7 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
                 } else if (item.scope_label === 'Personal') {
                     scopeBadge = `<span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-person-fill me-1"></i>${escapeHtml(item.scope_label)}</span>`;
                 } else {
-                    scopeBadge = `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-building me-1"></i>${escapeHtml(item.scope_label)}</span>`;
+                    scopeBadge = `<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"><i class="bi bi-buildings me-1"></i>${escapeHtml(item.scope_label)}</span>`;
                 }
             }
 
@@ -2599,6 +2763,116 @@ $isAudioSystemOn   = !isset($audioSystemEnabled) || !empty($audioSystemEnabled);
             if (selectEl) loadAudiosForScope(selectEl.value, e.target);
         }
     });
+})();
+
+// Tabs responsivas de Configuraciones (cambian automáticamente a dropdown si no caben en una fila)
+(function () {
+    const wrap       = document.getElementById('hmSettingsTabsWrap');
+    const navList    = document.getElementById('hmSettingsTabsNav');
+    const ddLabel    = document.getElementById('hmSettingsDropdownLabel');
+    const tabContent = document.getElementById('hmSettingsTabContent');
+    if (!wrap || !navList || !tabContent) return;
+
+    const STORAGE_KEY = 'hm_settings_active_tab';
+    const tabBtns     = Array.from(navList.querySelectorAll('[data-settings-tab]'));
+    const ddItems     = Array.from(wrap.querySelectorAll('.hm-settings-dropdown-item[data-settings-tab]'));
+    const panes       = Array.from(tabContent.querySelectorAll('[data-settings-pane]'));
+    const validIds    = new Set(panes.map((p) => p.dataset.settingsPane));
+    if (!validIds.size) return;
+
+    function activateTab(tabId, persist = true) {
+        const targetId = validIds.has(tabId) ? tabId : panes[0].dataset.settingsPane;
+
+        tabBtns.forEach((btn) => {
+            const isActive = btn.dataset.settingsTab === targetId;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+
+        let activeBtn = null;
+        ddItems.forEach((item) => {
+            const isActive = item.dataset.settingsTab === targetId;
+            item.classList.toggle('active', isActive);
+            const chk = item.querySelector('.hm-settings-check');
+            if (chk) chk.classList.toggle('invisible', !isActive);
+            if (isActive) activeBtn = item;
+        });
+
+        if (ddLabel && activeBtn) {
+            const iconEl  = activeBtn.querySelector('i.bi:not(.hm-settings-check)');
+            const textEl  = activeBtn.querySelector('span > span');
+            const badgeEl = activeBtn.querySelector('.hm-badge-count');
+            const iconCls = iconEl ? iconEl.className : 'bi bi-sliders';
+            const labelTx = textEl ? textEl.textContent : '';
+            const badgeHt = badgeEl ? `<span class="badge hm-badge-count">${badgeEl.textContent}</span>` : '';
+            ddLabel.innerHTML = `<i class="${iconCls} text-primary"></i><span class="fw-semibold">${labelTx}</span>${badgeHt}`;
+        }
+
+        panes.forEach((pane) => {
+            const isActive = pane.dataset.settingsPane === targetId;
+            pane.classList.toggle('show', isActive);
+            pane.classList.toggle('active', isActive);
+        });
+
+        if (persist) {
+            try { sessionStorage.setItem(STORAGE_KEY, targetId); } catch {}
+            try {
+                const newHash = `#tab-${targetId}`;
+                if (window.location.hash !== newHash) {
+                    window.history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+                }
+            } catch {}
+        }
+    }
+
+    tabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => activateTab(btn.dataset.settingsTab, true));
+    });
+    ddItems.forEach((item) => {
+        item.addEventListener('click', () => activateTab(item.dataset.settingsTab, true));
+    });
+
+    function syncResponsiveMode() {
+        if (window.innerWidth < 768) {
+            wrap.classList.add('is-dropdown-mode');
+            return;
+        }
+        wrap.classList.add('is-measuring');
+        wrap.classList.remove('is-dropdown-mode');
+        const available = wrap.clientWidth;
+        const needed    = navList.scrollWidth;
+        wrap.classList.remove('is-measuring');
+        if (needed > available + 2) {
+            wrap.classList.add('is-dropdown-mode');
+        } else {
+            wrap.classList.remove('is-dropdown-mode');
+        }
+    }
+
+    // Restaurar pestaña desde hash (#tab-xxx) o sessionStorage
+    let initialTab = '';
+    const hashMatch = window.location.hash.match(/^#tab-([a-z0-9_-]+)$/i);
+    if (hashMatch && validIds.has(hashMatch[1])) {
+        initialTab = hashMatch[1];
+    } else {
+        try {
+            const saved = sessionStorage.getItem(STORAGE_KEY) || '';
+            if (validIds.has(saved)) initialTab = saved;
+        } catch {}
+    }
+    if (initialTab) {
+        activateTab(initialTab, false);
+    }
+
+    syncResponsiveMode();
+    if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(syncResponsiveMode);
+        ro.observe(wrap);
+    }
+    window.addEventListener('resize', syncResponsiveMode);
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(syncResponsiveMode);
+    }
 })();
 
 </script>

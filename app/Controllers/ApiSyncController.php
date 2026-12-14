@@ -540,14 +540,50 @@ final class ApiSyncController extends Controller
             $this->json(['ok' => false, 'error' => 'Biblia no encontrada.'], 404);
         }
 
-        $file = dirname(__DIR__, 2) . '/storage/bibles/' . basename((string) $row['archivo']);
+        $file = \App\Services\BibleService::resolveBiblesDir() . '/' . basename((string) $row['archivo']);
         if (!is_file($file)) {
             $this->json(['ok' => false, 'error' => 'Archivo de Biblia no disponible en el servidor.'], 404);
         }
 
+        // Protección de licencias: solo permitir descarga completa de Biblias de Dominio Público
+        $raw = @file_get_contents($file);
+        if ($raw === false) {
+            $this->json(['ok' => false, 'error' => 'No se pudo leer el archivo de Biblia.'], 500);
+        }
+
+        $decoded        = json_decode($raw, true);
+        $isPublicDomain = false;
+        $normCode       = strtolower(preg_replace('/[^a-z0-9]/', '', (string) $row['codigo']) ?? '');
+
+        if (in_array($normCode, ['rv1909', 'rvr1909', 'rv09', 'rvr09'], true)) {
+            $isPublicDomain = true;
+        } elseif (is_array($decoded)) {
+            $rights      = is_array($decoded['meta']['rights'] ?? null) ? $decoded['meta']['rights'] : [];
+            $copyright   = strtolower(trim((string) ($rights['copyright'] ?? $decoded['meta']['copyright'] ?? '')));
+            $attribution = strtolower(trim((string) ($rights['attribution'] ?? $decoded['meta']['attribution'] ?? '')));
+            if (
+                str_contains($copyright, 'public domain')
+                || str_contains($copyright, 'dominio público')
+                || str_contains($copyright, 'dominio publico')
+                || str_contains($attribution, 'public domain')
+                || str_contains($attribution, 'dominio público')
+                || str_contains($attribution, 'dominio publico')
+            ) {
+                $isPublicDomain = true;
+            }
+        }
+
+        if (!$isPublicDomain) {
+            $this->json([
+                'ok'    => false,
+                'error' => 'Esta versión bíblica no permite descarga completa del archivo por restricciones de licencia.',
+            ], 403);
+        }
+
         header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: private, max-age=86400');
-        readfile($file);
+        header('Cache-Control: private, no-store, no-cache, must-revalidate');
+        header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet');
+        echo $raw;
         exit;
     }
 

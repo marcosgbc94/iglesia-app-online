@@ -65,7 +65,7 @@ $renderProfilesCard = function (bool $includeFooter) use ($isSuperAdmin, $active
                         <div class="hm-profile-card-head">
                             <div class="d-flex align-items-center gap-2 min-w-0">
                                 <span class="hm-profile-scope-pill js-profile-scope-pill" data-scope="IGLESIA">
-                                    <i class="bi bi-building"></i>
+                                    <i class="bi bi-buildings"></i>
                                     <span class="js-profile-scope-text">Iglesia</span>
                                 </span>
                                 <span class="hm-profile-index js-profile-index">Perfil #<?= $idx + 1 ?></span>
@@ -129,7 +129,7 @@ $renderProfilesCard = function (bool $includeFooter) use ($isSuperAdmin, $active
                                 </div>
                             <?php else: ?>
                                 <div class="hm-profile-scope-banner">
-                                    <i class="bi bi-building text-primary flex-shrink-0"></i>
+                                    <i class="bi bi-buildings text-primary flex-shrink-0"></i>
                                     <span>Iglesia asignada: <strong><?= htmlspecialchars($activeChurchName ?: 'Tu iglesia', ENT_QUOTES, 'UTF-8') ?></strong></span>
                                 </div>
                                 <input type="hidden" name="profile_iglesia[]" value="<?= (int) ($activeChurchId ?? 0) ?>">
@@ -451,7 +451,7 @@ ob_start();
             } else if (scope === 'PERSONAL') {
                 scopePill.innerHTML = '<i class="bi bi-person-fill"></i><span>Personal</span>';
             } else {
-                scopePill.innerHTML = '<i class="bi bi-building"></i><span>Iglesia</span>';
+                scopePill.innerHTML = '<i class="bi bi-buildings"></i><span>Iglesia</span>';
             }
         }
 

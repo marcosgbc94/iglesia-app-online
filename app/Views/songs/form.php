@@ -175,7 +175,7 @@ $draftOwnerLabel = $draftOwnerName !== ''
                     <span><i class="bi bi-music-note-beamed me-2 text-primary"></i>Identificación de la Canción</span>
                     <?php if ($isEdit && !empty($isSuperAdmin) && empty($activeChurchId) && !empty($song['iglesia_nombre'])): ?>
                         <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal">
-                            <i class="bi bi-building me-1"></i><?= htmlspecialchars((string) $song['iglesia_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                            <i class="bi bi-buildings me-1"></i><?= htmlspecialchars((string) $song['iglesia_nombre'], ENT_QUOTES, 'UTF-8') ?>
                         </span>
                     <?php endif; ?>
                 </div>

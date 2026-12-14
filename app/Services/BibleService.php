@@ -7,18 +7,56 @@ namespace App\Services;
 use App\Core\TextFormat;
 use App\Repositories\BibleRepository;
 use App\Repositories\LanguageRepository;
+use App\Services\Bible\BibleAdapterRegistry;
 use RuntimeException;
 
 final class BibleService
 {
     private BibleRepository $repo;
+    private BibleAdapterRegistry $adapters;
     private string $biblesDir;
 
-    public function __construct()
+    /** @var array<string, array> */
+    private static array $normalizedCache = [];
+    private static ?string $resolvedBiblesDir = null;
+
+    public function __construct(?BibleAdapterRegistry $adapters = null)
     {
         $this->repo      = new BibleRepository();
-        $baseDir         = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2);
-        $this->biblesDir = $baseDir . '/storage/bibles';
+        $this->adapters  = $adapters ?? new BibleAdapterRegistry();
+        $this->biblesDir = self::resolveBiblesDir();
+    }
+
+    /**
+     * Resuelve la ruta física donde se almacenan los archivos JSON de Biblias.
+     * Permite definir 'BIBLES_PATH' en config/database.php (por ejemplo, fuera de public_html en cPanel).
+     */
+    public static function resolveBiblesDir(): string
+    {
+        if (self::$resolvedBiblesDir !== null) {
+            return self::$resolvedBiblesDir;
+        }
+
+        $baseDir    = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2);
+        $configPath = $baseDir . '/config/database.php';
+
+        if (is_file($configPath)) {
+            $config = require $configPath;
+            if (is_array($config)) {
+                $custom = trim((string) ($config['BIBLES_PATH'] ?? ''));
+                if ($custom !== '') {
+                    $normalized = rtrim(str_replace('\\', '/', $custom), '/');
+                    $isAbsolute = str_starts_with($normalized, '/') || (bool) preg_match('/^[A-Za-z]:\//', $normalized);
+                    self::$resolvedBiblesDir = $isAbsolute
+                        ? $normalized
+                        : rtrim(str_replace('\\', '/', $baseDir), '/') . '/' . ltrim($normalized, '/');
+                    return self::$resolvedBiblesDir;
+                }
+            }
+        }
+
+        self::$resolvedBiblesDir = rtrim(str_replace('\\', '/', $baseDir), '/') . '/storage/bibles';
+        return self::$resolvedBiblesDir;
     }
 
     public function listBibles(): array
@@ -63,10 +101,16 @@ final class BibleService
             ];
         }
 
+        $bibleMeta = is_array($meta['data']['meta'] ?? null) ? $meta['data']['meta'] : [];
+
         return [
             'bible' => [
-                'codigo' => $meta['record']['codigo'],
-                'nombre' => $meta['record']['nombre'],
+                'codigo'      => $meta['record']['codigo'],
+                'nombre'      => $meta['record']['nombre'],
+                'format'      => (string) ($bibleMeta['format'] ?? ''),
+                'has_titles'  => (bool) ($bibleMeta['has_titles'] ?? false),
+                'attribution' => (string) ($bibleMeta['attribution'] ?? ''),
+                'copyright'   => (string) ($bibleMeta['copyright'] ?? ''),
             ],
             'books' => $books,
         ];
@@ -88,13 +132,16 @@ final class BibleService
             throw new RuntimeException('Capítulo no encontrado.');
         }
 
-        $bookName  = $this->formatBookName((string) ($book['name'] ?? ''));
-        $rawVerses = $chapters[$chapterIndex]['verses'] ?? [];
-        $verses    = [];
+        $chapter    = $chapters[$chapterIndex];
+        $chapterNum = isset($chapter['number']) && is_numeric($chapter['number']) ? (int) $chapter['number'] : ($chapterIndex + 1);
+        $bookName   = $this->formatBookName((string) ($book['name'] ?? ''));
+        $rawVerses  = $chapter['verses'] ?? [];
+        $verses     = [];
 
         foreach ($rawVerses as $vIdx => $v) {
+            $verseNum = isset($v['number']) && is_numeric($v['number']) ? (int) $v['number'] : ($vIdx + 1);
             $verses[] = [
-                'number'  => $vIdx + 1,
+                'number'  => $verseNum,
                 'title'   => $this->cleanVerseTitle((string) ($v['title'] ?? '')),
                 'content' => trim((string) ($v['content'] ?? '')),
             ];
@@ -105,7 +152,7 @@ final class BibleService
             'bible_name' => $meta['record']['nombre'],
             'book_index' => $bookIndex,
             'book_name'  => $bookName,
-            'chapter'    => $chapterIndex + 1,
+            'chapter'    => $chapterNum,
             'verses'     => $verses,
         ];
     }
@@ -142,6 +189,7 @@ final class BibleService
                 if (!is_array($rawVerses)) {
                     continue;
                 }
+                $chapterNum = isset($chapter['number']) && is_numeric($chapter['number']) ? (int) $chapter['number'] : ((int) $cIdx + 1);
 
                 foreach ($rawVerses as $vIdx => $v) {
                     $rawTitle = $this->cleanVerseTitle((string) ($v['title'] ?? ''));
@@ -156,16 +204,17 @@ final class BibleService
 
                     $total++;
                     if (count($results) < $limit) {
-                        $snippet = mb_strlen($plain, 'UTF-8') > 220
+                        $verseNum = isset($v['number']) && is_numeric($v['number']) ? (int) $v['number'] : ((int) $vIdx + 1);
+                        $snippet  = mb_strlen($plain, 'UTF-8') > 220
                             ? mb_substr($plain, 0, 220, 'UTF-8') . '…'
                             : $plain;
                         $results[] = [
                             'book_index'    => (int) $bIdx,
                             'book_name'     => $bookName,
                             'chapter_index' => (int) $cIdx,
-                            'chapter'       => (int) $cIdx + 1,
+                            'chapter'       => $chapterNum,
                             'verse_index'   => (int) $vIdx,
-                            'verse_number'  => (int) $vIdx + 1,
+                            'verse_number'  => $verseNum,
                             'title'         => $rawTitle,
                             'snippet'       => $snippet,
                             'matched_in'    => ($inTitle && $inVerse) ? 'both' : ($inTitle ? 'title' : 'verse'),
@@ -196,7 +245,15 @@ final class BibleService
         $fullPath = $this->biblesDir . '/' . $safeFile;
 
         if ($safeFile === '' || !is_file($fullPath)) {
-            throw new RuntimeException("No se encontró el archivo JSON '{$safeFile}' en storage/bibles/.");
+            throw new RuntimeException("No se encontró el archivo JSON '{$safeFile}' en la carpeta configurada de Biblias.");
+        }
+
+        $cacheKey = $fullPath . ':' . (string) (@filemtime($fullPath) ?: 0);
+        if (isset(self::$normalizedCache[$cacheKey])) {
+            return [
+                'record' => $record,
+                'data'   => self::$normalizedCache[$cacheKey],
+            ];
         }
 
         $raw = file_get_contents($fullPath);
@@ -205,13 +262,16 @@ final class BibleService
         }
 
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || !isset($decoded['books']) || !is_array($decoded['books'])) {
-            throw new RuntimeException('El archivo JSON de la Biblia no tiene el formato esperado.');
+        if (!is_array($decoded)) {
+            throw new RuntimeException('El archivo JSON de la Biblia no es un JSON válido.');
         }
+
+        $normalized = $this->adapters->normalize($decoded);
+        self::$normalizedCache[$cacheKey] = $normalized;
 
         return [
             'record' => $record,
-            'data'   => $decoded,
+            'data'   => $normalized,
         ];
     }
 
@@ -434,17 +494,14 @@ final class BibleService
         }
 
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || !isset($decoded['books']) || !is_array($decoded['books']) || count($decoded['books']) === 0) {
-            throw new RuntimeException('Formato JSON inválido: debe contener una clave "books" con al menos un libro.');
+        if (!is_array($decoded)) {
+            throw new RuntimeException('El archivo subido no contiene un JSON válido.');
         }
 
-        $firstBook = $decoded['books'][0] ?? null;
-        if (!is_array($firstBook) || !isset($firstBook['name'], $firstBook['chapters']) || !is_array($firstBook['chapters'])) {
-            throw new RuntimeException('Formato JSON inválido: cada libro debe incluir "name" y "chapters".');
-        }
+        $inspection = $this->adapters->validateAndInspect($decoded);
 
         if (!is_dir($this->biblesDir) && !@mkdir($this->biblesDir, 0775, true) && !is_dir($this->biblesDir)) {
-            throw new RuntimeException('No se pudo preparar la carpeta storage/bibles/.');
+            throw new RuntimeException('No se pudo preparar la carpeta de almacenamiento de Biblias.');
         }
 
         $filename = $code . '.json';
@@ -458,7 +515,8 @@ final class BibleService
 
         return [
             'filename'    => $filename,
-            'books_count' => count($decoded['books']),
+            'books_count' => $inspection['books_count'],
+            'format'      => $inspection['format'],
         ];
     }
 

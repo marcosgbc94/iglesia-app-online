@@ -1010,16 +1010,19 @@ final class SongService
 
     public function getProjectorConfig(): array
     {
-        $bgColor           = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
-        $textColor         = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
-        $titleColor        = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
-        $projectorFontSize = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
-        $himnarioFontSize  = $this->paramRepo->getInt('HIMNARIO_FONT_SIZE', $projectorFontSize);
-        $bibleFontSize     = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
-        $bibleMaxReadings  = $this->paramRepo->getInt('BIBLIA_MAX_LECTURAS', 10);
-        $screensaverImage  = trim(str_replace('\\', '/', (string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
-        $ccliNumero        = trim((string) $this->paramRepo->getValue('CCLI_NUMERO', ''));
-        $showCreditsRaw    = trim((string) $this->paramRepo->getValue('PROYECTOR_MOSTRAR_CREDITOS', '1'));
+        $bgColor            = trim((string) $this->paramRepo->getValue('PROYECTOR_BG_COLOR', '#0f172a'));
+        $textColor          = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_COLOR', '#f8fafc'));
+        $titleColor         = trim((string) $this->paramRepo->getValue('PROYECTOR_TEXT_TITLE_COLOR', '#fbbf24'));
+        $projectorFontSize  = $this->paramRepo->getInt('PROYECTOR_FONT_SIZE', 68);
+        $himnarioFontSize   = $this->paramRepo->getInt('HIMNARIO_FONT_SIZE', $projectorFontSize);
+        $hymnalOverflowMode = strtolower(trim((string) $this->paramRepo->getValue('HIMNARIO_MODO_DESBORDE', 'ajustar')));
+        $hymnalLineWrapRaw  = trim((string) $this->paramRepo->getValue('HIMNARIO_AJUSTE_LINEA', '1'));
+        $bibleFontSize      = $this->paramRepo->getInt('BIBLIA_FONT_SIZE', 52);
+        $bibleOverflowMode  = strtolower(trim((string) $this->paramRepo->getValue('BIBLIA_MODO_DESBORDE', 'paginar')));
+        $bibleMaxReadings   = $this->paramRepo->getInt('BIBLIA_MAX_LECTURAS', 10);
+        $screensaverImage   = trim(str_replace('\\', '/', (string) $this->paramRepo->getValue('PROYECTOR_SALVAPANTALLAS', 'salvapantallas.svg')));
+        $ccliNumero         = trim((string) $this->paramRepo->getValue('CCLI_NUMERO', ''));
+        $showCreditsRaw     = trim((string) $this->paramRepo->getValue('PROYECTOR_MOSTRAR_CREDITOS', '1'));
 
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
             $bgColor = '#0f172a';
@@ -1036,8 +1039,14 @@ final class SongService
         if ($himnarioFontSize < 20 || $himnarioFontSize > 140) {
             $himnarioFontSize = 68;
         }
+        if (!in_array($hymnalOverflowMode, ['ajustar', 'paginar', 'scroll'], true)) {
+            $hymnalOverflowMode = 'ajustar';
+        }
         if ($bibleFontSize < 20 || $bibleFontSize > 140) {
             $bibleFontSize = 52;
+        }
+        if (!in_array($bibleOverflowMode, ['paginar', 'scroll'], true)) {
+            $bibleOverflowMode = 'paginar';
         }
         if ($bibleMaxReadings < 1 || $bibleMaxReadings > 50) {
             $bibleMaxReadings = 10;
@@ -1047,17 +1056,20 @@ final class SongService
         }
 
         return [
-            'bg_color'            => $bgColor,
-            'text_color'          => $textColor,
-            'accent_color'        => $titleColor,
-            'font_size'           => $himnarioFontSize,
-            'himnario_font_size'  => $himnarioFontSize,
-            'bible_font_size'     => $bibleFontSize,
-            'bible_max_readings'  => $bibleMaxReadings,
-            'projector_font_size' => $projectorFontSize,
-            'screensaver_image'   => $screensaverImage,
-            'ccli_numero'         => $ccliNumero,
-            'show_credits'        => $showCreditsRaw !== '0',
+            'bg_color'             => $bgColor,
+            'text_color'           => $textColor,
+            'accent_color'         => $titleColor,
+            'font_size'            => $himnarioFontSize,
+            'himnario_font_size'   => $himnarioFontSize,
+            'hymnal_overflow_mode' => $hymnalOverflowMode,
+            'hymnal_line_wrap'     => $hymnalLineWrapRaw !== '0',
+            'bible_font_size'      => $bibleFontSize,
+            'bible_overflow_mode'  => $bibleOverflowMode,
+            'bible_max_readings'   => $bibleMaxReadings,
+            'projector_font_size'  => $projectorFontSize,
+            'screensaver_image'    => $screensaverImage,
+            'ccli_numero'          => $ccliNumero,
+            'show_credits'         => $showCreditsRaw !== '0',
         ];
     }
 

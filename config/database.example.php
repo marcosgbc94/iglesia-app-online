@@ -8,4 +8,5 @@ return [
     'DB_USER'    => 'usuario_bd_hosting',
     'DB_PASS'    => 'clave_bd_hosting',
     'DB_CHARSET' => 'utf8mb4',
+    'BIBLES_PATH' => ''
 ];

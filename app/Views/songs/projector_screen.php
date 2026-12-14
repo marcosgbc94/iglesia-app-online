@@ -397,7 +397,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         return 'system';
     }
 
-    function getExternalFontSize(source) {
+    function getExternalFontSize(source, fallbackOverride = 0) {
         const isBible  = source === 'bible';
         const key      = isBible ? EXT_BIBLE_FONT_KEY : EXT_SONG_FONT_KEY;
         const fallback = Number(defaultConfig.projector_font_size) || Number(defaultConfig.font_size) || 68;
@@ -406,6 +406,8 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             const parsed = Number(localStorage.getItem(key) || 0);
             if (parsed >= min && parsed <= 140) return parsed;
         } catch {}
+        const overrideVal = Number(fallbackOverride || 0);
+        if (overrideVal >= min && overrideVal <= 140) return overrideVal;
         return fallback;
     }
 
@@ -457,7 +459,9 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
     let currentSource          = 'song';
     let baseFontSize           = getExternalFontSize('song');
     let currentAccent          = defaultConfig.accent_color || '#fbbf24';
-    let currentKind       = 'lyric';
+    let currentKind            = 'lyric';
+    let currentOverflowMode    = defaultConfig.hymnal_overflow_mode || 'ajustar';
+    let currentLineWrap        = defaultConfig.hymnal_line_wrap !== false;
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -574,7 +578,8 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     let lastAppliedStyleStamp = '';
     function applyColors() {
-        const styleStamp = `${currentBgColor}|${currentTextColor}|${currentAccent}|${currentFontFamily}|${currentTextShadow ? 1 : 0}|${currentTextShadowColor}|${currentTextStroke ? 1 : 0}|${currentTextStrokeColor}|${currentTextStrokeWidth}|${currentTextBold ? 1 : 0}`;
+        const noWrapActive = currentSource === 'song' && !currentLineWrap;
+        const styleStamp = `${currentBgColor}|${currentTextColor}|${currentAccent}|${currentFontFamily}|${currentTextShadow ? 1 : 0}|${currentTextShadowColor}|${currentTextStroke ? 1 : 0}|${currentTextStrokeColor}|${currentTextStrokeWidth}|${currentTextBold ? 1 : 0}|${noWrapActive ? 1 : 0}`;
         if (styleStamp === lastAppliedStyleStamp) return;
         lastAppliedStyleStamp = styleStamp;
 
@@ -587,6 +592,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         stage.classList.toggle('has-text-shadow', currentTextShadow);
         stage.classList.toggle('has-text-stroke', currentTextStroke);
         stage.classList.toggle('is-text-normal', !currentTextBold);
+        stage.classList.toggle('is-no-wrap', noWrapActive);
         if (lyricsEl) {
             lyricsEl.style.fontFamily = FONT_FAMILIES[currentFontFamily] || FONT_FAMILIES.system;
         }
@@ -619,25 +625,29 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
         const boxWidth = stage.clientWidth || 1280;
 
-        // Para versículos bíblicos permitimos scroll suave en lugar de achicar excesivamente la letra
-        if (currentKind === 'verse') {
-            const scale = Math.max(0.85, Math.min(1.6, boxWidth / 1000));
+        // En modo scroll mantenemos el tamaño configurado sin achicar la letra
+        if (viewport.classList.contains('is-scrollable')) {
+            const scale = currentKind === 'verse'
+                ? Math.max(0.85, Math.min(1.6, boxWidth / 1000))
+                : Math.max(0.85, Math.min(2.0, boxWidth / 920));
             const size  = Math.max(24, Math.round(baseFontSize * scale));
             lyricsEl.style.fontSize = `${size}px`;
             return;
         }
 
-        const cacheKey = `${lastContentStamp}|${vpW}x${vpH}|${baseFontSize}|${currentFontFamily}|${currentTextBold ? 1 : 0}|${currentTextStroke ? currentTextStrokeWidth : 0}`;
+        const cacheKey = `${lastContentStamp}|${vpW}x${vpH}|${baseFontSize}|${currentFontFamily}|${currentTextBold ? 1 : 0}|${currentTextStroke ? currentTextStrokeWidth : 0}|${currentLineWrap ? 1 : 0}|${currentOverflowMode}`;
         if (fitSizeCache.has(cacheKey)) {
             lyricsEl.style.fontSize = `${fitSizeCache.get(cacheKey)}px`;
             return;
         }
 
-        const scale     = Math.max(0.85, Math.min(2.0, boxWidth / 920));
+        const scale     = currentKind === 'verse'
+            ? Math.max(0.85, Math.min(1.6, boxWidth / 1000))
+            : Math.max(0.85, Math.min(2.0, boxWidth / 920));
         const maxSize   = Math.round(baseFontSize * scale);
         const minSize   = 18;
-        const maxHeight = vpH - 6;
-        const maxWidth  = vpW - 6;
+        const maxHeight = vpH - 4;
+        const maxWidth  = vpW + 2;
         let finalSize   = maxSize;
 
         // Búsqueda binaria rápida con caché por diapositiva/resolución
@@ -723,7 +733,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
         const item         = payload.slide;
         const nextSource   = (payload.source === 'bible' || item.kind === 'verse') ? 'bible' : 'song';
-        const extFont      = getExternalFontSize(nextSource);
+        const extFont      = getExternalFontSize(nextSource, Number(payload.style?.font_size || 0));
         const nextFamily   = (payload.style?.font_family && FONT_FAMILIES[payload.style.font_family]) ? payload.style.font_family : getSavedFontFamily();
         const fallbackTxt     = getSavedTextStylePrefs();
         const nextShadow      = typeof payload.style?.text_shadow === 'boolean' ? payload.style.text_shadow : fallbackTxt.textShadow;
@@ -732,13 +742,21 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         const nextStrokeColor = isValidHexColor(payload.style?.text_stroke_color) ? payload.style.text_stroke_color : fallbackTxt.textStrokeColor;
         const nextStrokeWidth = payload.style?.text_stroke_width !== undefined ? normalizeStrokeWidth(payload.style.text_stroke_width) : fallbackTxt.textStrokeWidth;
         const nextBold        = typeof payload.style?.text_bold === 'boolean' ? payload.style.text_bold : fallbackTxt.textBold;
+        const rawOverflow     = String(payload.style?.overflow_mode || '').trim();
+        const nextOverflowMode = nextSource === 'bible'
+            ? (['paginar', 'scroll'].includes(rawOverflow) ? rawOverflow : (defaultConfig.bible_overflow_mode || 'paginar'))
+            : (['ajustar', 'paginar', 'scroll'].includes(rawOverflow) ? rawOverflow : (defaultConfig.hymnal_overflow_mode || 'ajustar'));
+        const nextLineWrap    = typeof payload.style?.line_wrap === 'boolean'
+            ? payload.style.line_wrap
+            : (defaultConfig.hymnal_line_wrap !== false);
+        const subPageLabel    = String(item.sub_page_label || '').trim();
         const slideUid        = String(payload.slide_uid || '');
         const slideCur        = Number(payload.meta?.current || 0);
         const slideTot        = Number(payload.meta?.total || 0);
         const creditsText     = String(payload.credits || '').trim();
         const contentKey      = String(item.texto_html || item.texto || item.titulo || '');
-        const contentStamp    = `${slideUid}|${item.kind || ''}|${contentKey}`;
-        const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${creditsText}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}`;
+        const contentStamp    = `${slideUid}|${item.kind || ''}|${subPageLabel}|${contentKey}`;
+        const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${creditsText}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}|${nextOverflowMode}|${nextLineWrap ? 1 : 0}`;
         if (stamp === lastRenderedStamp) return;
         const slideChanged    = contentStamp !== lastContentStamp;
         lastRenderedStamp     = stamp;
@@ -754,7 +772,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         }
         if (slideCounterEl) {
             if (slideCur > 0 && slideTot > 0) {
-                slideCounterEl.textContent = `${slideCur} / ${slideTot}`;
+                slideCounterEl.textContent = subPageLabel ? `${slideCur} / ${slideTot} · ${subPageLabel}` : `${slideCur} / ${slideTot}`;
                 slideCounterEl.classList.remove('d-none');
             } else {
                 slideCounterEl.textContent = '';
@@ -780,6 +798,8 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         currentTextStrokeColor = nextStrokeColor;
         currentTextStrokeWidth = nextStrokeWidth;
         currentTextBold        = nextBold;
+        currentOverflowMode    = nextOverflowMode;
+        currentLineWrap        = nextLineWrap;
 
         if (payload.style) {
             currentBgColor   = payload.style.bg_color || currentBgColor;
@@ -789,7 +809,8 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         applyColors();
 
         currentKind = item.kind || 'lyric';
-        viewport.classList.toggle('is-scrollable', currentKind === 'verse');
+        const isScrollMode = (currentKind === 'verse' || currentKind === 'lyric') && currentOverflowMode === 'scroll';
+        viewport.classList.toggle('is-scrollable', isScrollMode);
         viewport.scrollTop = 0;
         scrollTargetTop = null;
 
@@ -824,7 +845,7 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
                 : escapeHtml(item.texto || '');
 
             const subHtml = subLabel ? escapeHtml(subLabel.replace(/\n+/g, ' · ')) : '';
-            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' (' + escapeHtml(verLabel) + ')' : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
+            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' (' + escapeHtml(verLabel) + ')' : ''}${subPageLabel ? ' · ' + escapeHtml(subPageLabel) : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
         } else {
             const sectionLabel = (item.seccion || '').trim();
             const headingHtml  = sectionLabel
@@ -1321,6 +1342,11 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
 
     document.addEventListener('keydown', (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (viewport?.classList.contains('is-scrollable') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            scrollViewportBy(e.key === 'ArrowDown' ? 1 : -1);
+            return;
+        }
         const matched = window.hmShortcuts
             ? window.hmShortcuts.matches(e, 'projector.fullscreen')
             : (e.key.toLowerCase() === 'f');

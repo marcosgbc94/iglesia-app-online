@@ -94,7 +94,7 @@ ob_start();
                 </span>
             <?php elseif (!empty($activeChurchName)): ?>
                 <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal" style="font-size: 0.72rem;">
-                    <i class="bi bi-building me-1"></i><?= htmlspecialchars((string) $activeChurchName, ENT_QUOTES, 'UTF-8') ?>
+                    <i class="bi bi-buildings me-1"></i><?= htmlspecialchars((string) $activeChurchName, ENT_QUOTES, 'UTF-8') ?>
                 </span>
             <?php endif; ?>
         </h1>

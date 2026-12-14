@@ -31,7 +31,7 @@ final class HostingStatusService
         $backgroundsDir  = $root . '/public/assets/uploads/fondos';
         $screensaversDir = $root . '/public/assets/uploads/salvapantallas';
         $globalImgDir    = $root . '/public/assets/img';
-        $biblesDir       = $root . '/storage/bibles';
+        $biblesDir       = BibleService::resolveBiblesDir();
         $logsDir         = $root . '/storage/logs';
 
         $audiosStat = self::measureDirectory($audiosDir);

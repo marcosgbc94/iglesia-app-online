@@ -30,7 +30,7 @@ final class BibleRepository
                              b.nombre ASC';
             return $this->db->query($sql)->fetchAll();
         } catch (Throwable) {
-            return $this->fallbackFromFilesystem();
+            return [];
         }
     }
 
@@ -50,11 +50,6 @@ final class BibleRepository
 
             return $row !== false ? $row : null;
         } catch (Throwable) {
-            foreach ($this->fallbackFromFilesystem() as $item) {
-                if (strtolower($item['codigo']) === strtolower($code)) {
-                    return $item;
-                }
-            }
             return null;
         }
     }
@@ -74,11 +69,7 @@ final class BibleRepository
                              b.nombre ASC';
             return $this->db->query($sql)->fetchAll();
         } catch (Throwable) {
-            return array_map(static function (array $item): array {
-                $item['activo']   = 1;
-                $item['vigencia'] = 1;
-                return $item;
-            }, $this->fallbackFromFilesystem());
+            return [];
         }
     }
 
@@ -201,31 +192,4 @@ final class BibleRepository
         return $stmt->execute(['id' => $id]);
     }
 
-    private function fallbackFromFilesystem(): array
-    {
-        $baseDir   = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2);
-        $biblesDir = $baseDir . '/storage/bibles';
-        if (!is_dir($biblesDir)) {
-            return [];
-        }
-
-        $files  = glob($biblesDir . '/*.json') ?: [];
-        $result = [];
-        $id     = 1;
-
-        foreach ($files as $file) {
-            $basename = basename($file);
-            $code     = pathinfo($basename, PATHINFO_FILENAME);
-            $result[] = [
-                'id'            => $id++,
-                'codigo'        => $code,
-                'nombre'        => strtoupper($code),
-                'archivo'       => $basename,
-                'id_idioma'     => null,
-                'idioma_nombre' => 'Español',
-            ];
-        }
-
-        return $result;
-    }
 }

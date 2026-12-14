@@ -164,11 +164,13 @@
             btnNext.disabled = true;
         }
 
+        const overflowMode = String(currentLivePayload.style?.overflow_mode || '').trim();
+        const showScroll   = overflowMode === 'scroll' || (isBible && !overflowMode);
         if (scrollGroup) {
-            scrollGroup.classList.toggle('d-none', !isBible);
-            scrollGroup.classList.toggle('d-flex', isBible);
+            scrollGroup.classList.toggle('d-none', !showScroll);
+            scrollGroup.classList.toggle('d-flex', showScroll);
         }
-        if (divScroll) divScroll.classList.toggle('d-none', !isBible);
+        if (divScroll) divScroll.classList.toggle('d-none', !showScroll);
         if (fontGroup) fontGroup.classList.remove('d-none');
         if (divFont) divFont.classList.remove('d-none');
         if (fontLabelEl) {
@@ -220,6 +222,10 @@
         } catch {}
 
         if (!payload || typeof payload.current_index !== 'number') {
+            return;
+        }
+        if (IS_BIBLE_PAGE && payload.source === 'bible') {
+            window.dispatchEvent(new CustomEvent('himnario:dock-step', { detail: { delta } }));
             return;
         }
 
@@ -329,12 +335,15 @@
         try { localStorage.setItem(key, String(next)); } catch {}
         if (fontLabelEl) fontLabelEl.textContent = `${next}px`;
         try { dockChannel?.postMessage({ type: 'EXTERNAL_FONT_SIZE', source, font_size: next, timestamp: Date.now() }); } catch {}
+        window.dispatchEvent(new CustomEvent('himnario:external-font-size', { detail: { source, font_size: next } }));
     }
 
     function scrollExternalProjector(direction) {
         const payload = getFreshLivePayload();
         const isBibleLive = Boolean(payload && payload.slide && (payload.source === 'bible' || payload.slide.kind === 'verse'));
-        if (!isBibleLive && !IS_BIBLE_PAGE) return;
+        const overflowMode = String(payload?.style?.overflow_mode || '').trim();
+        const isScrollableLive = overflowMode === 'scroll' || (isBibleLive && !overflowMode);
+        if (!isScrollableLive && !IS_BIBLE_PAGE) return;
         const cmd = {
             type: 'SCROLL_STEP',
             direction: direction > 0 ? 1 : -1,
@@ -1481,6 +1490,7 @@
             }
         }
     });
+    window.addEventListener('himnario:external-font-size', () => renderDock(currentLivePayload));
     window.addEventListener('beforeunload', releaseRemoteHostLock);
     window.addEventListener('pagehide', releaseRemoteHostLock);
     document.addEventListener('visibilitychange', () => {

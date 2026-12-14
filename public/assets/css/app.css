@@ -722,9 +722,17 @@ body {
     font-weight: 700;
     line-height: 1.32;
     text-align: center;
-    white-space: pre-line;
-    word-break: break-word;
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: break-word;
     max-width: 100%;
+}
+
+.stage-box.is-no-wrap .stage-lyrics,
+.hm-external-stage.is-no-wrap .stage-lyrics {
+    white-space: pre;
+    word-break: normal;
+    overflow-wrap: normal;
 }
 
 .stage-box.has-text-shadow .stage-lyrics,
@@ -6777,3 +6785,107 @@ body.has-live-dock .hm-video-pip:not(.is-dragged) {
         min-width: 115px;
     }
 }
+
+/* ===== Tabs responsivas en Configuraciones (auto-dropdown si no caben) ===== */
+.hm-settings-tabs-wrap {
+    position: relative;
+}
+
+.hm-settings-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem;
+    border-radius: 0.75rem;
+    background: var(--hm-surface);
+    border: 1px solid var(--hm-border);
+    box-shadow: var(--hm-shadow-sm);
+    width: 100%;
+    overflow: hidden;
+}
+
+.hm-settings-tabs .nav-item {
+    flex: 0 0 auto;
+}
+
+.hm-settings-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 0.55rem;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--hm-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.hm-settings-tab-btn:hover {
+    color: var(--hm-text);
+    background: rgba(var(--bs-primary-rgb), 0.07);
+}
+
+.hm-settings-tab-btn.active {
+    color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.12);
+    border-color: rgba(var(--bs-primary-rgb), 0.25);
+    font-weight: 600;
+}
+
+.hm-settings-tabs-dropdown {
+    display: none;
+}
+
+.hm-settings-tabs-wrap.is-dropdown-mode .hm-settings-tabs {
+    display: none;
+}
+
+.hm-settings-tabs-wrap.is-dropdown-mode .hm-settings-tabs-dropdown {
+    display: block;
+}
+
+.hm-settings-tabs-wrap.is-measuring .hm-settings-tabs {
+    display: flex !important;
+    visibility: hidden;
+}
+
+.hm-settings-dropdown-toggle {
+    background: var(--hm-surface);
+    border: 1px solid var(--hm-border);
+    color: var(--hm-text);
+    border-radius: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    box-shadow: var(--hm-shadow-sm);
+    font-size: 0.92rem;
+}
+
+.hm-settings-dropdown-toggle:hover,
+.hm-settings-dropdown-toggle:focus {
+    background: var(--hm-surface);
+    border-color: rgba(var(--bs-primary-rgb), 0.45);
+    color: var(--hm-text);
+}
+
+.hm-settings-tabs-dropdown .dropdown-menu {
+    border-radius: 0.75rem;
+    border: 1px solid var(--hm-border);
+    padding: 0.35rem;
+}
+
+.hm-settings-dropdown-item {
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.88rem;
+}
+
+.hm-settings-dropdown-item.active,
+.hm-settings-dropdown-item:active {
+    background: rgba(var(--bs-primary-rgb), 0.12);
+    color: var(--bs-primary);
+    font-weight: 600;
+}
+

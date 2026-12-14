@@ -269,6 +269,23 @@ final class SettingsController extends Controller
                 $_SESSION['flash_error'] = 'El tamaño base de fuente debe estar entre 20 y 140 px.';
                 $this->redirect($redirectUrl);
             }
+        } elseif ($clave === 'HIMNARIO_MODO_DESBORDE') {
+            $valor = strtolower($valor);
+            if (!in_array($valor, ['ajustar', 'paginar', 'scroll'], true)) {
+                $_SESSION['flash_error'] = 'El modo de desborde del himnario debe ser ajustar, paginar o scroll.';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'HIMNARIO_AJUSTE_LINEA') {
+            if (!in_array($valor, ['0', '1'], true)) {
+                $_SESSION['flash_error'] = 'El ajuste de línea del himnario debe ser 1 (Activado) o 0 (Desactivado).';
+                $this->redirect($redirectUrl);
+            }
+        } elseif ($clave === 'BIBLIA_MODO_DESBORDE') {
+            $valor = strtolower($valor);
+            if (!in_array($valor, ['paginar', 'scroll'], true)) {
+                $_SESSION['flash_error'] = 'El modo de desborde de la Biblia debe ser paginar o scroll.';
+                $this->redirect($redirectUrl);
+            }
         } elseif ($clave === 'BIBLIA_MAX_LECTURAS') {
             if (!ctype_digit($valor) || (int) $valor < 1 || (int) $valor > 50) {
                 $_SESSION['flash_error'] = 'El máximo de lecturas de Biblia consecutivas debe estar entre 1 y 50.';

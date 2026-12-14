@@ -86,7 +86,7 @@ $activeProfileId = \App\Core\Auth::activeProfileId();
                 : ($isPersonal ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary');
             $iconCls = $isGlobal
                 ? 'bi-shield-lock-fill'
-                : ($isPersonal ? 'bi-person-fill' : 'bi-building');
+                : ($isPersonal ? 'bi-person-fill' : 'bi-buildings');
             $btnClasses = 'hm-profile-choice'
                 . ($isGlobal ? ' hm-profile-choice-global' : '')
                 . ($isCurrent ? ' is-current' : '');

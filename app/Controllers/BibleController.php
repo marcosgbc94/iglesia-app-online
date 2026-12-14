@@ -44,8 +44,7 @@ final class BibleController extends Controller
 
     public function books(string $code): void
     {
-        Auth::requireLogin();
-        header('Content-Type: application/json; charset=utf-8');
+        $this->guardBibleApiRequest();
 
         try {
             $service = new BibleService();
@@ -59,8 +58,7 @@ final class BibleController extends Controller
 
     public function chapter(string $code, string $bookIndex, string $chapterIndex): void
     {
-        Auth::requireLogin();
-        header('Content-Type: application/json; charset=utf-8');
+        $this->guardBibleApiRequest();
 
         try {
             $service = new BibleService();
@@ -75,8 +73,7 @@ final class BibleController extends Controller
 
     public function search(string $code): void
     {
-        Auth::requireLogin();
-        header('Content-Type: application/json; charset=utf-8');
+        $this->guardBibleApiRequest();
 
         $query = trim((string) ($_GET['q'] ?? ''));
 
@@ -88,6 +85,54 @@ final class BibleController extends Controller
             echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
         exit;
+    }
+
+    /**
+     * Protege los endpoints internos de Biblia contra acceso externo, hotlinking,
+     * indexación y caché en proxies/CDNs para cumplimiento de licencias.
+     */
+    private function guardBibleApiRequest(): void
+    {
+        Auth::requireLogin();
+
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: private, no-store, no-cache, must-revalidate');
+        header('Pragma: no-cache');
+        header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet');
+
+        $secFetchSite = strtolower(trim((string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '')));
+        if ($secFetchSite === 'cross-site') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Acceso externo no permitido.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $currentHost = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        if ($currentHost !== '') {
+            $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+            if ($origin !== '') {
+                $originHost = strtolower((string) (parse_url($origin, PHP_URL_HOST) ?? ''));
+                $originPort = parse_url($origin, PHP_URL_PORT);
+                $originFull = $originPort ? ($originHost . ':' . $originPort) : $originHost;
+                if ($originHost !== '' && $originFull !== $currentHost && $originHost !== $currentHost) {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Origen no autorizado.'], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+            }
+
+            $referer = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
+            if ($referer !== '') {
+                $refHost = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?? ''));
+                $refPort = parse_url($referer, PHP_URL_PORT);
+                $refFull = $refPort ? ($refHost . ':' . $refPort) : $refHost;
+                if ($refHost !== '' && $refFull !== $currentHost && $refHost !== $currentHost) {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Referencia externa no autorizada.'], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+            }
+        }
     }
 
     public function toggleFavorite(): void
