@@ -129,13 +129,50 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
         }
 
         .stage-counter {
+            position: absolute;
+            top: 0.75rem;
+            right: 1.25rem;
+            z-index: 10;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            max-width: calc(100% - 2.5rem);
+            padding: 0.25rem 0.72rem;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.86);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            color: #e2e8f0;
             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            font-size: clamp(0.85rem, 1.4vw, 1.05rem);
+            font-variant-numeric: tabular-nums;
+            font-size: clamp(0.8rem, 1.3vw, 1.02rem);
             font-weight: 700;
-            color: var(--st-muted);
-            padding: 0.2rem 0.55rem;
-            border-radius: 0.4rem;
-            background: rgba(255, 255, 255, 0.05);
+            letter-spacing: 0.03em;
+            line-height: 1.25;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+        }
+
+        .stage-counter-title {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            font-size: 0.9em;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--st-accent);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+            max-width: 48vw;
+        }
+
+        .stage-counter-sep {
+            opacity: 0.4;
+            flex-shrink: 0;
+        }
+
+        .stage-counter-num {
+            white-space: nowrap;
             flex-shrink: 0;
         }
 
@@ -272,7 +309,7 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
         .stage-current.is-scrollable {
             justify-content: flex-start;
             overflow-y: auto;
-            padding-top: 1.75rem;
+            padding-top: 2.75rem;
             padding-bottom: 1.75rem;
         }
 
@@ -570,7 +607,6 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
             </span>
             <span id="stageTitle" class="stage-title">Pantalla de Retorno</span>
             <span id="stageToneBadge" class="stage-tone-badge d-none"></span>
-            <span id="stageCounter" class="stage-counter d-none"></span>
         </div>
         <div class="stage-header-right">
             <span id="stageClock" class="stage-clock">--:--:--</span>
@@ -590,6 +626,8 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
     </div>
 
     <main id="stageCurrent" class="stage-current">
+        <div id="stageCounter" class="stage-counter d-none" aria-live="polite"></div>
+
         <div id="stageStandby" class="stage-standby">
             <div id="stageStandbyClock" class="stage-standby-clock">--:--:--</div>
             <div class="stage-standby-title">Pantalla de retorno lista · Esperando proyección</div>
@@ -825,12 +863,26 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
         nextTextEl.textContent = (nextSlide.texto || '').trim() || '—';
     }
 
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = String(text ?? '');
+        return div.innerHTML;
+    }
+
+    function stripSubPageSuffix(label, subLabel) {
+        const clean = String(label || '').trim();
+        if (!clean || !subLabel) return clean;
+        const escaped = subLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return clean.replace(new RegExp(`\\s*\\(${escaped}\\)$`), '').trim();
+    }
+
     function renderStandby() {
         currentPayload = null;
         statusPill.classList.remove('is-live');
         statusText.textContent = 'En espera';
         titleEl.textContent = 'Pantalla de Retorno';
         toneBadgeEl.classList.add('d-none');
+        counterEl.innerHTML = '';
         counterEl.classList.add('d-none');
         standbyEl.classList.remove('d-none');
         currentInner.classList.add('d-none');
@@ -848,6 +900,8 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
         const slide  = payload.slide;
         const meta   = payload.meta || {};
         const source = payload.source || (slide.kind === 'verse' ? 'bible' : 'song');
+        const subPageLabel = String(slide.sub_page_label || '').trim();
+        const isSplitSlide = subPageLabel !== '';
 
         statusPill.classList.add('is-live');
         statusText.textContent = source === 'bible' ? 'Biblia' : (source === 'custom' ? 'Aviso' : 'En vivo');
@@ -873,10 +927,31 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
             btnToggleChords.classList.toggle('is-active', slideHasChords && showChords);
         }
 
+        let compactSlideTitle = '';
+        if (isSplitSlide) {
+            if (source === 'bible' || slide.kind === 'verse') {
+                const refTmp = (slide.referencia || meta.title || '').trim();
+                const verTmp = (slide.version || '').trim();
+                compactSlideTitle = refTmp ? `${refTmp}${verTmp ? ' (' + verTmp + ')' : ''}` : '';
+            } else if (slide.kind !== 'intro' && slide.kind !== 'outro') {
+                compactSlideTitle = stripSubPageSuffix(slide.seccion || '', subPageLabel);
+            }
+        }
+
         if (meta.current && meta.total && source !== 'custom') {
-            counterEl.textContent = `${meta.current} / ${meta.total}`;
+            const counterText = subPageLabel
+                ? `${meta.current} / ${meta.total} · ${subPageLabel}`
+                : `${meta.current} / ${meta.total}`;
+            const parts = [];
+            if (compactSlideTitle) {
+                parts.push(`<span class="stage-counter-title">${escapeHtml(compactSlideTitle)}</span>`);
+                parts.push('<span class="stage-counter-sep" aria-hidden="true">|</span>');
+            }
+            parts.push(`<span class="stage-counter-num">${escapeHtml(counterText)}</span>`);
+            counterEl.innerHTML = parts.join('');
             counterEl.classList.remove('d-none');
         } else {
+            counterEl.innerHTML = '';
             counterEl.classList.add('d-none');
         }
 
@@ -885,8 +960,13 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
         lyricEl.classList.remove('has-chords');
 
         if (source === 'bible' || slide.kind === 'verse') {
-            sectionEl.textContent = slide.referencia || meta.title || '';
-            sectionEl.classList.toggle('d-none', !sectionEl.textContent);
+            if (isSplitSlide) {
+                sectionEl.textContent = '';
+                sectionEl.classList.add('d-none');
+            } else {
+                sectionEl.textContent = slide.referencia || meta.title || '';
+                sectionEl.classList.toggle('d-none', !sectionEl.textContent);
+            }
             if (slide.texto_html) {
                 lyricEl.innerHTML = slide.texto_html;
             } else {
@@ -916,8 +996,13 @@ $userId    = (int) (\App\Core\Auth::id() ?? 0);
             metaSubEl.classList.toggle('d-none', !metaSubEl.textContent);
         } else {
             const sec = (slide.seccion || '').trim();
-            sectionEl.textContent = sec;
-            sectionEl.classList.toggle('d-none', !sec);
+            if (isSplitSlide) {
+                sectionEl.textContent = '';
+                sectionEl.classList.add('d-none');
+            } else {
+                sectionEl.textContent = sec;
+                sectionEl.classList.toggle('d-none', !sec);
+            }
             if (slideHasChords && showChords) {
                 lyricEl.classList.add('has-chords');
                 lyricEl.innerHTML = window.HMChords.renderHtml(slide.texto_acordes, semitones);

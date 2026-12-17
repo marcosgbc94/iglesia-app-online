@@ -167,6 +167,10 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             top: 1.15rem;
             right: 1.35rem;
             z-index: 15;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            max-width: calc(100vw - 2.7rem);
             padding: 0.28rem 0.78rem;
             border-radius: 999px;
             background: rgba(2, 6, 23, 0.78);
@@ -182,6 +186,26 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
             contain: layout style paint;
             transform: translate3d(0, 0, 0);
+        }
+        .hm-external-slide-title {
+            font-size: 0.88em;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: var(--stage-accent, #fbbf24);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+            max-width: 52vw;
+        }
+        .hm-external-slide-sep {
+            opacity: 0.4;
+            flex-shrink: 0;
+        }
+        .hm-external-slide-num {
+            white-space: nowrap;
+            flex-shrink: 0;
         }
         .hm-external-copyright-footer {
             position: fixed;
@@ -725,6 +749,13 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
         document.title = DEFAULT_TITLE;
     }
 
+    function stripSubPageSuffix(label, subLabel) {
+        const clean = String(label || '').trim();
+        if (!clean || !subLabel) return clean;
+        const escaped = subLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return clean.replace(new RegExp(`\\s*\\(${escaped}\\)$`), '').trim();
+    }
+
     function renderState(payload) {
         if (!payload || !payload.slide) {
             renderScreensaver();
@@ -750,12 +781,23 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             ? payload.style.line_wrap
             : (defaultConfig.hymnal_line_wrap !== false);
         const subPageLabel    = String(item.sub_page_label || '').trim();
+        const isSplitSlide    = subPageLabel !== '';
         const slideUid        = String(payload.slide_uid || '');
         const slideCur        = Number(payload.meta?.current || 0);
         const slideTot        = Number(payload.meta?.total || 0);
         const creditsText     = String(payload.credits || '').trim();
+        let compactSlideTitle = '';
+        if (isSplitSlide) {
+            if (item.kind === 'verse') {
+                const refTmp = (item.referencia || '').trim();
+                const verTmp = (item.version || '').trim();
+                compactSlideTitle = refTmp ? `${refTmp}${verTmp ? ' (' + verTmp + ')' : ''}` : '';
+            } else if (item.kind !== 'intro' && item.kind !== 'outro') {
+                compactSlideTitle = stripSubPageSuffix(item.seccion || '', subPageLabel);
+            }
+        }
         const contentKey      = String(item.texto_html || item.texto || item.titulo || '');
-        const contentStamp    = `${slideUid}|${item.kind || ''}|${subPageLabel}|${contentKey}`;
+        const contentStamp    = `${slideUid}|${item.kind || ''}|${subPageLabel}|${compactSlideTitle}|${item.seccion || ''}|${contentKey}`;
         const stamp           = `${contentStamp}|${slideCur}/${slideTot}|${creditsText}|${payload.style?.bg_color || ''}|${payload.style?.text_color || ''}|${extFont}|${nextFamily}|${payload.style?.accent_color || ''}|${nextShadow ? 1 : 0}|${nextShadowColor}|${nextStroke ? 1 : 0}|${nextStrokeColor}|${nextStrokeWidth}|${nextBold ? 1 : 0}|${nextOverflowMode}|${nextLineWrap ? 1 : 0}`;
         if (stamp === lastRenderedStamp) return;
         const slideChanged    = contentStamp !== lastContentStamp;
@@ -771,11 +813,24 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
             viewport.style.display = 'flex';
         }
         if (slideCounterEl) {
-            if (slideCur > 0 && slideTot > 0) {
-                slideCounterEl.textContent = subPageLabel ? `${slideCur} / ${slideTot} · ${subPageLabel}` : `${slideCur} / ${slideTot}`;
+            const counterText = (slideCur > 0 && slideTot > 0)
+                ? (subPageLabel ? `${slideCur} / ${slideTot} · ${subPageLabel}` : `${slideCur} / ${slideTot}`)
+                : '';
+            if (counterText || compactSlideTitle) {
+                const parts = [];
+                if (compactSlideTitle) {
+                    parts.push(`<span class="hm-external-slide-title">${escapeHtml(compactSlideTitle)}</span>`);
+                }
+                if (compactSlideTitle && counterText) {
+                    parts.push('<span class="hm-external-slide-sep" aria-hidden="true">|</span>');
+                }
+                if (counterText) {
+                    parts.push(`<span class="hm-external-slide-num">${escapeHtml(counterText)}</span>`);
+                }
+                slideCounterEl.innerHTML = parts.join('');
                 slideCounterEl.classList.remove('d-none');
             } else {
-                slideCounterEl.textContent = '';
+                slideCounterEl.innerHTML = '';
                 slideCounterEl.classList.add('d-none');
             }
         }
@@ -845,10 +900,13 @@ $screensaverAssetJson = json_encode($screensaverAsset, $jsonFlags);
                 : escapeHtml(item.texto || '');
 
             const subHtml = subLabel ? escapeHtml(subLabel.replace(/\n+/g, ' · ')) : '';
-            lyricsEl.innerHTML = `<div class="stage-verse">${refLabel ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' (' + escapeHtml(verLabel) + ')' : ''}${subPageLabel ? ' · ' + escapeHtml(subPageLabel) : ''}</div>` : ''}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
+            const verseHeadingHtml = (!isSplitSlide && refLabel)
+                ? `<div class="stage-section-heading">${escapeHtml(refLabel)}${verLabel ? ' (' + escapeHtml(verLabel) + ')' : ''}</div>`
+                : '';
+            lyricsEl.innerHTML = `<div class="stage-verse">${verseHeadingHtml}${subHtml ? `<div class="stage-verse-title">${subHtml}</div>` : ''}<div class="stage-verse-body">${bodyHtml}</div></div>`;
         } else {
             const sectionLabel = (item.seccion || '').trim();
-            const headingHtml  = sectionLabel
+            const headingHtml  = (!isSplitSlide && sectionLabel)
                 ? `<div class="stage-section-heading">${escapeHtml(sectionLabel)}</div>`
                 : '';
 
